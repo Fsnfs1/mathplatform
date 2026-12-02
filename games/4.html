@@ -784,11 +784,13 @@
         document.getElementById('btn-return').classList.add('hidden');
         if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
         try {
-            const c = getAnnivChallenger();
-            if (c) currentPlayer = c.displayName;
-            if (window.GameBridge) {
-                const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
-                window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+            if (!new URLSearchParams(window.location.search).get('demo')) {
+                const c = getAnnivChallenger();
+                if (c) currentPlayer = c.displayName;
+                if (window.GameBridge) {
+                    const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
+                    window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+                }
             }
         } catch(e){}
 
@@ -838,6 +840,17 @@
     }
 
     initSystem();
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+        setTimeout(() => {
+            if (gameState === 'MENU') startGame();
+            setInterval(() => {
+                if (gameState === 'PLAYING' && currentTurn === 'player') {
+                    const idx = columns.findIndex((c) => c > 0);
+                    if (idx !== -1) executeTake(idx, columns[idx] <= 2 ? 'all' : 'one', true);
+                }
+            }, 1500);
+        }, 450);
+    }
 </script>
 <script src="../core/config.js"></script>
 <script src="../core/bonus.js"></script>

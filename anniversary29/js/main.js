@@ -6,6 +6,8 @@ import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
 import { setupControls } from './controls.js';
 import { initHeroBoard } from './hero-board.js';
+import { initAttractDemo } from './attract-demo.js';
+import { createFourSeasonsSystem } from './seasons.js';
 
 const container = document.getElementById('webgl-container');
 const loadingScreen = document.getElementById('loading-screen');
@@ -59,6 +61,24 @@ const heroBoard = initHeroBoard({
   onConfirm: () => {},
 });
 
+const seasons = createFourSeasonsSystem(hall.scene, {
+  keyLight: hall.keyLight,
+  hemiLight: hall.hemiLight,
+});
+const btnSeason = document.getElementById('btn-season');
+if (btnSeason) {
+  const syncSeasonBtn = (s, isAuto) => {
+    btnSeason.textContent = `${s.label}${isAuto ? ' (自動)' : ''}`;
+  };
+  seasons.onChange(syncSeasonBtn);
+  btnSeason.addEventListener('click', () => seasons.cycleNext());
+}
+
+const btnSwitchPlayer = document.getElementById('btn-switch-player');
+if (btnSwitchPlayer) {
+  btnSwitchPlayer.addEventListener('click', () => heroBoard?.open());
+}
+
 // Auto-open Challenger & Hero Board popup on first visit or via 29annu.html entry
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('entry') === '29annu' || !heroBoard?.getChallenger()) {
@@ -111,7 +131,10 @@ function openBrochureLightbox(idx) {
   lbModal.classList.add('open');
 }
 
+let isDemoGameOpen = false;
 function openGameModal(cfg) {
+  isDemoGameOpen = !!(cfg && cfg.isDemo);
+  gmIframe.style.pointerEvents = isDemoGameOpen ? 'none' : 'auto';
   gmTitle.textContent = `🎮 ${cfg.title}（${cfg.subtitle}）`;
   gmIframe.src = cfg.url;
   gmNewTab.href = cfg.url;
@@ -119,9 +142,12 @@ function openGameModal(cfg) {
 }
 
 function closeGameModal() {
+  const wasDemo = isDemoGameOpen;
+  isDemoGameOpen = false;
+  gmIframe.style.pointerEvents = 'auto';
   gmModal.classList.remove('open');
   gmIframe.src = 'about:blank';
-  if (heroBoard) heroBoard.refresh();
+  if (!wasDemo && heroBoard) heroBoard.refresh();
 }
 
 document.getElementById('lb-close').addEventListener('click', () => lbModal.classList.remove('open'));
@@ -259,6 +285,15 @@ canvasEl.addEventListener('pointerup', (e) => {
 
 window.addEventListener('resize', () => hall.resize());
 
+const attract = initAttractDemo({
+  nav,
+  heroBoard,
+  arcade,
+  openGameModal,
+  closeGameModal,
+  isManualGameOpen: () => gmModal.classList.contains('open') && !isDemoGameOpen,
+});
+
 // Expose clean debug hooks for automated browser inspection
 window.__HALL_APP = {
   teleportTo: (zone) => {
@@ -278,6 +313,11 @@ window.__HALL_APP = {
       openGameModal(target.userData.game);
     }
   },
+  startDemo: () => attract.startDemo(),
+  exitDemo: () => attract.exitDemoToLogin(),
+  isDemoActive: () => attract.isDemoActive(),
+  setSeason: (idx) => seasons.setSeason(idx, true),
+  getSeason: () => seasons.getCurrent(),
   getCounts: () => ({
     awards: gallery.interactables.length,
     brochurePages: BROCHURE_PAGES.length,
@@ -293,6 +333,7 @@ function animate() {
   const elapsed = clock.elapsedTime;
   nav.update(dt, anyModalOpen());
   brochure.update(dt);
+  seasons.update(dt, elapsed);
   hall.render(elapsed);
 }
 animate();

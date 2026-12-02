@@ -336,7 +336,7 @@ export function createHallScene(container) {
   );
   scene.add(stars);
 
-  const dustCount = 160;
+  const dustCount = 420;
   const dustGeo = new THREE.BufferGeometry();
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
@@ -381,5 +381,5 @@ export function createHallScene(container) {
     bloomPass.setSize(w, h);
   }
 
-  return { scene, camera, renderer, render, resize, setBloom, goldMat, glowGoldMat, crimsonMat };
+  return { scene, camera, renderer, render, resize, setBloom, goldMat, glowGoldMat, crimsonMat, keyLight: mainDir, hemiLight: hemi };
 }

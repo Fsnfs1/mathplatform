@@ -588,3 +588,41 @@ html, body {
   color: #94a3b8;
   font-weight: 600;
 }
+
+/* Idle Attract / Demo Mode Banner */
+.demo-banner {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 140;
+  max-width: min(760px, calc(100vw - 32px));
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(127, 29, 29, 0.92), rgba(15, 23, 42, 0.92));
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  color: #fffbeb;
+  text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+.demo-banner.hidden { display: none; }
+.demo-banner strong {
+  display: block;
+  font-size: 0.96rem;
+  color: var(--gold);
+  margin-bottom: 3px;
+}
+.demo-banner span {
+  display: block;
+  font-size: 0.84rem;
+  color: #fde68a;
+  line-height: 1.4;
+}
+.demo-banner small {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
