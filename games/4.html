@@ -757,6 +757,24 @@
         if (document.fullscreenElement) exitFullScreen();
     }
 
+    function getAnnivChallenger() {
+        try {
+            const c = JSON.parse(localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+            if (c && c.classID && c.displayName) return c;
+        } catch (e) {}
+        return null;
+    }
+    (function prefillAnnivChallenger() {
+        const c = getAnnivChallenger();
+        const inp = document.getElementById('player-name');
+        if (c && inp) {
+            inp.value = c.displayName;
+            inp.readOnly = true;
+            inp.title = '已鎖定 29 週年校慶登記身份';
+            inp.style.borderColor = '#FACC15';
+        }
+    })();
+
     let _roundStartTs = Date.now();
     function endGame(winner) {
         roundId++;
@@ -765,7 +783,14 @@
         gameState = "GAMEOVER";
         document.getElementById('btn-return').classList.add('hidden');
         if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
-        try { if (window.GameBridge) window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, skipDurationRecord: window.parent !== window }); } catch(e){}
+        try {
+            const c = getAnnivChallenger();
+            if (c) currentPlayer = c.displayName;
+            if (window.GameBridge) {
+                const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
+                window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+            }
+        } catch(e){}
 
         let title, subtitle, rewardHTML = "";
 

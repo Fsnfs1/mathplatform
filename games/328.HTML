@@ -778,6 +778,24 @@
 
     function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
+    function getAnnivChallenger() {
+        try {
+            const c = JSON.parse(localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+            if (c && c.classID && c.displayName) return c;
+        } catch (e) {}
+        return null;
+    }
+    (function prefillAnnivChallenger() {
+        const c = getAnnivChallenger();
+        const inp = document.getElementById('player-name');
+        if (c && inp) {
+            inp.value = c.displayName;
+            inp.readOnly = true;
+            inp.title = '已鎖定 29 週年校慶登記身份';
+            inp.style.borderColor = '#FACC15';
+        }
+    })();
+
     function endGame() {
         if (gameState === "GAMEOVER") return;
         roundId++;
@@ -785,7 +803,15 @@
         try { SoundManager.stopBGM(); SoundManager.play('gameover'); } catch(e){} gameState = "GAMEOVER";
         document.getElementById('btn-return').classList.add('hidden');
         if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(score >= 300 ? 'win' : 'lose');
-        try { if (window.GameBridge) { const stu = window.GameBridge.getCurrentStudent(); if (stu && stu.name) currentPlayer = stu.name; window.GameBridge.report({ gameId: 'trig-ratio', score: score, win: score > 0, durationMs: 30000, skipDurationRecord: window.parent !== window }); } } catch(e){}
+        try {
+            const c = getAnnivChallenger();
+            if (c) currentPlayer = c.displayName;
+            if (window.GameBridge) {
+                const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : window.GameBridge.getCurrentStudent();
+                if (!c && stu && stu.name) currentPlayer = stu.name;
+                window.GameBridge.report({ gameId: 'trig-ratio', score: score, win: score > 0, durationMs: 30000, student: c ? stu : undefined, skipDurationRecord: window.parent !== window });
+            }
+        } catch(e){}
 
         const board = saveAndGetLeaderboard(); let boardHTML = `<div class="leaderboard-box"><h2 style="color: var(--accent); font-size: clamp(1.6rem, 3.2vw, 2.4rem); margin-top: 0; margin-bottom: 14px; text-shadow: 0 0 20px var(--accent);">🏆 新華 29 週年榮譽殿堂 🏆</h2><table class="leaderboard-table"><tr><th>排名</th><th>測繪師</th><th>分數</th></tr>`;
         board.forEach((entry, idx) => { let rank = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : idx + 1)); let highlight = (entry.name === currentPlayer && entry.score === score) ? 'class="current-player-rank"' : ''; boardHTML += `<tr ${highlight} style="animation: slideInRank 0.5s ease forwards; animation-delay: ${idx * 0.15}s; opacity: 0;"><td>${rank}</td><td>${escHtml(entry.name)}</td><td>${Number(entry.score || 0)}</td></tr>`; }); boardHTML += `</table></div>`;

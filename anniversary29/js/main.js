@@ -5,6 +5,7 @@ import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
 import { setupControls } from './controls.js';
+import { initHeroBoard } from './hero-board.js';
 
 const container = document.getElementById('webgl-container');
 const loadingScreen = document.getElementById('loading-screen');
@@ -52,6 +53,17 @@ const gmIframe = document.getElementById('game-iframe');
 const gmNewTab = document.getElementById('gm-newtab');
 
 const helpModal = document.getElementById('help-modal');
+const heroModal = document.getElementById('hero-modal');
+
+const heroBoard = initHeroBoard({
+  onConfirm: () => {},
+});
+
+// Auto-open Challenger & Hero Board popup on first visit or via 29annu.html entry
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('entry') === '29annu' || !heroBoard?.getChallenger()) {
+  setTimeout(() => heroBoard?.open(), 550);
+}
 
 let lbMode = 'award'; // 'award' | 'brochure'
 let lbIndex = 0;
@@ -60,7 +72,8 @@ function anyModalOpen() {
   return (
     lbModal.classList.contains('open') ||
     gmModal.classList.contains('open') ||
-    helpModal.classList.contains('open')
+    helpModal.classList.contains('open') ||
+    (heroModal && heroModal.classList.contains('open'))
   );
 }
 
@@ -108,6 +121,7 @@ function openGameModal(cfg) {
 function closeGameModal() {
   gmModal.classList.remove('open');
   gmIframe.src = 'about:blank';
+  if (heroBoard) heroBoard.refresh();
 }
 
 document.getElementById('lb-close').addEventListener('click', () => lbModal.classList.remove('open'));

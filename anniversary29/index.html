@@ -36,6 +36,7 @@
     </div>
   </div>
   <div class="hud-actions">
+    <button id="btn-hero-board" class="hud-btn active" type="button" title="登記挑戰者姓名及查看雲端英雄榜"><span id="hud-challenger-name">👤 登記挑戰者</span> · 🏆 英雄榜</button>
     <button id="btn-quality" class="hud-btn active" type="button" title="切換光影後製特效">✨ AAA 泛光：開</button>
     <button id="btn-help" class="hud-btn" type="button">❔ 導覽說明</button>
   </div>
@@ -91,6 +92,47 @@
       </div>
     </div>
     <iframe id="game-iframe" src="about:blank" title="新華 29 週年數學遊戲"></iframe>
+  </div>
+</div>
+
+<!-- Challenger Registration & Cloud Hero Board Modal -->
+<div id="hero-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card hero-card">
+    <div class="modal-header">
+      <h2>🏛️ 新華 29 週年校慶暨長征 90 週年 · 挑戰者登記與雲端英雄榜</h2>
+      <button id="hero-close" class="modal-close" type="button">✕ 關閉</button>
+    </div>
+    <div class="hero-body">
+      <section class="hb-pane">
+        <div class="hb-pane-title"><span>🎖️ 留名參戰（僅限名單或將領）</span></div>
+        <div class="hb-two-col">
+          <div class="hb-field">
+            <label for="hero-class-select">① 選擇班別</label>
+            <select id="hero-class-select" class="hb-select"></select>
+          </div>
+          <div class="hb-field">
+            <label for="hero-name-select">② 選擇姓名</label>
+            <select id="hero-name-select" class="hb-select"></select>
+          </div>
+        </div>
+        <button id="hero-random-general" class="hb-general-btn" type="button">🎲 隨機取一個紅軍長征將領名稱</button>
+        <div id="hero-selected-preview" class="hb-preview"></div>
+        <button id="hero-confirm-btn" class="hb-confirm-btn" type="button">🚀 確認此身份，進入 3D 校慶展廳</button>
+        <div class="hb-recent-wrap">
+          <div class="hb-recent-label">📜 讀取雲端姓名／曾登場之長征將領（點擊快速選用）：</div>
+          <div id="hero-cloud-recent" class="hb-recent-chips"></div>
+        </div>
+      </section>
+
+      <section class="hb-pane">
+        <div class="hb-pane-title">
+          <span>🏆 校慶數學英雄榜（光榮榜 · 每榜前 5 名）</span>
+          <button id="hero-refresh-btn" class="mini-btn" type="button">🔄 刷新雲端榜單</button>
+        </div>
+        <div id="hero-cloud-status" class="hb-cloud-status">⏳ 準備載入雲端成績...</div>
+        <div id="hero-boards-grid" class="hb-boards-grid"></div>
+      </section>
+    </div>
   </div>
 </div>
 
@@ -154,6 +196,7 @@
   }, 10000);
 })();
 </script>
+<script src="../core/config.js"></script>
 <script type="module" src="./js/main.js"></script>
 </body>
 </html>
