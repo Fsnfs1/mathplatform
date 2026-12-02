@@ -9,19 +9,20 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="套圈博弈">
 
-    <title>高級套圈博弈挑戰（手機版）</title>
+    <title>新華 29 週年 · 數韻禮柱疊環（手機版）</title>
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
     <link rel="stylesheet" href="./mobile-shell.css">
 
     <style>
         :root {
-            --primary: #3B82F6; --success: #10B981; --danger: #EF4444;
-            --dark: #030712; --light: #F8FAFC; --accent: #FACC15;
-            --glowing-cyan: #06B6D4; --ai-color: #A855F7;
+            --primary: #B91C1C; --success: #10B981; --danger: #EF4444;
+            --dark: #071426; --light: #FFFBEB; --accent: #FACC15;
+            --glowing-cyan: #FDE68A; --ai-color: #C084FC;
         }
 
         html, body {
             margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
-            overflow: hidden; background-color: var(--dark); color: var(--light);
+            overflow: hidden; background: radial-gradient(circle at 30% 20%, #172554 0%, #071426 70%); color: var(--light);
             font-family: system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
             touch-action: manipulation;
         }
@@ -427,7 +428,22 @@
         }
 
         /* Phone landscape side-by-side */
+        .anniv-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: rgba(159, 18, 57, 0.32); border: 1px solid rgba(250, 204, 21, 0.55);
+            border-radius: 999px; padding: 4px 12px; color: #FDE68A; font-weight: 800; font-size: 0.82rem; margin-bottom: 4px;
+        }
+        .anniv-badge img { height: 22px; width: auto; background: #FFFBEB; border-radius: 4px; padding: 1px 4px; }
+        .anniv-photo-card {
+            display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+            background: rgba(15, 23, 42, 0.88); border: 1.5px solid rgba(250, 204, 21, 0.5);
+            border-radius: 12px; padding: 8px 10px; text-align: left; margin: 6px 0;
+        }
+        .anniv-photo-card img { height: 50px; width: auto; border-radius: 6px; object-fit: cover; border: 1px solid #FACC15; flex-shrink: 0; }
+        .anniv-photo-card span { font-size: 0.8rem; color: #FDE68A; font-weight: 700; line-height: 1.3; }
+
         @media (orientation: landscape) and (max-height: 500px) {
+            .anniv-badge, .anniv-photo-card { display: none !important; }
             .game-wrapper { flex-direction: row; }
             .geometry-pane {
                 flex: 1.35 1 0;
@@ -474,23 +490,27 @@
 
 <div id="start-screen" class="overlay">
     <div class="overlay-card">
-        <h1 style="text-shadow: 0 0 30px var(--glowing-cyan); color: var(--glowing-cyan);">⭕ 霓虹套圈爭奪戰 ⭕</h1>
-        <p class="overlay-subtitle">高級博弈 (Sprague-Grundy)</p>
+        <div class="anniv-badge">
+            <img src="../anniversary29/assets/sunwah_logo.png" alt="新華學校" onerror="this.style.display='none'">
+            <span>新華 29 週年 × 長征勝利 90 週年</span>
+        </div>
+        <h1 style="text-shadow: 0 0 30px rgba(250,204,21,0.5); color: var(--accent);">🏛️ 數韻禮柱疊環 🏛️</h1>
+        <p class="overlay-subtitle">新華 29 週年 · 高級博弈 (Sprague-Grundy)</p>
 
         <div class="rules-box">
-            <h3>📜 遊戲規則</h3>
+            <h3>📜 校慶禮柱規則</h3>
             <ul>
-                <li>場上有 <strong style="color: var(--success);"><i>n</i> 條柱</strong>，第 <i>n</i> 條柱疊了 <i>n</i> 個套圈。</li>
-                <li>每次必須點選一條柱子操作（可點柱子或下方編號）。</li>
-                <li>只能選擇 <strong style="color: var(--primary);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--primary);">「拿走整條柱的全部」</strong>。</li>
-                <li><strong style="color: var(--danger);">拿到全場最後一個套圈的玩家獲勝！</strong></li>
+                <li>場上有 <strong style="color: var(--success);"><i>n</i> 條禮柱</strong>，第 <i>n</i> 柱疊了 <i>n</i> 個光環。</li>
+                <li>每次必須點選一條禮柱操作（可點禮柱或下方編號）。</li>
+                <li>只能選擇 <strong style="color: var(--accent);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--accent);">「拿走整條柱的全部」</strong>。</li>
+                <li><strong style="color: #FB7185;">拿到全場最後一個光環的玩家獲勝！</strong></li>
                 <li>系統將隨機擲硬幣決定誰先手。</li>
-                <li><strong style="color: #A855F7;">警告：本局為高級難度，AI 採用無死角必勝邏輯。</strong>戰勝它即可獲得專屬獎勵！</li>
+                <li><strong style="color: #C084FC;">警告：AI 導師採用無死角必勝邏輯。</strong>戰勝它即可解鎖校慶獲獎珍藏！</li>
             </ul>
         </div>
 
         <div id="mgs-player-tag" class="mgs-player-tag">實名玩家載入中...</div>
-        <button class="mega-btn" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()">🚀 挑戰確認</button>
+        <button class="mega-btn" style="background: linear-gradient(135deg, #BE123C, #D97706);" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()">🚀 挑戰確認</button>
     </div>
 </div>
 
@@ -508,6 +528,7 @@
                 <div class="question-stem" id="question-text">載入中...</div>
                 <div class="instruction-text" id="instruction">點選柱子後選擇動作</div>
             </div>
+            <div id="three-stage" style="position:absolute;inset:0;z-index:0;pointer-events:none;"></div>
             <canvas id="main-canvas"></canvas>
             <canvas id="particle-canvas"></canvas>
             <canvas id="ripple-canvas"></canvas>
@@ -810,6 +831,7 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
         rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (window.__GAME3D && typeof window.__GAME3D.resize === 'function') window.__GAME3D.resize();
 
         if (gameState === "PLAYING") {
             drawScene();
@@ -850,6 +872,7 @@
 
         document.getElementById("start-screen").classList.add("hidden");
         document.getElementById("main-wrapper").classList.remove("hidden");
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
         const goScreen = document.getElementById("game-over-screen");
         if (goScreen) goScreen.remove();
 
@@ -1032,11 +1055,30 @@
         clearCanvasLayer(canvas, ctx);
 
         const m = getSceneMetrics();
+        if (window.__GAME3D && typeof window.__GAME3D.syncRings3D === 'function') {
+            window.__GAME3D.syncRings3D({ numPillars, columns, selectedCol, aiTurn: currentTurn === 'ai', metrics: m });
+        }
 
-        // Base platform
-        ctx.fillStyle = "#1e293b";
-        roundRectPath(ctx, m.platformLeft, m.groundY, m.platformW, m.platformH, 8);
-        ctx.fill();
+        // 29th Anniversary subtle watermark
+        ctx.save();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.055)";
+        ctx.font = `900 ${Math.round(Math.min(m.W, m.H) * 0.25)}px Georgia, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("29", m.W / 2, m.H * 0.45);
+        ctx.restore();
+
+        if (!window.__GAME3D) {
+            // Base platform
+            ctx.fillStyle = "#1e293b";
+            roundRectPath(ctx, m.platformLeft, m.groundY, m.platformW, m.platformH, 8);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        const ringPalette = ["#FACC15", "#FB7185", "#F59E0B", "#34D399", "#FDE68A", "#F43F5E", "#38BDF8"];
 
         for (let i = 0; i < numPillars; i++) {
             const px = m.padX + i * m.spacingX;
@@ -1057,28 +1099,32 @@
                 ctx.stroke();
             }
 
-            // Pillar pole
-            ctx.fillStyle = "#334155";
-            roundRectPath(ctx, px - m.pillarW / 2, m.pillarTopY, m.pillarW, m.pillarH, m.pillarW / 2);
-            ctx.fill();
-
-            // Rings stacked bottom-up
-            for (let r = 0; r < columns[i]; r++) {
-                const coords = getRingCoords(i, r, m);
-                const color = `hsl(${(i * 30 + r * 15) % 360}, 90%, 65%)`;
-                ctx.fillStyle = color;
-                roundRectPath(ctx, coords.x - m.ringW / 2, coords.y - m.ringH / 2, m.ringW, m.ringH, m.ringH / 2);
-                ctx.shadowColor = color;
-                ctx.shadowBlur = 8;
+            if (!window.__GAME3D) {
+                // Brushed gold ceremonial pillar
+                const pGrad = ctx.createLinearGradient(px - m.pillarW / 2, 0, px + m.pillarW / 2, 0);
+                pGrad.addColorStop(0, "#B45309");
+                pGrad.addColorStop(0.5, "#FDE68A");
+                pGrad.addColorStop(1, "#92400E");
+                ctx.fillStyle = pGrad;
+                roundRectPath(ctx, px - m.pillarW / 2, m.pillarTopY, m.pillarW, m.pillarH, m.pillarW / 2);
                 ctx.fill();
-                ctx.shadowBlur = 0;
 
-                // Highlight sheen
-                const sheenW = Math.max(8, m.ringW * 0.65);
-                const sheenH = Math.max(2, m.ringH * 0.25);
-                roundRectPath(ctx, coords.x - sheenW / 2, coords.y - m.ringH * 0.28, sheenW, sheenH, sheenH / 2);
-                ctx.fillStyle = "rgba(255,255,255,0.45)";
-                ctx.fill();
+                // Rings stacked bottom-up
+                for (let r = 0; r < columns[i]; r++) {
+                    const coords = getRingCoords(i, r, m);
+                    const color = ringPalette[(i + r) % ringPalette.length];
+                    ctx.fillStyle = color;
+                    roundRectPath(ctx, coords.x - m.ringW / 2, coords.y - m.ringH / 2, m.ringW, m.ringH, m.ringH / 2);
+                    ctx.shadowColor = color;
+                    ctx.shadowBlur = 8;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                    const sheenW = Math.max(8, m.ringW * 0.65);
+                    const sheenH = Math.max(2, m.ringH * 0.25);
+                    roundRectPath(ctx, coords.x - sheenW / 2, coords.y - m.ringH * 0.28, sheenW, sheenH, sheenH / 2);
+                    ctx.fillStyle = "rgba(255,251,235,0.55)";
+                    ctx.fill();
+                }
             }
 
             // Pillar index label along platform bottom
@@ -1136,8 +1182,20 @@
             createExplosion(coords.x, coords.y, color);
         }
 
+        const beforeXor = isPlayer ? columns.reduce((a, c) => a ^ getGrundy(c), 0) : 0;
         columns[colIdx] -= takeCount;
         selectedCol = -1;
+        if (window.__GAME3D && isPlayer) {
+            const afterXor = columns.reduce((a, c) => a ^ getGrundy(c), 0);
+            const remAfter = columns.reduce((a, b) => a + b, 0);
+            if (window.__GAME3D.marchEvent) {
+                if (remAfter === 0) window.__GAME3D.marchEvent('win', 25000, '勝利會師');
+                else if (beforeXor !== 0 && afterXor === 0) window.__GAME3D.marchEvent('combo', 2800, 'SG必勝');
+                else if (beforeXor !== 0 && afterXor !== 0) window.__GAME3D.marchEvent('wrong', -1500, 'SG失誤');
+                else window.__GAME3D.marchEvent('hold', 0, '蓄力待發');
+            }
+            window.__GAME3D.triggerEncourage(columns[colIdx] > 0 ? 'steady' : 'milestone');
+        }
 
         if (isPlayer) {
             try { SoundManager.play('take'); } catch (e) {}
@@ -1246,6 +1304,7 @@
         try { SoundManager.stopBGM(); } catch (e) {}
         gameState = "GAMEOVER";
         try { if (window.MobileGameShell) window.MobileGameShell.setGameActive(false); } catch (e) {}
+        if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
 
         let rep = null;
         try {
@@ -1264,20 +1323,22 @@
         const stu = window.MobileGameShell ? window.MobileGameShell.getStudent() : null;
         const top10Html = window.MobileGameShell ? window.MobileGameShell.renderTop10Html(board, stu) : '';
 
-        let title, subtitle, rewardHTML = "";
+        let title, subtitle, rewardHTML = "", photoHTML = "";
         if (winner === "player") {
             try { SoundManager.play('success'); } catch (e) {}
-            title = `<h1 style="color: var(--success); text-shadow: 0 0 30px rgba(16,185,129,0.75);">VICTORY!</h1>`;
-            subtitle = `<div class="overlay-subtitle" style="color: #F8FAFC;">你成功破解了完美 AI 的邏輯！</div>`;
+            title = `<h1 style="color: var(--accent); text-shadow: 0 0 30px rgba(250,204,21,0.75);">VICTORY!</h1>`;
+            subtitle = `<div class="overlay-subtitle" style="color: #FFFBEB;">你成功破解 SG 定理，收官 29 週年禮柱！</div>`;
             rewardHTML = `
             <div class="reward-banner">
-                <h2>🎁 隱藏獎勵解鎖 🎁</h2>
+                <h2>🎁 校慶榮譽解鎖 🎁</h2>
                 <p>唯有超越演算法的運算，才能獲得此殊榮！</p>
             </div>`;
+            photoHTML = `<div class="anniv-photo-card"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;"><img src="../anniversary29/assets/thumbs/sunwah_yingchun2026_01_thumb.jpg" alt="迎春杯獲獎師生" onerror="this.parentElement.parentElement.style.display='none'"><small style="font-size:0.65rem;color:#cbd5e1;text-align:center;">2026 迎春杯獲獎師生</small></div><span>🎖️ 成功破解 SG 定理，恭喜通關！</span></div>`;
         } else {
             try { SoundManager.play('gameover'); } catch (e) {}
             title = `<h1 style="color: var(--danger); text-shadow: 0 0 30px rgba(239,68,68,0.75);">DEFEAT</h1>`;
-            subtitle = `<div class="overlay-subtitle">AI 無情地帶走了最後一個套圈...</div>`;
+            subtitle = `<div class="overlay-subtitle">AI 導師帶走了最後一個禮柱光環...</div>`;
+            photoHTML = `<div class="anniv-photo-card"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;"><img src="../anniversary29/assets/thumbs/sunwah_omc2026_01_thumb.jpg" alt="OMC 2026" onerror="this.parentElement.parentElement.style.display='none'"><small style="font-size:0.65rem;color:#cbd5e1;text-align:center;">OMC 2026 數學團隊</small></div><span>💡 提示：善用 XOR 奇偶平衡，再接再厲！</span></div>`;
         }
 
         const prevEnd = document.getElementById("game-over-screen");
@@ -1291,8 +1352,9 @@
             ${title}
             ${subtitle}
             ${rewardHTML}
+            ${photoHTML}
             <div class="leaderboard-box">
-                <h3 class="leaderboard-title">🏆 榮譽榜 Top 10</h3>
+                <h3 class="leaderboard-title">🏆 新華 29 週年榮譽榜 Top 10</h3>
                 ${top10Html}
             </div>
             <div class="end-actions">
@@ -1308,6 +1370,10 @@
     }
 
     initSystem();
+</script>
+<script type="module">
+    import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
+    window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'rings', mobile: true });
 </script>
 </body>
 </html>

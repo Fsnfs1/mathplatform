@@ -7,18 +7,19 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="套圈博弈">
     
-    <title>高級套圈博弈挑戰</title>
+    <title>新華 29 週年 · 數韻禮柱疊環（高級套圈博弈）</title>
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 
     <style>
         :root {
-            --primary: #3B82F6; --success: #10B981; --danger: #EF4444;
-            --dark: #030712; --light: #F8FAFC; --accent: #FACC15;
-            --glowing-cyan: #06B6D4; --ai-color: #A855F7;
+            --primary: #B91C1C; --success: #10B981; --danger: #EF4444;
+            --dark: #071426; --light: #FFFBEB; --accent: #FACC15;
+            --glowing-cyan: #FDE68A; --ai-color: #C084FC;
         }
 
         html { font-size: 16px; transition: background-color 0.3s ease-out; }
         html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
-        body { font-family: 'Segoe UI', sans-serif; background-color: var(--dark); color: var(--light); user-select: none; touch-action: none; }
+        body { font-family: 'Segoe UI', "PingFang TC", "Microsoft JhengHei", sans-serif; background: radial-gradient(circle at 30% 20%, #172554 0%, #071426 70%); color: var(--light); user-select: none; touch-action: none; }
 
         .game-wrapper { display: flex; width: 100%; height: 100%; overflow: hidden; }
 
@@ -82,8 +83,17 @@
         .main-error { animation: bgShake 0.35s ease-in-out both; border-right: 15px solid var(--danger) !important; box-shadow: inset 0 0 250px rgba(239,68,68,0.7) !important; }
         .main-success { border-right: 15px solid var(--success); box-shadow: inset 0 0 150px rgba(16,185,129,0.3); transition: all 0.3s; }
 
-        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 11, 20, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(10px); }
+        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 11, 20, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(10px); overflow-y: auto; padding: 14px 12px; box-sizing: border-box; }
         .hidden { display: none !important; }
+        @media (max-height: 760px) {
+            .overlay { justify-content: flex-start; padding-top: 46px; }
+            #start-screen h1 { font-size: clamp(1.5rem, 4vw, 2.6rem) !important; }
+            #start-screen p { font-size: clamp(0.9rem, 1.8vw, 1.15rem) !important; margin-top: 4px !important; }
+            #start-screen ul { font-size: clamp(0.82rem, 1.4vw, 0.96rem) !important; line-height: 1.38 !important; margin: 4px 0 !important; }
+            #start-screen > div { margin-top: 10px !important; padding: 10px 14px !important; }
+            .player-input { padding: 10px 14px; font-size: 1rem; }
+            .mega-btn { padding: 10px 18px; font-size: 1.05rem; }
+        }
 
         .player-input { font-size: clamp(1rem, 2vw, 1.5rem); padding: 15px 20px; border-radius: 15px; border: 4px solid #475569; background: rgba(15,23,42,0.8); color: var(--light); text-align: center; outline: none; }
         .player-input:focus { border-color: var(--primary); box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
@@ -144,24 +154,28 @@
 </div>
 
 <div id="start-screen" class="overlay">
-    <h1 style="font-size: clamp(2.5rem, 6vw, 5rem); margin-bottom: 0; text-shadow: 0 0 50px var(--glowing-cyan); color: var(--glowing-cyan); text-align: center;">⭕ 霓虹套圈爭奪戰 ⭕</h1>
-    <p style="font-size: clamp(1.2rem, 2.5vw, 2rem); color: #94A3B8; margin-top: 10px; font-weight: bold; text-align: center;">高級博弈 (Sprague-Grundy)</p>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:6px 18px;border-radius:999px;background:rgba(159,18,57,0.28);border:1.5px solid rgba(250,204,21,0.55);">
+        <img src="../anniversary29/assets/sunwah_logo.png" alt="澳門新華學校" style="height:32px;width:auto;background:#FFFBEB;padding:2px 6px;border-radius:6px;" onerror="this.style.display='none'">
+        <span style="color:#FDE68A;font-weight:800;letter-spacing:1.2px;font-size:clamp(0.85rem,1.5vw,1.05rem);">澳門新華學校 29 週年校慶暨長征勝利 90 週年特別版</span>
+    </div>
+    <h1 style="font-size: clamp(2.2rem, 5.2vw, 4.2rem); margin: 4px 0 0 0; text-shadow: 0 0 40px rgba(250,204,21,0.45); color: var(--accent); text-align: center;">🏛️ 數韻禮柱疊環 🏛️</h1>
+    <p style="font-size: clamp(1.1rem, 2.2vw, 1.6rem); color: #FDE68A; margin-top: 8px; font-weight: bold; text-align: center;">新華 29 週年 · 高級博弈 (Sprague-Grundy)</p>
 
-    <div style="background: rgba(15, 23, 42, 0.8); border: 2px solid var(--accent); border-radius: 15px; padding: 20px; margin-top: 20px; max-width: 600px; width: 85%; text-align: left; color: var(--light);">
-        <h3 style="color: var(--accent); margin-top: 0; text-align: center;">📜 遊戲規則</h3>
-        <ul style="font-size: clamp(1rem, 2vw, 1.2rem); line-height: 1.6;">
-            <li>場上有 <strong style="color: var(--success);"><i>n</i> 條柱</strong>，第 <i>n</i> 條柱疊了 <i>n</i> 個套圈。</li>
-            <li>每次必須點擊一條柱子操作。</li>
-            <li>只能選擇 <strong style="color: var(--primary);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--primary);">「拿走整條柱的全部」</strong>。</li>
-            <li><strong style="color: var(--danger);">拿到全場最後一個套圈的玩家獲勝！</strong></li>
+    <div style="background: rgba(15, 23, 42, 0.85); border: 2px solid var(--accent); border-radius: 15px; padding: 18px; margin-top: 16px; max-width: 600px; width: 85%; text-align: left; color: var(--light);">
+        <h3 style="color: var(--accent); margin-top: 0; text-align: center;">📜 校慶禮柱規則</h3>
+        <ul style="font-size: clamp(0.95rem, 1.8vw, 1.15rem); line-height: 1.55;">
+            <li>校慶禮台設有 <strong style="color: var(--success);"><i>n</i> 條榮譽禮柱</strong>，第 <i>n</i> 柱疊有 <i>n</i> 枚光環。</li>
+            <li>每次必須點選一條禮柱操作。</li>
+            <li>只能選擇 <strong style="color: var(--accent);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--accent);">「拿走整條柱的全部」</strong>。</li>
+            <li><strong style="color: #FB7185;">取走全場最後一個光環者即贏得校慶禮讚！</strong></li>
             <li>系統將隨機擲硬幣決定誰先手。</li>
-            <li><strong style="color: #A855F7;">警告：本局為高級難度，AI 採用無死角必勝邏輯。</strong>成功戰勝它即可獲得專屬獎勵！</li>
+            <li><strong style="color: #C084FC;">警告：AI 導師採用 Sprague-Grundy 必勝邏輯。</strong>戰勝它即可解鎖校慶獲獎珍藏影像！</li>
         </ul>
     </div>
 
-    <div style="display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 10px; margin-top: 30px; width: 85%; max-width: 500px; position: relative; z-index: 20;">
-        <input type="text" id="player-name" class="player-input" placeholder="輸入玩家代號..." autocomplete="off" maxlength="12" style="flex: 1; width: 0; min-width: 100px;">
-        <button class="mega-btn" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()" style="margin: 0;">🚀 挑戰確認</button>
+    <div style="display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 10px; margin-top: 24px; width: 85%; max-width: 500px; position: relative; z-index: 20;">
+        <input type="text" id="player-name" class="player-input" placeholder="輸入挑戰者代號..." autocomplete="off" maxlength="12" style="flex: 1; width: 0; min-width: 100px;">
+        <button class="mega-btn" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()" style="margin: 0; background: linear-gradient(135deg, #BE123C, #D97706);">🚀 挑戰確認</button>
     </div>
 </div>
 
@@ -172,6 +186,7 @@
             <div class="instruction-text" id="instruction">點選一條柱子</div>
         </div>
         <div class="viz-layer" id="viz-layer">
+            <div id="three-stage" style="position:absolute;inset:0;z-index:0;pointer-events:none;"></div>
             <canvas id="main-canvas"></canvas>
             <canvas id="particle-canvas"></canvas>
             <canvas id="ripple-canvas"></canvas>
@@ -349,6 +364,7 @@
         if(!viz) return;
         let cw = viz.clientWidth; let ch = viz.clientHeight; if (cw === 0 || ch === 0) return;
         canvas.width = cw; canvas.height = ch; pCanvas.width = cw; pCanvas.height = ch; rCanvas.width = cw; rCanvas.height = ch;
+        if (window.__GAME3D && typeof window.__GAME3D.resize === 'function') window.__GAME3D.resize();
         if(gameState === "PLAYING") {
             drawScene();
         }
@@ -378,6 +394,7 @@
         
         gameState = "PLAYING";
         _roundStartTs = Date.now();
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
         
         // 隨機生成 5~7 條柱
         numPillars = Math.floor(Math.random() * 3) + 5; 
@@ -497,11 +514,31 @@
     function drawScene() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         const m = getSceneMetrics();
+        if (window.__GAME3D && typeof window.__GAME3D.syncRings3D === 'function') {
+            window.__GAME3D.syncRings3D({ numPillars, columns, selectedCol, aiTurn: currentTurn === 'ai', metrics: m });
+        }
 
-        // 底座
-        ctx.fillStyle = "#1e293b";
-        roundRectPath(ctx, m.platformLeft, m.groundY, m.platformW, 20, 10);
-        ctx.fill();
+        // 29th Anniversary subtle crest watermark
+        ctx.save();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.055)";
+        ctx.font = `900 ${Math.round(Math.min(m.W, m.H) * 0.25)}px Georgia, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("29", m.W / 2, m.H * 0.45);
+        ctx.restore();
+
+        if (!window.__GAME3D) {
+            // 漢白玉鎏金底座
+            ctx.fillStyle = "#1e293b";
+            roundRectPath(ctx, m.platformLeft, m.groundY, m.platformW, 24, 10);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        const milestones = ["IMMC", "OMC", "港澳盃", "迎春杯", "論壇", "教研", "29載"];
+        const ringPalette = ["#FACC15", "#FB7185", "#F59E0B", "#34D399", "#FDE68A", "#F43F5E", "#38BDF8"];
 
         for (let i = 0; i < numPillars; i++) {
             let px = m.padX + i * m.spacingX;
@@ -512,35 +549,46 @@
                 const boxRight = Math.min(m.W - 2, px + m.spacingX * 0.4);
                 const boxTop = Math.max(4, m.pillarTopY - 10);
                 const boxH = Math.max(10, m.groundY - boxTop - 2);
-                ctx.fillStyle = "rgba(250, 204, 21, 0.15)";
+                ctx.fillStyle = "rgba(250, 204, 21, 0.16)";
                 ctx.fillRect(boxLeft, boxTop, Math.max(10, boxRight - boxLeft), boxH);
-                ctx.strokeStyle = "rgba(250, 204, 21, 0.5)";
+                ctx.strokeStyle = "rgba(250, 204, 21, 0.7)";
                 ctx.lineWidth = 2;
                 ctx.strokeRect(boxLeft, boxTop, Math.max(10, boxRight - boxLeft), boxH);
             }
 
-            // 柱子
-            ctx.fillStyle = "#334155";
-            roundRectPath(ctx, px - 6, m.pillarTopY, 12, m.pillarH, 6);
-            ctx.fill();
+            // 底座銘牌
+            ctx.fillStyle = (i === selectedCol) ? "#FACC15" : "#FDE68A";
+            ctx.font = "bold 11px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(milestones[i % milestones.length], px, m.groundY + 12);
 
-            // 套圈 (由下往上疊)
-            for (let r = 0; r < columns[i]; r++) {
-                let coords = getRingCoords(i, r, m);
-                ctx.fillStyle = `hsl(${(i * 30 + r * 15) % 360}, 90%, 65%)`;
-                
-                roundRectPath(ctx, coords.x - m.ringW / 2, coords.y - m.ringH / 2, m.ringW, m.ringH, m.ringH / 2);
-                ctx.shadowColor = ctx.fillStyle;
-                ctx.shadowBlur = 10;
+            if (!window.__GAME3D) {
+                // 鎏金禮柱
+                const pGrad = ctx.createLinearGradient(px - 7, 0, px + 7, 0);
+                pGrad.addColorStop(0, "#B45309");
+                pGrad.addColorStop(0.5, "#FDE68A");
+                pGrad.addColorStop(1, "#92400E");
+                ctx.fillStyle = pGrad;
+                roundRectPath(ctx, px - 6, m.pillarTopY, 12, m.pillarH, 6);
                 ctx.fill();
-                ctx.shadowBlur = 0;
 
-                // 立體高光
-                const sheenW = Math.max(12, m.ringW * 0.66);
-                const sheenH = Math.max(3, m.ringH * 0.25);
-                roundRectPath(ctx, coords.x - sheenW / 2, coords.y - m.ringH * 0.25, sheenW, sheenH, sheenH / 2);
-                ctx.fillStyle = "rgba(255,255,255,0.4)";
-                ctx.fill();
+                // 套圈 (由下往上疊)
+                for (let r = 0; r < columns[i]; r++) {
+                    let coords = getRingCoords(i, r, m);
+                    const rColor = ringPalette[(i + r) % ringPalette.length];
+                    ctx.fillStyle = rColor;
+                    roundRectPath(ctx, coords.x - m.ringW / 2, coords.y - m.ringH / 2, m.ringW, m.ringH, m.ringH / 2);
+                    ctx.shadowColor = rColor;
+                    ctx.shadowBlur = 10;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                    const sheenW = Math.max(12, m.ringW * 0.66);
+                    const sheenH = Math.max(3, m.ringH * 0.25);
+                    roundRectPath(ctx, coords.x - sheenW / 2, coords.y - m.ringH * 0.25, sheenW, sheenH, sheenH / 2);
+                    ctx.fillStyle = "rgba(255,251,235,0.55)";
+                    ctx.fill();
+                }
             }
         }
     }
@@ -586,8 +634,20 @@
             createExplosion(coords.x, coords.y, color);
         }
 
+        const beforeXor = isPlayer ? columns.reduce((a, c) => a ^ getGrundy(c), 0) : 0;
         columns[colIdx] -= takeCount;
         selectedCol = -1; // 操作後取消選取
+        if (window.__GAME3D && isPlayer) {
+            const afterXor = columns.reduce((a, c) => a ^ getGrundy(c), 0);
+            const remAfter = columns.reduce((a, b) => a + b, 0);
+            if (window.__GAME3D.marchEvent) {
+                if (remAfter === 0) window.__GAME3D.marchEvent('win', 25000, '勝利會師');
+                else if (beforeXor !== 0 && afterXor === 0) window.__GAME3D.marchEvent('combo', 2800, 'SG必勝');
+                else if (beforeXor !== 0 && afterXor !== 0) window.__GAME3D.marchEvent('wrong', -1500, 'SG失誤');
+                else window.__GAME3D.marchEvent('hold', 0, '蓄力待發');
+            }
+            window.__GAME3D.triggerEncourage(columns[colIdx] > 0 ? 'steady' : 'milestone');
+        }
 
         if(isPlayer) {
             try{ SoundManager.play('take'); }catch(e){}
@@ -704,23 +764,38 @@
         try { SoundManager.stopBGM(); } catch(e){} 
         gameState = "GAMEOVER";
         document.getElementById('btn-return').classList.add('hidden');
+        if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
         try { if (window.GameBridge) window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, skipDurationRecord: window.parent !== window }); } catch(e){}
 
         let title, subtitle, rewardHTML = "";
 
         if (winner === "player") {
             try { SoundManager.play('success'); } catch(e){} 
-            title = `<h1 style="font-size: clamp(3rem, 6vw, 6rem); margin-bottom: 10px; color: var(--success); text-shadow: 0 0 50px rgba(16,185,129,0.8);">VICTORY!</h1>`;
-            subtitle = `<div style="font-size: clamp(1.5rem, 3vw, 3rem); margin: 10px 0 20px 0; color: #F8FAFC;">你成功破解了完美 AI 的邏輯！</div>`;
+            title = `<h1 style="font-size: clamp(2.6rem, 5.5vw, 4.8rem); margin-bottom: 8px; color: var(--accent); text-shadow: 0 0 40px rgba(250,204,21,0.7);">VICTORY!</h1>`;
+            subtitle = `<div style="font-size: clamp(1.3rem, 2.5vw, 2.2rem); margin: 8px 0 14px 0; color: #FFFBEB;">你成功破解 SG 定理，圓滿收官 29 週年禮柱！</div>`;
             rewardHTML = `
-            <div style="background: rgba(16, 185, 129, 0.2); border: 2px solid #10B981; border-radius: 15px; padding: 25px; margin: 20px 0; animation: pulseRank 1s infinite alternate; max-width: 600px; width: 90%;">
-                <h2 style="color: #10B981; font-size: clamp(1.8rem, 4vw, 3rem); margin: 0; text-shadow: 0 0 15px rgba(16,185,129,0.8);">🎁 隱藏獎勵解鎖 🎁</h2>
-                <p style="color: white; font-size: clamp(1.2rem, 2vw, 1.8rem); margin: 10px 0 0 0; font-weight: bold;">唯有超越演算法的運算，才能獲得此殊榮！</p>
+            <div style="background: rgba(15, 23, 42, 0.88); border: 2px solid #FACC15; border-radius: 15px; padding: 14px 16px; margin: 12px 0; max-width: 600px; width: 90%; display:flex; align-items:center; gap:16px; text-align:left;">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0;">
+                    <img src="../anniversary29/assets/thumbs/sunwah_yingchun2026_01_thumb.jpg" alt="迎春杯獲獎師生" style="height:84px;width:auto;border-radius:8px;border:1.5px solid #FACC15;" onerror="this.parentElement.style.display='none'">
+                    <div style="font-size:0.74rem;color:#cbd5e1;text-align:center;max-width:140px;line-height:1.25;">2026 迎春杯數學競賽獲獎師生</div>
+                </div>
+                <div>
+                    <h2 style="color: #FACC15; font-size: clamp(1.2rem, 2.4vw, 1.8rem); margin: 0;">🎁 校慶榮譽珍藏解鎖 🎁</h2>
+                    <p style="color: #FDE68A; font-size: clamp(0.95rem, 1.6vw, 1.2rem); margin: 6px 0 0 0; font-weight: bold;">唯有超越演算法的運算，才能獲得此殊榮！</p>
+                </div>
             </div>`;
         } else {
             try { SoundManager.play('gameover'); } catch(e){} 
-            title = `<h1 style="font-size: clamp(3rem, 6vw, 6rem); margin-bottom: 10px; color: var(--danger); text-shadow: 0 0 50px rgba(239,68,68,0.8);">DEFEAT</h1>`;
-            subtitle = `<div style="font-size: clamp(1.5rem, 3vw, 3rem); margin: 10px 0 20px 0; color: #94A3B8;">AI 無情地帶走了最後一個套圈...</div>`;
+            title = `<h1 style="font-size: clamp(2.6rem, 5.5vw, 4.8rem); margin-bottom: 8px; color: var(--danger); text-shadow: 0 0 40px rgba(239,68,68,0.7);">DEFEAT</h1>`;
+            subtitle = `<div style="font-size: clamp(1.3rem, 2.5vw, 2.2rem); margin: 8px 0 14px 0; color: #FDE68A;">AI 導師帶走了最後一個禮柱光環...</div>`;
+            rewardHTML = `
+            <div style="background: rgba(15, 23, 42, 0.85); border: 1.5px solid rgba(250,204,21,0.45); border-radius: 14px; padding: 12px 16px; margin: 10px 0; max-width: 580px; width: 90%; display:flex; align-items:center; gap:16px; text-align:left;">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0;">
+                    <img src="../anniversary29/assets/thumbs/sunwah_omc2026_01_thumb.jpg" alt="OMC 2026" style="height:76px;width:auto;border-radius:8px;border:1px solid #FACC15;" onerror="this.parentElement.style.display='none'">
+                    <div style="font-size:0.72rem;color:#cbd5e1;text-align:center;max-width:136px;line-height:1.25;">OMC 2026 國際數學團隊</div>
+                </div>
+                <div style="color:#FDE68A;font-size:clamp(0.95rem,1.5vw,1.15rem);font-weight:bold;line-height:1.45;">💡 提示：善用奇偶 XOR 平衡（Nim-Sum），讓各禮柱數值異或歸零即可鎖定勝局！</div>
+            </div>`;
         }
 
         const endScreen = document.createElement('div'); 
@@ -741,5 +816,9 @@
 </script>
 <script src="../core/config.js"></script>
 <script src="../core/bonus.js"></script>
+<script type="module">
+    import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
+    window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'rings', mobile: false });
+</script>
 </body>
 </html>

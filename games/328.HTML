@@ -7,20 +7,21 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="三角比建构">
     
-    <title>三角比0330</title>
+    <title>新華 29 載 · 幾何測繪師（三角比建構者）</title>
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 
     <script id="MathJax-script" async src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.min.js"></script>
 
     <style>
         :root {
-            --primary: #3B82F6; --success: #10B981; --danger: #EF4444;
-            --dark: #030712; --light: #F8FAFC; --accent: #FACC15;
-            --glowing-cyan: #06B6D4;
+            --primary: #B91C1C; --success: #10B981; --danger: #EF4444;
+            --dark: #071426; --light: #FFFBEB; --accent: #FACC15;
+            --glowing-cyan: #FDE68A;
         }
 
         html { font-size: 16px; transition: background-color 0.3s ease-out; }
         html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
-        body { font-family: 'Segoe UI', sans-serif; background-color: var(--dark); color: var(--light); user-select: none; touch-action: none; }
+        body { font-family: 'Segoe UI', "PingFang TC", "Microsoft JhengHei", sans-serif; background: radial-gradient(circle at 30% 20%, #172554 0%, #071426 70%); color: var(--light); user-select: none; touch-action: none; }
 
         .game-wrapper { display: flex; width: 100%; height: 100%; overflow: hidden; }
 
@@ -105,8 +106,15 @@
         .main-error { animation: bgShake 0.35s ease-in-out both; border-right: 15px solid var(--danger) !important; box-shadow: inset 0 0 250px rgba(239,68,68,0.7) !important; }
         .main-success { border-right: 15px solid var(--success); box-shadow: inset 0 0 150px rgba(16,185,129,0.3); transition: all 0.3s; }
 
-        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 11, 20, 0.99); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; -webkit-backdrop-filter: blur(15px); backdrop-filter: blur(15px); }
+        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 11, 20, 0.99); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; -webkit-backdrop-filter: blur(15px); backdrop-filter: blur(15px); overflow-y: auto; padding: 14px 12px; box-sizing: border-box; }
         .hidden { display: none !important; }
+        @media (max-height: 760px) {
+            .overlay { justify-content: flex-start; padding-top: 46px; }
+            #start-screen h1 { font-size: clamp(1.5rem, 4vw, 2.6rem) !important; }
+            #start-screen p { font-size: clamp(0.9rem, 1.8vw, 1.15rem) !important; margin-top: 4px !important; }
+            .player-input { margin-top: 12px; padding: 10px 18px; font-size: 1rem; }
+            .mega-btn { padding: 10px 20px; font-size: 1.1rem; }
+        }
 
         .player-input { font-size: clamp(1.2rem, 2vw, 1.8rem); padding: 15px 30px; border-radius: 20px; border: 4px solid #475569; background: rgba(15,23,42,0.8); color: var(--light); text-align: center; margin-top: 30px; width: 80%; max-width: 400px; outline: none; }
         .player-input:focus { border-color: var(--primary); box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
@@ -183,18 +191,22 @@
 </div>
 
 <div id="start-screen" class="overlay">
-    <h1 style="font-size: clamp(2rem, 5vw, 4rem); margin-bottom: 0; text-shadow: 0 0 50px var(--glowing-cyan); color: var(--glowing-cyan); text-align: center;">⚔️ 三角比建构者 ⚔️</h1>
-    <p style="font-size: clamp(1rem, 2vw, 1.8rem); color: #94A3B8; margin-top: 10px; font-weight: bold; text-align: center;"></p>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;padding:6px 18px;border-radius:999px;background:rgba(159,18,57,0.28);border:1.5px solid rgba(250,204,21,0.55);">
+        <img src="../anniversary29/assets/sunwah_logo.png" alt="澳門新華學校" style="height:34px;width:auto;object-fit:contain;background:#FFFBEB;padding:2px 6px;border-radius:6px;" onerror="this.style.display='none'">
+        <span style="color:#FDE68A;font-weight:800;letter-spacing:1.5px;font-size:clamp(0.85rem,1.6vw,1.1rem);">澳門新華學校 29 週年校慶暨長征勝利 90 週年特別版</span>
+    </div>
+    <h1 style="font-size: clamp(2rem, 5vw, 3.8rem); margin: 4px 0 0 0; text-shadow: 0 0 40px rgba(250,204,21,0.45); color: var(--accent); text-align: center;">🏛️ 新華 29 載 · 幾何測繪師 🏛️</h1>
+    <p style="font-size: clamp(1rem, 2vw, 1.5rem); color: #FDE68A; margin-top: 8px; font-weight: bold; text-align: center;">三角比建構挑戰 · 校慶建築測繪</p>
 
-    <input type="text" id="player-name" class="player-input" placeholder="输入玩家代号..." autocomplete="off" maxlength="12">
+    <input type="text" id="player-name" class="player-input" placeholder="輸入測繪師代號..." autocomplete="off" maxlength="12">
 
-    <div style="color: var(--danger); font-size: clamp(0.9rem, 1.5vw, 1.2rem); margin-top: 15px; font-weight: bold; text-align: center; background: rgba(0,0,0,0.5); padding: 8px 15px; border-radius: 8px;">
-        ⚠️ 使用瀏覽器打開本應用，效果更佳
+    <div style="color: #FDE68A; font-size: clamp(0.9rem, 1.5vw, 1.15rem); margin-top: 14px; font-weight: bold; text-align: center; background: rgba(15,23,42,0.75); border: 1px solid rgba(250,204,21,0.35); padding: 8px 16px; border-radius: 10px;">
+        ✨ 精準建構直角三角比，點亮新華 29 週年校園藍圖 ✨
     </div>
 
-    <div style="display: flex; gap: 20px; margin-top: 25px; justify-content: center; flex-wrap: wrap;">
-        <button class="mega-btn" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame('30s')">⏱️ 30秒模式</button>
-        <button class="mega-btn" style="background: var(--success);" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame('practice')">🧘 练习模式</button>
+    <div style="display: flex; gap: 20px; margin-top: 24px; justify-content: center; flex-wrap: wrap;">
+        <button class="mega-btn" style="background: linear-gradient(135deg, #BE123C, #D97706); box-shadow: 0 12px 30px rgba(190,18,60,0.45);" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame('30s')">⏱️ 30秒模式</button>
+        <button class="mega-btn" style="background: linear-gradient(135deg, #059669, #0D9488);" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame('practice')">🧘 練習模式</button>
     </div>
 </div>
 
@@ -208,6 +220,7 @@
         </div>
         <div class="level-up-banner" id="level-up-banner">🚀 难度升级：向下滑动画出高线！</div>
         <div class="viz-layer" id="viz-layer">
+            <div id="three-stage" style="position:absolute;inset:0;z-index:0;pointer-events:none;"></div>
             <canvas id="main-canvas"></canvas>
         </div>
     </div>
@@ -466,6 +479,7 @@
         const pane = document.getElementById('geometry-pane'); if(!pane) return;
         let cw = pane.clientWidth; let ch = pane.clientHeight; if (cw === 0 || ch === 0) return;
         canvas.width = cw; canvas.height = ch; pCanvas.width = cw; pCanvas.height = ch; rCanvas.width = cw; rCanvas.height = ch;
+        if (window.__GAME3D && typeof window.__GAME3D.resize === 'function') window.__GAME3D.resize();
         if(gameState === "SELECTION_PHASE" || gameState === "DRAWING_PHASE" || gameState === "SUCCESS") drawGeometry();
     }
 
@@ -482,6 +496,7 @@
         score = 0; combo = 0; wrongCombo = 0; currentLevel = 1; lastCountdownBeepSecond = -1; timeLeft = gameMode === '30s' ? 30.0 : 0;
         document.getElementById("timer-display").innerText = gameMode === '30s' ? "30.0" : "∞"; document.getElementById("timer-display").classList.remove("timer-warning");
         gameState = "PLAYING";
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
         adaptCanvas(); nextMission(); ensureAnimLoops(); updateUI();
         scheduleTimeout(() => { adaptCanvas(); }, 50);
         const myRound = roundId;
@@ -509,7 +524,7 @@
         if (document.fullscreenElement || document.webkitFullscreenElement) { exitFullScreen(); }
     }
 
-    function createExplosion(x, y) { for (let i = 0; i < 40; i++) { particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 35, vy: (Math.random() - 0.5) * 35 - 10, radius: Math.random() * 8 + 3, color: Math.random() > 0.3 ? '#10B981' : (Math.random() > 0.5 ? '#FACC15' : '#38BDF8'), alpha: 1, decay: Math.random() * 0.02 + 0.015 }); } }
+    function createExplosion(x, y) { for (let i = 0; i < 40; i++) { particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 35, vy: (Math.random() - 0.5) * 35 - 10, radius: Math.random() * 8 + 3, color: Math.random() > 0.35 ? '#FACC15' : (Math.random() > 0.5 ? '#FB7185' : '#34D399'), alpha: 1, decay: Math.random() * 0.02 + 0.015 }); } }
     function animateParticles() { pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height); for (let i = particles.length - 1; i >= 0; i--) { let p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.8; p.alpha -= p.decay; if (p.alpha <= 0) { particles.splice(i, 1); continue; } pCtx.globalAlpha = p.alpha; pCtx.fillStyle = p.color; pCtx.beginPath(); pCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); pCtx.fill(); } pCtx.globalAlpha = 1; requestAnimationFrame(animateParticles); }
     function createRipple(x, y) { ripples.push({ x: x, y: y, radius: 0, alpha: 0.6 }); }
     function animateRipples() { rCtx.clearRect(0, 0, rCanvas.width, rCanvas.height); for (let i = ripples.length - 1; i >= 0; i--) { let r = ripples[i]; r.radius += 6; r.alpha -= 0.03; if (r.alpha <= 0) { ripples.splice(i, 1); continue; } rCtx.globalAlpha = r.alpha; rCtx.strokeStyle = "#06B6D4"; rCtx.lineWidth = 3; rCtx.beginPath(); rCtx.arc(r.x, r.y, r.radius, 0, Math.PI * 2); rCtx.stroke(); } rCtx.globalAlpha = 1; requestAnimationFrame(animateRipples); }
@@ -576,6 +591,24 @@
     // ==========================================
     function drawGeometry() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // 29th Anniversary Golden Blueprint Grid & Crest Watermark
+        ctx.save();
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.055)";
+        ctx.lineWidth = 1;
+        const gridStep = Math.max(28, Math.round(canvas.width / 18));
+        for (let gx = 0; gx < canvas.width; gx += gridStep) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke(); }
+        for (let gy = 0; gy < canvas.height; gy += gridStep) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke(); }
+        ctx.strokeStyle = "rgba(250, 204, 21, 0.08)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(canvas.width / 2, canvas.height / 2, Math.min(canvas.width, canvas.height) * 0.36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.06)";
+        ctx.font = `900 ${Math.round(Math.min(canvas.width, canvas.height) * 0.22)}px Georgia, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("29", canvas.width / 2, canvas.height / 2);
+        ctx.restore();
         const data = currentMission.vis;
         const isPortrait = document.getElementById('main-wrapper').classList.contains('portrait');
         
@@ -628,16 +661,21 @@
         
         const pA = toScreen(data.top.pt); const pD = toScreen(data.foot.pt); const pRef = toScreen(data.ref.pt); const pOther = data.other ? toScreen(data.other.pt) : null;
         ctx.renderData = { pA, pD, pRef, scale };
+        if (window.__GAME3D && typeof window.__GAME3D.syncTrig3D === 'function') {
+            window.__GAME3D.syncTrig3D({ pA, pD, pRef, pOther, width: canvas.width, height: canvas.height, level: currentLevel, phase: gameState, flashEdge });
+        }
         
-        ctx.fillStyle = "rgba(59, 130, 246, 0.04)"; ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pRef.x, pRef.y); if(pOther) ctx.lineTo(pOther.x, pOther.y); else ctx.lineTo(pD.x, pD.y); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = "rgba(148, 163, 184, 0.9)"; ctx.lineWidth = Math.max(3, canvas.width * 0.01); ctx.lineCap = "round"; ctx.lineJoin = "round";
-        ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pRef.x, pRef.y); if(pOther) ctx.lineTo(pOther.x, pOther.y); else ctx.lineTo(pD.x, pD.y); ctx.closePath(); ctx.stroke();
+        if (!window.__GAME3D) {
+            ctx.fillStyle = "rgba(250, 204, 21, 0.07)"; ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pRef.x, pRef.y); if(pOther) ctx.lineTo(pOther.x, pOther.y); else ctx.lineTo(pD.x, pD.y); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = "rgba(253, 230, 138, 0.92)"; ctx.lineWidth = Math.max(3, canvas.width * 0.01); ctx.lineCap = "round"; ctx.lineJoin = "round";
+            ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pRef.x, pRef.y); if(pOther) ctx.lineTo(pOther.x, pOther.y); else ctx.lineTo(pD.x, pD.y); ctx.closePath(); ctx.stroke();
+        }
 
         const rightAngleSize = Math.max(12, Math.min(20, scale * 0.15));
         if (currentMission.type === "hard") {
-            if (data.ref.pt[0] * data.other.pt[0] > 0) { ctx.strokeStyle = "rgba(148, 163, 184, 0.5)"; ctx.lineWidth = Math.max(2, canvas.width * 0.006); ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(pD.x, pD.y); const innerPoint = Math.abs(data.ref.pt[0]) < Math.abs(data.other.pt[0]) ? pRef : pOther; ctx.lineTo(innerPoint.x, innerPoint.y); ctx.stroke(); ctx.setLineDash([]); }
+            if (!window.__GAME3D && data.ref.pt[0] * data.other.pt[0] > 0) { ctx.strokeStyle = "rgba(148, 163, 184, 0.5)"; ctx.lineWidth = Math.max(2, canvas.width * 0.006); ctx.setLineDash([8, 8]); ctx.beginPath(); ctx.moveTo(pD.x, pD.y); const innerPoint = Math.abs(data.ref.pt[0]) < Math.abs(data.other.pt[0]) ? pRef : pOther; ctx.lineTo(innerPoint.x, innerPoint.y); ctx.stroke(); ctx.setLineDash([]); }
             if (gameState === "DRAWING_PHASE") { ctx.beginPath(); ctx.arc(pA.x, pA.y, rightAngleSize*1.5, 0, Math.PI*2); ctx.fillStyle = "rgba(250, 204, 21, 0.3)"; ctx.fill(); ctx.lineWidth = Math.max(2, canvas.width * 0.006); ctx.strokeStyle = "#FACC15"; ctx.stroke(); } 
-            else if (gameState === "SELECTION_PHASE" || gameState === "SUCCESS") { ctx.strokeStyle = "#10B981"; ctx.lineWidth = Math.max(4, canvas.width * 0.008); ctx.setLineDash([10, 10]); ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pD.x, pD.y); ctx.stroke(); ctx.setLineDash([]); drawRightAngle(ctx, pD, pRef, pA, rightAngleSize); }
+            else if (gameState === "SELECTION_PHASE" || gameState === "SUCCESS") { if (!window.__GAME3D) { ctx.strokeStyle = "#10B981"; ctx.lineWidth = Math.max(4, canvas.width * 0.008); ctx.setLineDash([10, 10]); ctx.beginPath(); ctx.moveTo(pA.x, pA.y); ctx.lineTo(pD.x, pD.y); ctx.stroke(); ctx.setLineDash([]); } drawRightAngle(ctx, pD, pRef, pA, rightAngleSize); }
         } else if (currentMission.type === "easy" && (gameState === "SELECTION_PHASE" || gameState === "SUCCESS")) { drawRightAngle(ctx, pD, pRef, pA, rightAngleSize); }
 
         if (gameState === "SELECTION_PHASE" || gameState === "SUCCESS") {
@@ -697,16 +735,18 @@
         const penaltyEl = document.getElementById("penalty-display"); if(wrongCombo > 0) { let pVal = 100 * Math.pow(2, wrongCombo - 1); penaltyEl.innerText = `连错惩罚: -${pVal}`; penaltyEl.classList.add("show"); penaltyEl.style.color = "var(--danger)"; } else { penaltyEl.classList.remove("show"); }
     }
 
-    function handlePenalty() { try { SoundManager.play('wrong', lastPointerClientX); } catch(e){} wrongCombo++; combo = 0; currentLevel = 1; let penalty = 100 * Math.pow(2, wrongCombo - 1); score = Math.max(0, score - penalty); updateUI(); const geometryPane = document.getElementById("geometry-pane"); geometryPane.classList.add("main-error"); scheduleTimeout(() => geometryPane.classList.remove("main-error"), 400); if(gameState === "DRAWING_PHASE") scheduleTimeout(() => { if (gameState === "DRAWING_PHASE") nextMission(); }, 500); }
+    function handlePenalty() { try { SoundManager.play('wrong', lastPointerClientX); } catch(e){} wrongCombo++; combo = 0; currentLevel = 1; let penalty = 100 * Math.pow(2, wrongCombo - 1); score = Math.max(0, score - penalty); updateUI(); if (window.__GAME3D) { window.__GAME3D.shake(0.2); window.__GAME3D.triggerEncourage('encourage'); if (window.__GAME3D.marchEvent) window.__GAME3D.marchEvent('wrong', -1500, '答錯受阻'); } const geometryPane = document.getElementById("geometry-pane"); geometryPane.classList.add("main-error"); scheduleTimeout(() => geometryPane.classList.remove("main-error"), 400); if(gameState === "DRAWING_PHASE") scheduleTimeout(() => { if (gameState === "DRAWING_PHASE") nextMission(); }, 500); }
 
     function nextMission() {
         if (gameState === "GAMEOVER" || gameState === "MENU") return;
         try {
             if (combo >= 6 && currentLevel < 3) {
                 currentLevel = 3; try{ SoundManager.play('levelUp'); }catch(e){}
+                if (window.__GAME3D) { window.__GAME3D.setMilestonePhoto('award'); window.__GAME3D.triggerEncourage('milestone', true); if (window.__GAME3D.marchEvent) window.__GAME3D.marchEvent('milestone'); }
                 const banner = document.getElementById("level-up-banner"); banner.innerText = "🌀 终极挑战：全向空间建构！"; banner.classList.add("show"); scheduleTimeout(()=> banner.classList.remove("show"), 1500);
             } else if (combo >= 3 && combo < 6 && currentLevel < 2) {
                 currentLevel = 2; try{ SoundManager.play('levelUp'); }catch(e){}
+                if (window.__GAME3D) { window.__GAME3D.setMilestonePhoto('award'); window.__GAME3D.triggerEncourage('milestone', true); if (window.__GAME3D.marchEvent) window.__GAME3D.marchEvent('milestone'); }
                 const banner = document.getElementById("level-up-banner"); banner.innerText = "🚀 难度升级：画出高线！"; banner.classList.add("show"); scheduleTimeout(()=> banner.classList.remove("show"), 1500);
             }
             
@@ -729,7 +769,7 @@
             try { SoundManager.play('correct', lastPointerClientX); } catch(e){}
             combo++; wrongCombo = 0; score += 100 * combo; fillSlot(targetSlotId, currentMission.data[edgeType]); flashEdge = { id: edgeType, color: "#10B981", timer: Date.now() + 300 }; drawGeometry();
             const paneRect = document.getElementById("geometry-pane").getBoundingClientRect(); createExplosion(paneRect.width/2, paneRect.height/2); showFloatingText(combo > 3 ? "GODLIKE!" : "NICE!", "#10B981");
-            if (numFilled && denFilled) { try { SoundManager.play('success', lastPointerClientX); } catch(e){} gameState = "SUCCESS"; document.getElementById("instruction").innerText = "✨ 建构完成！ ✨"; document.getElementById("geometry-pane").classList.add("main-success"); updateUI(); scheduleTimeout(() => { document.getElementById("geometry-pane").classList.remove("main-success"); if (gameState === "SUCCESS") nextMission(); }, 700); } else { updateInstruction(); }
+            if (numFilled && denFilled) { try { SoundManager.play('success', lastPointerClientX); } catch(e){} gameState = "SUCCESS"; if (window.__GAME3D) { window.__GAME3D.spawnBurst(0, 0.3, 0.5, '#facc15', 18); window.__GAME3D.triggerEncourage(combo >= 4 ? 'combo' : 'steady'); if (window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(combo >= 4 ? 'combo' : 'steady'); } document.getElementById("instruction").innerText = "✨ 建构完成！ ✨"; document.getElementById("geometry-pane").classList.add("main-success"); updateUI(); scheduleTimeout(() => { document.getElementById("geometry-pane").classList.remove("main-success"); if (gameState === "SUCCESS") nextMission(); }, 700); } else { updateInstruction(); }
             updateUI();
         } else { flashEdge = { id: edgeType, color: "#EF4444", timer: Date.now() + 400 }; drawGeometry(); if (earlyDenominator) showFloatingText("请先寻找分子", "#EF4444"); handlePenalty(); }
     }
@@ -744,12 +784,19 @@
         clearAllTimers();
         try { SoundManager.stopBGM(); SoundManager.play('gameover'); } catch(e){} gameState = "GAMEOVER";
         document.getElementById('btn-return').classList.add('hidden');
+        if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(score >= 300 ? 'win' : 'lose');
         try { if (window.GameBridge) { const stu = window.GameBridge.getCurrentStudent(); if (stu && stu.name) currentPlayer = stu.name; window.GameBridge.report({ gameId: 'trig-ratio', score: score, win: score > 0, durationMs: 30000, skipDurationRecord: window.parent !== window }); } } catch(e){}
 
-        const board = saveAndGetLeaderboard(); let boardHTML = `<div class="leaderboard-box"><h2 style="color: var(--accent); font-size: clamp(2rem, 4vw, 3rem); margin-top: 0; margin-bottom: 20px; text-shadow: 0 0 20px var(--accent);">🏆 荣誉殿堂 🏆</h2><table class="leaderboard-table"><tr><th>排名</th><th>玩家</th><th>分数</th></tr>`;
+        const board = saveAndGetLeaderboard(); let boardHTML = `<div class="leaderboard-box"><h2 style="color: var(--accent); font-size: clamp(1.6rem, 3.2vw, 2.4rem); margin-top: 0; margin-bottom: 14px; text-shadow: 0 0 20px var(--accent);">🏆 新華 29 週年榮譽殿堂 🏆</h2><table class="leaderboard-table"><tr><th>排名</th><th>測繪師</th><th>分數</th></tr>`;
         board.forEach((entry, idx) => { let rank = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : idx + 1)); let highlight = (entry.name === currentPlayer && entry.score === score) ? 'class="current-player-rank"' : ''; boardHTML += `<tr ${highlight} style="animation: slideInRank 0.5s ease forwards; animation-delay: ${idx * 0.15}s; opacity: 0;"><td>${rank}</td><td>${escHtml(entry.name)}</td><td>${Number(entry.score || 0)}</td></tr>`; }); boardHTML += `</table></div>`;
+        const memImg = score >= 600
+            ? { src: '../anniversary29/assets/thumbs/immc2026_01_thumb.jpg', cap: '🎖️ 解鎖校慶珍藏：IMMC 2026 國際賽特等獎師生榮譽' }
+            : (score > 0
+                ? { src: '../anniversary29/assets/thumbs/sunwah_omc2026_01_thumb.jpg', cap: '📸 校慶榮譽印記：2026 國際奧林匹克數學比賽團隊' }
+                : { src: '../anniversary29/assets/thumbs/enrollment_26_27_page_01_thumb.jpg', cap: '📖 新華 29 週年 · 2026–2027 學年校園風采' });
+        const memHTML = `<div style="display:flex;align-items:center;gap:14px;background:rgba(15,23,42,0.88);border:2px solid rgba(250,204,21,0.55);border-radius:14px;padding:10px 14px;max-width:600px;width:90%;margin-bottom:10px;"><img src="${memImg.src}" alt="校慶紀念" style="height:76px;width:auto;border-radius:8px;object-fit:cover;border:1.5px solid #FACC15;" onerror="this.parentElement.style.display='none'"><div style="text-align:left;color:#FDE68A;font-size:clamp(0.9rem,1.6vw,1.1rem);font-weight:700;line-height:1.4;">${memImg.cap}</div></div>`;
         const endScreen = document.createElement('div'); endScreen.className = "overlay";
-        endScreen.innerHTML = `<h1 style="font-size: clamp(3rem, 6vw, 6rem); margin-bottom: 10px; color: #FACC15; text-shadow: 0 0 50px rgba(250,204,21,0.6);">TIME UP!</h1><div style="font-size: clamp(1.5rem, 3vw, 3rem); margin: 10px 0 30px 0;">最终得分：${score}</div>${boardHTML}<button class="mega-btn" onclick="location.reload()" style="margin-top: 20px;">重新挑战</button>`;
+        endScreen.innerHTML = `<h1 style="font-size: clamp(2.5rem, 5vw, 4.5rem); margin-bottom: 6px; color: #FACC15; text-shadow: 0 0 50px rgba(250,204,21,0.6);">TIME UP!</h1><div style="font-size: clamp(1.3rem, 2.5vw, 2.2rem); margin: 6px 0 14px 0;">最終得分：${score}</div>${memHTML}${boardHTML}<button class="mega-btn" style="background: linear-gradient(135deg, #BE123C, #D97706); margin-top: 12px;" onclick="location.reload()">重新挑戰</button>`;
         document.body.appendChild(endScreen); createExplosion(window.innerWidth/2, window.innerHeight/4);
     }
 
@@ -762,5 +809,9 @@
 </script>
 <script src="../core/config.js"></script>
 <script src="../core/bonus.js"></script>
+<script type="module">
+    import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
+    window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'trig', mobile: false });
+</script>
 </body>
 </html>

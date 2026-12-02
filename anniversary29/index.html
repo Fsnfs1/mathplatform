@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>澳門新華學校 29 週年校慶 · 3D 虛擬校史館</title>
+  <link rel="stylesheet" href="./css/hall.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+
+<div id="loading-screen">
+  <img class="loading-logo" src="./assets/sunwah_logo.png" alt="澳門新華學校" onerror="this.style.display='none'">
+  <div class="loading-title">澳門新華學校 29 週年校慶 · 3D 虛擬校史館</div>
+  <div class="loading-bar-wrap"><div class="loading-bar" id="loading-bar"></div></div>
+  <div class="loading-sub" id="loading-sub">正在建構 AAA 級 PBR 光影展廳與榮譽長廊...</div>
+</div>
+
+<div id="webgl-container"></div>
+<div id="hover-tooltip"></div>
+
+<!-- Top HUD -->
+<header class="hud-top">
+  <div class="hud-brand">
+    <img src="./assets/sunwah_logo.png" alt="新華學校" onerror="this.style.display='none'">
+    <div class="hud-brand-text">
+      <h1>新華 29 週年 · 3D 校慶展廳</h1>
+      <span>拖曳旋轉視角・滾輪縮放・WASD 漫遊・點擊展品互動</span>
+    </div>
+  </div>
+  <div class="hud-actions">
+    <button id="btn-quality" class="hud-btn active" type="button" title="切換光影後製特效">✨ AAA 泛光：開</button>
+    <button id="btn-help" class="hud-btn" type="button">❔ 導覽說明</button>
+  </div>
+</header>
+
+<!-- Brochure Quick Bar -->
+<div id="brochure-bar" class="brochure-bar hidden">
+  <button id="btn-brochure-prev" class="mini-btn" type="button">◀ 上一頁</button>
+  <span id="brochure-page-label">招生章程 1 / 7</span>
+  <button id="btn-brochure-next" class="mini-btn" type="button">下一頁 ▶</button>
+  <button id="btn-brochure-zoom" class="mini-btn" type="button">🔍 高清閱讀</button>
+</div>
+
+<!-- Bottom Teleport Bar -->
+<nav class="hud-bottom" aria-label="展廳分區導覽">
+  <button class="nav-pill active" data-zone="hall" type="button">🏛️ 29週年主大廳</button>
+  <button class="nav-pill" data-zone="gallery" type="button">🏆 榮譽長廊 (16)</button>
+  <button class="nav-pill" data-zone="brochure" type="button">📖 招生章程 (7頁)</button>
+  <button class="nav-pill" data-zone="arcade" type="button">🎮 數學挑戰區 (3款)</button>
+</nav>
+
+<!-- HD Photo / Brochure Lightbox Modal -->
+<div id="lightbox-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="lb-header-title">榮譽長廊高清預覽</h2>
+      <button id="lb-close" class="modal-close" type="button">✕ 關閉</button>
+    </div>
+    <div class="modal-body">
+      <img id="lb-img" class="hd-photo" src="" alt="展品高清圖">
+      <div class="modal-meta">
+        <span id="lb-badge" class="badge">IMMC 2026</span>
+        <h3 id="lb-title">標題</h3>
+        <p id="lb-desc">說明</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="lb-prev" class="hud-btn" type="button">◀ 上一張</button>
+      <span id="lb-counter" style="font-size:0.85rem;color:#fde68a;font-weight:700;">1 / 16</span>
+      <button id="lb-next" class="hud-btn" type="button">下一張 ▶</button>
+    </div>
+  </div>
+</div>
+
+<!-- Embedded Game Modal -->
+<div id="game-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card game-card">
+    <div class="modal-header">
+      <h2 id="gm-title">🎮 29 週年數學互動挑戰</h2>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <a id="gm-newtab" href="#" target="_blank" rel="noopener" class="hud-btn" style="text-decoration:none;padding:5px 10px;">↗ 獨立視窗開啟</a>
+        <button id="gm-close" class="modal-close" type="button">✕ 返回 3D 展廳</button>
+      </div>
+    </div>
+    <iframe id="game-iframe" src="about:blank" title="新華 29 週年數學遊戲"></iframe>
+  </div>
+</div>
+
+<!-- Help Modal -->
+<div id="help-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-card" style="max-width:560px;">
+    <div class="modal-header">
+      <h2>🏛️ 3D 虛擬校史館導覽說明</h2>
+      <button id="help-close" class="modal-close" type="button">✕ 關閉</button>
+    </div>
+    <div class="modal-body" style="align-items:flex-start;text-align:left;">
+      <div class="modal-meta">
+        <h3>視角與移動控制</h3>
+        <p>• <strong>滑鼠左鍵拖曳 / 單指滑動</strong>：旋轉 3D 視角環視展廳。<br>
+           • <strong>滾輪 / 雙指縮放</strong>：拉近或拉遠視距。<br>
+           • <strong>鍵盤 WASD 或方向鍵</strong>：在展廳內自由步行漫遊。<br>
+           • <strong>底部導覽列</strong>：一鍵平滑傳送至「29 週年主大廳」、「榮譽長廊」、「招生章程」、「數學挑戰區」。</p>
+      </div>
+      <div class="modal-meta">
+        <h3>互動展品</h3>
+        <p>• <strong>🏆 榮譽長廊</strong>：點擊任意 3D 鎏金相框，彈出高清大圖與得獎詳細說明（收錄 IMMC、OMC、港澳盃、迎春杯等 16 幅精選）。<br>
+           • <strong>📖 招生章程展台</strong>：直接點擊 3D 展台翻閱 2026–2027 學年 7 頁完整招生章程並可高清放大。<br>
+           • <strong>🎮 數學挑戰區</strong>：點擊 3 座互動機台，免重寫直接於展廳內遊玩 A11 校慶改版三款數學遊戲！</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var sub = document.getElementById('loading-sub');
+  var bar = document.getElementById('loading-bar');
+  function showLoadError(title, detail) {
+    if (bar) bar.style.width = '100%';
+    if (bar) bar.style.background = '#ef4444';
+    if (sub) {
+      sub.innerHTML =
+        '<div style="max-width:480px;margin-top:10px;padding:14px 18px;border-radius:12px;background:rgba(15,23,42,0.92);border:1.5px solid #facc15;color:#fffbeb;line-height:1.6;text-align:left;">' +
+        '<div style="color:#facc15;font-weight:800;margin-bottom:6px;">' + title + '</div>' +
+        '<div style="font-size:0.86rem;color:#fde68a;">' + detail + '</div>' +
+        '</div>';
+    }
+  }
+  if (window.location.protocol === 'file:') {
+    showLoadError(
+      '⚠️ 瀏覽器禁止直接雙擊 file:// 載入 3D 模組',
+      '這是瀏覽器安全性限制，不需要發佈也能在本機試玩：<br>1. 請雙擊 <b>anniversary29 資料夾內的「一鍵啟動3D校史館.bat」</b>；或<br>2. 直接打開本機測試網址：<a href="http://127.0.0.1:18929/anniversary29/index.html" style="color:#38bdf8;font-weight:700;">http://127.0.0.1:18929/anniversary29/index.html</a>'
+    );
+    return;
+  }
+  window.addEventListener('error', function (e) {
+    if (!window.__HALL_READY) showLoadError('❌ 3D 載入發生錯誤', (e && e.message) ? e.message : '請檢查網路連線或瀏覽器 WebGL 支援後重新整理。');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    if (!window.__HALL_READY) showLoadError('❌ 3D 模組載入失敗', (e && e.reason && e.reason.message) ? e.reason.message : 'Three.js CDN 或 WebGL 初始化失敗，請重新整理再試。');
+  });
+  setTimeout(function () {
+    if (!window.__HALL_READY) {
+      showLoadError('⏳ 載入逾時（可能無法連線 Three.js CDN）', '請確認網路可連線至 cdn.jsdelivr.net，或點擊重新整理再試一次。');
+    }
+  }, 10000);
+})();
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
