@@ -5,7 +5,7 @@ import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
 import { setupControls } from './controls.js';
-import { initHeroBoard } from './hero-board.js';
+import { initHeroBoard } from './hero-board.js?v=20261202c';
 import { initAttractDemo } from './attract-demo.js';
 import { createFourSeasonsSystem } from './seasons.js';
 
