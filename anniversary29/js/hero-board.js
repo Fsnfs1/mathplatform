@@ -327,8 +327,8 @@ export function initHeroBoard(opts = {}) {
         ? list.map((row, idx) => {
             const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`;
             const durSec = Math.round(Number(row.durationMs || 0) / 1000);
-            const subInfo = cfg.id === 'trig-ratio' ? `${row.score} ${cfg.unit}` : `${row.score} ${cfg.unit} · ${durSec}s`;
-            return `<li><span class="hb-rank">${medal}</span><span class="hb-who">${escHtml(row.displayName)}</span><span class="hb-val">${escHtml(subInfo)}</span></li>`;
+            const scoreBadge = `<b>${escHtml(row.score)} ${escHtml(cfg.unit)}</b>` + (cfg.id !== 'trig-ratio' ? `<small>${durSec}s</small>` : '');
+            return `<li><span class="hb-rank">${medal}</span><span class="hb-who">${escHtml(row.displayName)}</span><span class="hb-val">${scoreBadge}</span></li>`;
           }).join('')
         : `<li class="hb-empty">暫無達標英雄（${escHtml(cfg.thresholdLabel)}）</li>`;
 

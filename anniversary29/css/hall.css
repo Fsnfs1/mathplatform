@@ -380,14 +380,14 @@ html, body {
 
 /* Hero Board & Challenger Registration Modal */
 .modal-card.hero-card {
-  max-width: 1100px;
+  max-width: 1180px;
   max-height: 92vh;
 }
 .hero-body {
   padding: 14px 18px 18px;
   overflow-y: auto;
   display: grid;
-  grid-template-columns: minmax(290px, 360px) 1fr;
+  grid-template-columns: minmax(275px, 330px) 1fr;
   gap: 16px;
   align-items: start;
 }
@@ -562,19 +562,29 @@ html, body {
   font-size: 0.76rem;
   padding: 14px 6px;
 }
-.hb-rank { width: 22px; flex-shrink: 0; font-weight: 800; }
+.hb-rank { width: 20px; flex-shrink: 0; font-weight: 800; }
 .hb-who {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: keep-all;
+  line-height: 1.28;
   font-weight: 700;
   color: #fffbeb;
 }
 .hb-val {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   color: #fde68a;
   font-weight: 800;
   font-size: 0.76rem;
+  line-height: 1.15;
   white-space: nowrap;
+  flex-shrink: 0;
+}
+.hb-val small {
+  font-size: 0.66rem;
+  color: #94a3b8;
+  font-weight: 600;
 }
