@@ -5,9 +5,9 @@ import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
 import { setupControls } from './controls.js';
-import { initHeroBoard } from './hero-board.js?v=20261203a';
-import { initAttractDemo } from './attract-demo.js?v=20261203a';
-import { createFourSeasonsSystem } from './seasons.js?v=20261203a';
+import { initHeroBoard } from './hero-board.js?v=20261203b';
+import { initAttractDemo } from './attract-demo.js?v=20261203b';
+import { createFourSeasonsSystem } from './seasons.js?v=20261203b';
 
 const container = document.getElementById('webgl-container');
 const loadingScreen = document.getElementById('loading-screen');

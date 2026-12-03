@@ -63,16 +63,60 @@ const DEMO_GAMES = [
   },
 ];
 
-/* ================= 紅軍長征路背景 MIDI 合成音效（移植並增強自速算長征路.html） ================= */
+/* ================= 5 通道交響 MIDI 引擎：《東方紅》＆《保衛黃河》 ================= */
+const MIDI_SONGS = [
+  {
+    name: '東方紅',
+    bpm: 94,
+    // 64 eighth-note steps (8 measures of 4/4), authentic pentatonic melody
+    melody: [
+      79, 0, 79, 81, 74, 0, 0, 0,
+      72, 0, 72, 69, 74, 0, 0, 0,
+      79, 0, 79, 0, 81, 84, 81, 79,
+      72, 0, 72, 69, 74, 0, 0, 0,
+      79, 0, 74, 0, 72, 0, 69, 67,
+      74, 76, 74, 72, 69, 0, 67, 0,
+      79, 79, 81, 0, 79, 74, 72, 69,
+      67, 0, 0, 0, 0, 0, 0, 0,
+    ],
+    chords: [
+      [55, 59, 62], [50, 55, 57], [48, 52, 55], [50, 54, 57],
+      [55, 59, 62], [53, 57, 60], [48, 52, 55], [55, 59, 62],
+    ],
+  },
+  {
+    name: '保衛黃河',
+    bpm: 118,
+    // 64 eighth-note steps (heroic Yellow River march)
+    melody: [
+      67, 72, 76, 72, 67, 0, 0, 0,
+      67, 72, 76, 72, 67, 0, 0, 0,
+      79, 0, 76, 0, 72, 0, 69, 0,
+      67, 0, 72, 74, 76, 74, 72, 0,
+      76, 79, 76, 79, 81, 79, 76, 0,
+      74, 76, 74, 72, 69, 67, 72, 0,
+      67, 72, 74, 76, 79, 76, 79, 81,
+      79, 76, 74, 76, 72, 0, 0, 0,
+    ],
+    chords: [
+      [48, 52, 55], [48, 55, 60], [53, 57, 60], [55, 59, 62],
+      [48, 52, 55], [55, 59, 62], [53, 57, 60], [48, 52, 55],
+    ],
+  },
+];
+
 export const LongMarchMidiBGM = {
   ctx: null,
   master: null,
+  compressor: null,
   bgmBus: null,
   noiseBuf: null,
   timer: null,
   playing: false,
   step: 0,
+  songIdx: 0,
   next: 0,
+  onSongChange: null,
 
   unlock() {
     try {
@@ -80,12 +124,20 @@ export const LongMarchMidiBGM = {
       if (!AC) return false;
       if (!this.ctx) {
         this.ctx = new AC();
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -14;
+        this.compressor.knee.value = 18;
+        this.compressor.ratio.value = 6;
+        this.compressor.attack.value = 0.004;
+        this.compressor.release.value = 0.16;
+
         this.master = this.ctx.createGain();
-        this.master.gain.value = 0.42;
-        this.master.connect(this.ctx.destination);
+        this.master.gain.value = 0.88;
+        this.master.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
 
         this.bgmBus = this.ctx.createGain();
-        this.bgmBus.gain.value = 0.65;
+        this.bgmBus.gain.value = 0.92;
         this.bgmBus.connect(this.master);
 
         const len = this.ctx.sampleRate;
@@ -103,22 +155,112 @@ export const LongMarchMidiBGM = {
     }
   },
 
-  tone(freq, dur, type = 'square', vol = 0.1, delay = 0) {
+  // Channel 1: Lead Brass / Bugle Horn (detuned sawtooth + lowpass sweep)
+  playBrassLead(freq, dur, delay) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime + delay;
-    const osc = this.ctx.createOscillator();
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    const fl = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
+    o1.type = 'sawtooth';
+    o2.type = 'square';
+    o1.frequency.setValueAtTime(freq, t);
+    o2.frequency.setValueAtTime(freq * 1.004, t);
+    fl.type = 'lowpass';
+    fl.frequency.setValueAtTime(900, t);
+    fl.frequency.linearRampToValueAtTime(3200, t + 0.06);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.16, t + 0.025);
+    g.gain.setValueAtTime(0.14, t + Math.max(0.04, dur * 0.72));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g);
+    o1.connect(fl);
+    o2.connect(fl);
+    fl.connect(g);
     g.connect(this.bgmBus);
-    osc.start(t);
-    osc.stop(t + dur + 0.04);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.04);
+    o2.stop(t + dur + 0.04);
   },
 
+  // Channel 2: Warm Symphonic String Pad (sustained 3-voice harmony)
+  playStringPad(chordMidi, hz, dur, delay) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + delay;
+    const fl = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    fl.type = 'lowpass';
+    fl.frequency.setValueAtTime(1600, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.09, t + 0.14);
+    g.gain.setValueAtTime(0.08, t + Math.max(0.2, dur * 0.75));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    fl.connect(g);
+    g.connect(this.bgmBus);
+    chordMidi.forEach((m) => {
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(hz(m), t);
+      o.connect(fl);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    });
+  },
+
+  // Channel 3: Plucked Arpeggio Harmony
+  playPluckArp(freq, dur, delay) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.bgmBus);
+    o.start(t);
+    o.stop(t + dur + 0.03);
+  },
+
+  // Channel 4: Tuba Bass + Timpani Punch on Downbeat
+  playTubaTimpani(bassFreq, isDownbeat, dur, delay) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(bassFreq, t);
+    const fl = this.ctx.createBiquadFilter();
+    fl.type = 'lowpass';
+    fl.frequency.setValueAtTime(420, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.24, t + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(fl);
+    fl.connect(g);
+    g.connect(this.bgmBus);
+    o.start(t);
+    o.stop(t + dur + 0.04);
+
+    if (isDownbeat) {
+      const k = this.ctx.createOscillator();
+      const kg = this.ctx.createGain();
+      k.type = 'sine';
+      k.frequency.setValueAtTime(115, t);
+      k.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      kg.gain.setValueAtTime(0.26, t);
+      kg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+      k.connect(kg);
+      kg.connect(this.bgmBus);
+      k.start(t);
+      k.stop(t + 0.18);
+    }
+  },
+
+  // Channel 5: Marching Snare & Cymbals
   noise(dur, vol, freq, delay, filterType) {
     if (!this.ctx || !this.noiseBuf || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime + delay;
@@ -129,7 +271,7 @@ export const LongMarchMidiBGM = {
     fl.type = filterType;
     fl.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(fl);
     fl.connect(g);
@@ -138,31 +280,46 @@ export const LongMarchMidiBGM = {
     src.stop(t + dur + 0.04);
   },
 
-  scheduleNote(s, delay) {
+  scheduleNote(song, s, spb, delay) {
     if (delay < 0) return;
-    const prog = [
-      [48, 52, 55],
-      [53, 57, 60],
-      [55, 59, 62],
-      [48, 52, 55],
-    ];
-    const ch = prog[Math.floor(s / 8) % 4];
-    const i = s % 8;
     const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    // March bass
-    if (i % 2 === 0) this.tone(hz((i % 4 === 0 ? ch[0] : ch[2]) - 12), 0.18, 'triangle', 0.14, delay);
-    // Snare & hi-hat march rhythm
-    if (i === 2 || i === 6) this.noise(0.09, 0.08, 2200, delay, 'bandpass');
-    if (i % 2 === 1) this.noise(0.03, 0.025, 6800, delay, 'highpass');
-    // Long March heroic melody line
-    const MEL = [
-      72, 0, 72, 76, 79, 0, 76, 72,
-      74, 0, 74, 77, 81, 79, 77, 74,
-      72, 0, 76, 79, 84, 0, 83, 81,
-      79, 77, 76, 74, 72, 0, 0, 0,
-    ];
-    const mn = MEL[s % 32];
-    if (mn) this.tone(hz(mn), 0.17, 'square', 0.035, delay);
+    const barIdx = Math.floor(s / 8) % song.chords.length;
+    const chord = song.chords[barIdx];
+    const i = s % 8;
+
+    // Channel 1: Brass Melody
+    const mn = song.melody[s % song.melody.length];
+    if (mn) {
+      let hold = 1;
+      for (let k = 1; k <= 3; k++) {
+        if (song.melody[(s + k) % song.melody.length] === 0) hold++;
+        else break;
+      }
+      this.playBrassLead(hz(mn), spb * Math.min(2.8, hold * 0.9), delay);
+    }
+
+    // Channel 2: String Pad every bar
+    if (i === 0) {
+      this.playStringPad(chord, hz, spb * 7.8, delay);
+    }
+
+    // Channel 3: Plucked Arpeggio
+    this.playPluckArp(hz(chord[i % chord.length] + 12), spb * 0.85, delay);
+
+    // Channel 4: Tuba Bass + Timpani Downbeat
+    if (i % 2 === 0) {
+      const bassNote = i % 4 === 0 ? chord[0] : chord[2];
+      this.playTubaTimpani(hz(bassNote - 12), i % 4 === 0, spb * 1.6, delay);
+    }
+
+    // Channel 5: Snare & Cymbal Percussion
+    if (i === 2 || i === 6) this.noise(0.11, 0.14, 2400, delay, 'bandpass');
+    if (i === 0) this.noise(0.22, 0.08, 6200, delay, 'highpass');
+    else if (i % 2 === 1) this.noise(0.04, 0.045, 7000, delay, 'highpass');
+  },
+
+  currentSong() {
+    return MIDI_SONGS[this.songIdx % MIDI_SONGS.length];
   },
 
   start() {
@@ -175,14 +332,19 @@ export const LongMarchMidiBGM = {
       if (!this.playing) return;
       if (!this.ctx) this.unlock();
       if (!this.ctx || this.ctx.state !== 'running') return;
-      const spb = 60 / 124 / 2;
+      const song = this.currentSong();
+      const spb = 60 / song.bpm / 2;
       if (this.next < this.ctx.currentTime - 0.25) this.next = this.ctx.currentTime + 0.05;
       while (this.next < this.ctx.currentTime + 0.16) {
-        this.scheduleNote(this.step, this.next - this.ctx.currentTime);
+        if (this.step > 0 && this.step % 64 === 0) {
+          this.songIdx = (this.songIdx + 1) % MIDI_SONGS.length;
+          if (typeof this.onSongChange === 'function') this.onSongChange(this.currentSong());
+        }
+        this.scheduleNote(this.currentSong(), this.step, spb, this.next - this.ctx.currentTime);
         this.next += spb;
         this.step++;
       }
-    }, 45);
+    }, 40);
   },
 
   stop() {
@@ -240,11 +402,16 @@ export function initAttractDemo({
       <div class="demo-copy">
         <strong>${title}</strong>
         <span class="demo-monologue"></span>
-        <small>🎵 紅軍長征路背景 MIDI 演奏中 · 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面</small>
+        <small>🎵 5聲部交響 MIDI：《<span class="demo-song-name">${LongMarchMidiBGM.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面</small>
         <div class="demo-progress-track"><div class="demo-progress-bar"></div></div>
       </div>
     `;
     banner.classList.remove('hidden');
+
+    LongMarchMidiBGM.onSongChange = (song) => {
+      const sn = banner.querySelector('.demo-song-name');
+      if (sn && song) sn.textContent = song.name;
+    };
 
     const monoEl = banner.querySelector('.demo-monologue');
     const barEl = banner.querySelector('.demo-progress-bar');
