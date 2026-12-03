@@ -407,11 +407,11 @@ const OnlineTrackPlayer = {
 
   unlock() {
     LongMarchMidiBGM.unlock();
+    const a = this._ensureAudio();
     if (!this.unlocked) {
-      const a = this._ensureAudio();
-      // Pre-warm audio element on first user gesture so later auto-demo can play immediately
-      if (!this.playing && !a.src) {
-        a.src = ONLINE_TRACKS[0].url;
+      if (!this.playing) {
+        if (!a.src) a.src = ONLINE_TRACKS[0].url;
+        a.muted = true;
         const p = a.play();
         if (p && typeof p.then === 'function') {
           p.then(() => {
@@ -419,12 +419,15 @@ const OnlineTrackPlayer = {
               a.pause();
               a.currentTime = 0;
             }
+            a.muted = false;
             this.unlocked = true;
-          }).catch(() => {});
+          }).catch(() => {
+            a.muted = false;
+          });
         }
       }
     }
-    if (this.playing && this.needsGesture && this.audio && this.audio.paused) {
+    if (this.playing && (this.needsGesture || (this.audio && this.audio.paused))) {
       this.resumeWithGesture();
     }
   },
@@ -747,6 +750,9 @@ export function initAttractDemo({
   }
 
   function onUserActivity(ev) {
+    if (ev && ev.target && ev.target.closest && ev.target.closest('#demo-banner')) {
+      return;
+    }
     if (ev && ev.type !== 'mousemove') {
       OnlineTrackPlayer.unlock();
     } else {
