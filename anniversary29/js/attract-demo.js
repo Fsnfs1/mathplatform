@@ -356,6 +356,94 @@ export const LongMarchMidiBGM = {
   },
 };
 
+const ONLINE_TRACKS = [
+  {
+    name: '東方紅（管弦樂版）',
+    url: 'https://archive.org/download/the-east-is-red/2%20The%20East%20is%20Red-band.mp3',
+  },
+  {
+    name: '保衛黃河（中央樂團交響版）',
+    url: 'https://archive.org/download/lp_yellow-river-cantata_central-philharmonic-society/disc1/02.02.%20%E4%BF%9D%E5%8D%AB%E9%BB%84%E6%B2%B3%20%3D%20Defend%20The%20Yellow%20River.mp3',
+  },
+];
+
+const OnlineTrackPlayer = {
+  audio: null,
+  idx: 0,
+  playing: false,
+  usingFallback: false,
+  onSongChange: null,
+
+  currentSong() {
+    if (this.usingFallback) return LongMarchMidiBGM.currentSong();
+    return ONLINE_TRACKS[this.idx % ONLINE_TRACKS.length];
+  },
+
+  unlock() {
+    LongMarchMidiBGM.unlock();
+  },
+
+  start() {
+    if (this.playing) return;
+    this.playing = true;
+    this.usingFallback = false;
+    this.idx = Math.floor(Math.random() * ONLINE_TRACKS.length);
+    this._playCurrent();
+  },
+
+  _playCurrent() {
+    if (!this.playing) return;
+    const track = ONLINE_TRACKS[this.idx % ONLINE_TRACKS.length];
+    if (!this.audio) {
+      this.audio = new Audio();
+      this.audio.preload = 'auto';
+      this.audio.volume = 0.85;
+      this.audio.addEventListener('ended', () => {
+        if (!this.playing) return;
+        this.idx = (this.idx + 1) % ONLINE_TRACKS.length;
+        this._playCurrent();
+      });
+      this.audio.addEventListener('error', () => {
+        if (!this.playing) return;
+        this._fallbackToMidi();
+      });
+    }
+    this.audio.src = track.url;
+    if (typeof this.onSongChange === 'function') this.onSongChange(track);
+    const p = this.audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        if (this.playing) this._fallbackToMidi();
+      });
+    }
+  },
+
+  _fallbackToMidi() {
+    if (this.usingFallback) return;
+    this.usingFallback = true;
+    if (this.audio) {
+      try { this.audio.pause(); } catch (_) {}
+    }
+    LongMarchMidiBGM.onSongChange = (song) => {
+      if (typeof this.onSongChange === 'function') this.onSongChange(song);
+    };
+    LongMarchMidiBGM.start();
+    if (typeof this.onSongChange === 'function') this.onSongChange(LongMarchMidiBGM.currentSong());
+  },
+
+  stop() {
+    this.playing = false;
+    this.usingFallback = false;
+    if (this.audio) {
+      try {
+        this.audio.pause();
+        this.audio.currentTime = 0;
+      } catch (_) {}
+    }
+    OnlineTrackPlayer.stop();
+  },
+};
+
 export function initAttractDemo({
   nav,
   heroBoard,
@@ -402,13 +490,13 @@ export function initAttractDemo({
       <div class="demo-copy">
         <strong>${title}</strong>
         <span class="demo-monologue"></span>
-        <small>🎵 5聲部交響 MIDI：《<span class="demo-song-name">${LongMarchMidiBGM.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面</small>
+        <small>🎵 典藏原聲：《<span class="demo-song-name">${OnlineTrackPlayer.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面</small>
         <div class="demo-progress-track"><div class="demo-progress-bar"></div></div>
       </div>
     `;
     banner.classList.remove('hidden');
 
-    LongMarchMidiBGM.onSongChange = (song) => {
+    OnlineTrackPlayer.onSongChange = (song) => {
       const sn = banner.querySelector('.demo-song-name');
       if (sn && song) sn.textContent = song.name;
     };
@@ -504,7 +592,7 @@ export function initAttractDemo({
     demoActive = true;
     demoEnteredAt = performance.now();
     if (heroModal) heroModal.classList.remove('open');
-    LongMarchMidiBGM.start();
+    OnlineTrackPlayer.start();
     pickGeneralAndFace();
     stepIdx = 0;
     runNextDemoStep();
@@ -513,7 +601,7 @@ export function initAttractDemo({
   function exitDemoToLogin() {
     if (!demoActive) return;
     demoActive = false;
-    LongMarchMidiBGM.stop();
+    OnlineTrackPlayer.stop();
     clearStepTimer();
     hideBanner();
     closeGameModal();
@@ -555,7 +643,7 @@ export function initAttractDemo({
       clearInterval(idleInterval);
       clearStepTimer();
       clearTypeTimer();
-      LongMarchMidiBGM.stop();
+      OnlineTrackPlayer.stop();
     },
   };
 }
