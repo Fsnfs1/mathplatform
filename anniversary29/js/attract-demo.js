@@ -26,6 +26,11 @@ export function calcMonologueDurationMs(text) {
   return Math.max(30000, cleanCount * 2000);
 }
 
+export function calcZoneSubtitleDurationMs(text) {
+  const chars = Array.from(String(text || ''));
+  return Math.max(4500, chars.length * 170 + 1800);
+}
+
 const ZONE_SCRIPT = [
   {
     zone: 'hall',
@@ -440,7 +445,7 @@ const OnlineTrackPlayer = {
         this.audio.currentTime = 0;
       } catch (_) {}
     }
-    OnlineTrackPlayer.stop();
+    LongMarchMidiBGM.stop();
   },
 };
 
@@ -557,17 +562,18 @@ export function initAttractDemo({
         p.classList.toggle('active', p.getAttribute('data-zone') === st.zone);
       });
       const monologue = st.text(currentGeneral);
-      const durMs = calcMonologueDurationMs(monologue);
+      const durMs = calcZoneSubtitleDurationMs(monologue);
       showBanner(`🚩 紅軍將領・${currentGeneral} 蒞臨參觀`, monologue, durMs);
       stepTimer = setTimeout(runNextDemoStep, durMs);
       return;
     }
 
-    // Launch a random math game in ?demo=1 mode with full reading-speed duration
+    // Launch a random math game in ?demo=1 mode with generous max duration
+    // (will return to hall 3s after receiving game-end postMessage)
     const dg = DEMO_GAMES[gameCursor % DEMO_GAMES.length];
     gameCursor++;
     const monologue = dg.text(currentGeneral);
-    const durMs = calcMonologueDurationMs(monologue);
+    const durMs = Math.max(90000, calcMonologueDurationMs(monologue));
 
     const target = arcade.interactables[dg.idx];
     if (target && target.userData && target.userData.game) {
@@ -585,6 +591,23 @@ export function initAttractDemo({
       runNextDemoStep();
     }, durMs);
   }
+
+  function onDemoGameMessage(ev) {
+    if (!demoActive) return;
+    const d = ev && ev.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'anniversary29_demo_game_end' || d.type === 'math_game_done' || d.event === 'game_over') {
+      clearStepTimer();
+      stepTimer = setTimeout(() => {
+        if (!demoActive) return;
+        closeGameModal();
+        pickGeneralAndFace();
+        stepIdx = 0;
+        runNextDemoStep();
+      }, 3000);
+    }
+  }
+  window.addEventListener('message', onDemoGameMessage);
 
   function startDemo() {
     if (demoActive) return;
