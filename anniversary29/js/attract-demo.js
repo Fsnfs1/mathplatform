@@ -364,11 +364,11 @@ export const LongMarchMidiBGM = {
 const ONLINE_TRACKS = [
   {
     name: '東方紅（管弦樂版）',
-    url: 'https://archive.org/download/the-east-is-red/2%20The%20East%20is%20Red-band.mp3',
+    url: getFaceUrl('2 The East is Red-band.mp3'),
   },
   {
     name: '保衛黃河（中央樂團交響版）',
-    url: 'https://archive.org/download/lp_yellow-river-cantata_central-philharmonic-society/disc1/02.02.%20%E4%BF%9D%E5%8D%AB%E9%BB%84%E6%B2%B3%20%3D%20Defend%20The%20Yellow%20River.mp3',
+    url: getFaceUrl('Defend The Yellow River.mp3'),
   },
 ];
 
@@ -377,28 +377,17 @@ const OnlineTrackPlayer = {
   idx: 0,
   playing: false,
   usingFallback: false,
+  needsGesture: false,
+  unlocked: false,
   onSongChange: null,
+  onNeedGesture: null,
 
   currentSong() {
     if (this.usingFallback) return LongMarchMidiBGM.currentSong();
     return ONLINE_TRACKS[this.idx % ONLINE_TRACKS.length];
   },
 
-  unlock() {
-    LongMarchMidiBGM.unlock();
-  },
-
-  start() {
-    if (this.playing) return;
-    this.playing = true;
-    this.usingFallback = false;
-    this.idx = Math.floor(Math.random() * ONLINE_TRACKS.length);
-    this._playCurrent();
-  },
-
-  _playCurrent() {
-    if (!this.playing) return;
-    const track = ONLINE_TRACKS[this.idx % ONLINE_TRACKS.length];
+  _ensureAudio() {
     if (!this.audio) {
       this.audio = new Audio();
       this.audio.preload = 'auto';
@@ -413,12 +402,78 @@ const OnlineTrackPlayer = {
         this._fallbackToMidi();
       });
     }
-    this.audio.src = track.url;
-    if (typeof this.onSongChange === 'function') this.onSongChange(track);
-    const p = this.audio.play();
+    return this.audio;
+  },
+
+  unlock() {
+    LongMarchMidiBGM.unlock();
+    if (!this.unlocked) {
+      const a = this._ensureAudio();
+      // Pre-warm audio element on first user gesture so later auto-demo can play immediately
+      if (!this.playing && !a.src) {
+        a.src = ONLINE_TRACKS[0].url;
+        const p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            if (!this.playing) {
+              a.pause();
+              a.currentTime = 0;
+            }
+            this.unlocked = true;
+          }).catch(() => {});
+        }
+      }
+    }
+    if (this.playing && this.needsGesture && this.audio && this.audio.paused) {
+      this.resumeWithGesture();
+    }
+  },
+
+  resumeWithGesture() {
+    this.needsGesture = false;
+    this.unlocked = true;
+    if (typeof this.onNeedGesture === 'function') this.onNeedGesture(false);
+    if (this.usingFallback) {
+      LongMarchMidiBGM.unlock();
+      return;
+    }
+    const a = this._ensureAudio();
+    const p = a.play();
     if (p && typeof p.catch === 'function') {
-      p.catch(() => {
-        if (this.playing) this._fallbackToMidi();
+      p.catch(() => {});
+    }
+  },
+
+  start() {
+    if (this.playing) return;
+    this.playing = true;
+    this.usingFallback = false;
+    this.needsGesture = false;
+    this.idx = Math.floor(Math.random() * ONLINE_TRACKS.length);
+    this._playCurrent();
+  },
+
+  _playCurrent() {
+    if (!this.playing) return;
+    const track = ONLINE_TRACKS[this.idx % ONLINE_TRACKS.length];
+    const a = this._ensureAudio();
+    a.src = track.url;
+    if (typeof this.onSongChange === 'function') this.onSongChange(track);
+    const p = a.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        this.needsGesture = false;
+        this.unlocked = true;
+        if (typeof this.onNeedGesture === 'function') this.onNeedGesture(false);
+      }).catch((err) => {
+        if (!this.playing) return;
+        // If browser blocked autoplay due to no prior user gesture, wait for gesture instead of discarding MP3
+        if (err && err.name === 'NotAllowedError') {
+          this.needsGesture = true;
+          if (typeof this.onNeedGesture === 'function') this.onNeedGesture(true);
+        } else {
+          this._fallbackToMidi();
+        }
       });
     }
   },
@@ -497,15 +552,29 @@ export function initAttractDemo({
       <div class="demo-copy">
         <strong>${title}</strong>
         <span class="demo-monologue"></span>
-        <small>🎵 典藏原聲：《<span class="demo-song-name">${OnlineTrackPlayer.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面</small>
+        <small>🎵 典藏原聲：《<span class="demo-song-name">${OnlineTrackPlayer.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面 <button id="demo-unmute-btn" type="button" style="display:${OnlineTrackPlayer.needsGesture ? 'inline-block' : 'none'};margin-left:8px;padding:2px 9px;border-radius:999px;border:1px solid #facc15;background:rgba(159,18,57,0.92);color:#fef08a;font-size:12px;font-weight:700;cursor:pointer;">🔊 點擊開啟配樂</button></small>
         <div class="demo-progress-track"><div class="demo-progress-bar"></div></div>
       </div>
     `;
     banner.classList.remove('hidden');
 
+    const unmuteBtn = banner.querySelector('#demo-unmute-btn');
+    if (unmuteBtn) {
+      ['pointerdown', 'mousedown', 'click', 'touchstart'].forEach((evName) => {
+        unmuteBtn.addEventListener(evName, (ev) => {
+          ev.stopPropagation();
+          if (evName === 'click') OnlineTrackPlayer.resumeWithGesture();
+        });
+      });
+    }
+
     OnlineTrackPlayer.onSongChange = (song) => {
       const sn = banner.querySelector('.demo-song-name');
       if (sn && song) sn.textContent = song.name;
+    };
+    OnlineTrackPlayer.onNeedGesture = (need) => {
+      const ub = banner.querySelector('#demo-unmute-btn');
+      if (ub) ub.style.display = need ? 'inline-block' : 'none';
     };
 
     const monoEl = banner.querySelector('.demo-monologue');
@@ -677,8 +746,12 @@ export function initAttractDemo({
     if (heroBoard) heroBoard.open();
   }
 
-  function onUserActivity() {
-    LongMarchMidiBGM.unlock();
+  function onUserActivity(ev) {
+    if (ev && ev.type !== 'mousemove') {
+      OnlineTrackPlayer.unlock();
+    } else {
+      LongMarchMidiBGM.unlock();
+    }
     if (demoActive) {
       if (performance.now() - demoEnteredAt < 350) return;
       exitDemoToLogin();
