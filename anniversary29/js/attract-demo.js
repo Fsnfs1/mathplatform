@@ -555,7 +555,7 @@ export function initAttractDemo({
       <div class="demo-copy">
         <strong>${title}</strong>
         <span class="demo-monologue"></span>
-        <small>🎵 典藏原聲：《<span class="demo-song-name">${OnlineTrackPlayer.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 移動鼠標即可返回登錄界面 <button id="demo-unmute-btn" type="button" style="display:${OnlineTrackPlayer.needsGesture ? 'inline-block' : 'none'};margin-left:8px;padding:2px 9px;border-radius:999px;border:1px solid #facc15;background:rgba(159,18,57,0.92);color:#fef08a;font-size:12px;font-weight:700;cursor:pointer;">🔊 點擊開啟配樂</button></small>
+        <small>🎵 典藏原聲：《<span class="demo-song-name">${OnlineTrackPlayer.currentSong().name}</span>》· 本幕賞析 ${secLabel} 秒 · 滑動鼠標點擊右上角「退出 DEMO」返回登錄界面 <button id="demo-unmute-btn" type="button" style="display:${OnlineTrackPlayer.needsGesture ? 'inline-block' : 'none'};margin-left:8px;padding:2px 9px;border-radius:999px;border:1px solid #facc15;background:rgba(159,18,57,0.92);color:#fef08a;font-size:12px;font-weight:700;cursor:pointer;">🔊 點擊開啟配樂</button></small>
         <div class="demo-progress-track"><div class="demo-progress-bar"></div></div>
       </div>
     `;
@@ -737,9 +737,75 @@ export function initAttractDemo({
     runNextDemoStep();
   }
 
+  let exitBtn = null;
+  let exitBtnHideTimer = null;
+
+  function ensureExitDemoButton() {
+    if (exitBtn) return exitBtn;
+    exitBtn = document.createElement('button');
+    exitBtn.id = 'btn-exit-demo';
+    exitBtn.type = 'button';
+    exitBtn.textContent = '✕ 退出 DEMO';
+    Object.assign(exitBtn.style, {
+      position: 'fixed',
+      zIndex: '100001',
+      display: 'none',
+      padding: '8px 16px',
+      borderRadius: '999px',
+      border: '2px solid #facc15',
+      background: 'linear-gradient(135deg, #be123c, #991b1b)',
+      color: '#fef08a',
+      fontWeight: '800',
+      fontSize: '14px',
+      cursor: 'pointer',
+      boxShadow: '0 8px 24px rgba(153, 27, 27, 0.55)',
+      letterSpacing: '0.5px',
+      whiteSpace: 'nowrap',
+    });
+    exitBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      exitDemoToLogin();
+    });
+    document.body.appendChild(exitBtn);
+    return exitBtn;
+  }
+
+  function positionAndShowExitDemoButton() {
+    if (!demoActive) return;
+    const btn = ensureExitDemoButton();
+    const helpBtn = document.getElementById('btn-help');
+    if (helpBtn) {
+      const r = helpBtn.getBoundingClientRect();
+      btn.style.top = `${Math.round(r.bottom + 8)}px`;
+      btn.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
+      btn.style.minWidth = `${Math.round(r.width)}px`;
+    } else {
+      btn.style.top = '64px';
+      btn.style.right = '18px';
+    }
+    btn.style.display = 'inline-flex';
+    btn.style.alignItems = 'center';
+    btn.style.justifyContent = 'center';
+    if (exitBtnHideTimer) clearTimeout(exitBtnHideTimer);
+    exitBtnHideTimer = setTimeout(() => {
+      if (exitBtn && !exitBtn.matches(':hover')) {
+        exitBtn.style.display = 'none';
+      }
+    }, 8000);
+  }
+
+  function hideExitDemoButton() {
+    if (exitBtnHideTimer) {
+      clearTimeout(exitBtnHideTimer);
+      exitBtnHideTimer = null;
+    }
+    if (exitBtn) exitBtn.style.display = 'none';
+  }
+
   function exitDemoToLogin() {
     if (!demoActive) return;
     demoActive = false;
+    hideExitDemoButton();
     OnlineTrackPlayer.stop();
     clearGamePollTimer();
     clearStepTimer();
@@ -750,9 +816,6 @@ export function initAttractDemo({
   }
 
   function onUserActivity(ev) {
-    if (ev && ev.target && ev.target.closest && ev.target.closest('#demo-banner')) {
-      return;
-    }
     if (ev && ev.type !== 'mousemove') {
       OnlineTrackPlayer.unlock();
     } else {
@@ -760,7 +823,7 @@ export function initAttractDemo({
     }
     if (demoActive) {
       if (performance.now() - demoEnteredAt < 350) return;
-      exitDemoToLogin();
+      positionAndShowExitDemoButton();
       return;
     }
     lastActivityAt = performance.now();
@@ -791,6 +854,7 @@ export function initAttractDemo({
       clearGamePollTimer();
       clearStepTimer();
       clearTypeTimer();
+      hideExitDemoButton();
       OnlineTrackPlayer.stop();
     },
   };
