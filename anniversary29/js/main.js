@@ -5,9 +5,9 @@ import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
 import { setupControls } from './controls.js';
-import { initHeroBoard } from './hero-board.js?v=20261202c';
-import { initAttractDemo } from './attract-demo.js';
-import { createFourSeasonsSystem } from './seasons.js';
+import { initHeroBoard } from './hero-board.js?v=20261203a';
+import { initAttractDemo } from './attract-demo.js?v=20261203a';
+import { createFourSeasonsSystem } from './seasons.js?v=20261203a';
 
 const container = document.getElementById('webgl-container');
 const loadingScreen = document.getElementById('loading-screen');
@@ -316,6 +316,7 @@ window.__HALL_APP = {
   startDemo: () => attract.startDemo(),
   exitDemo: () => attract.exitDemoToLogin(),
   isDemoActive: () => attract.isDemoActive(),
+  getMidiStatus: () => attract.getMidiStatus(),
   setSeason: (idx) => seasons.setSeason(idx, true),
   getSeason: () => seasons.getCurrent(),
   getCounts: () => ({
