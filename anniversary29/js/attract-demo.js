@@ -465,6 +465,8 @@ export function initAttractDemo({
   let demoEnteredAt = 0;
   let stepTimer = null;
   let typeTimer = null;
+  let gamePollTimer = null;
+  let gameEndScheduled = false;
   let currentGeneral = RED_ARMY_GENERALS[0];
   let currentFace = FACE_LOGOS[0];
   let stepIdx = 0;
@@ -549,6 +551,53 @@ export function initAttractDemo({
     }
   }
 
+  function clearGamePollTimer() {
+    if (gamePollTimer) {
+      clearInterval(gamePollTimer);
+      gamePollTimer = null;
+    }
+  }
+
+  function scheduleReturnAfterGameEnd(delayMs = 2500) {
+    if (!demoActive || gameEndScheduled) return;
+    gameEndScheduled = true;
+    clearGamePollTimer();
+    clearStepTimer();
+    stepTimer = setTimeout(() => {
+      if (!demoActive) return;
+      closeGameModal();
+      pickGeneralAndFace();
+      stepIdx = 0;
+      runNextDemoStep();
+    }, delayMs);
+  }
+
+  function startDemoGameEndWatcher() {
+    clearGamePollTimer();
+    gameEndScheduled = false;
+    gamePollTimer = setInterval(() => {
+      if (!demoActive || gameEndScheduled) {
+        clearGamePollTimer();
+        return;
+      }
+      try {
+        const iframe = document.querySelector('#game-modal iframe');
+        const doc = iframe && (iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document));
+        if (!doc || !doc.body) return;
+        if (doc.getElementById('game-over-screen')) {
+          scheduleReturnAfterGameEnd(2500);
+          return;
+        }
+        const h1 = doc.querySelector('.overlay h1');
+        if (h1 && /DEFEAT|VICTORY|TIME\s*UP/i.test(h1.textContent || '')) {
+          scheduleReturnAfterGameEnd(2500);
+        }
+      } catch (_) {
+        // ignore cross-origin or loading states
+      }
+    }, 350);
+  }
+
   function runNextDemoStep() {
     if (!demoActive) return;
     clearStepTimer();
@@ -581,10 +630,12 @@ export function initAttractDemo({
       const demoUrl = baseGame.url + (baseGame.url.includes('?') ? '&' : '?') + 'demo=1';
       openGameModal(Object.assign({}, baseGame, { url: demoUrl, isDemo: true }));
       showBanner(`🎮 紅軍將領・${currentGeneral} 正在演示 ${dg.title}`, monologue, durMs);
+      startDemoGameEndWatcher();
     }
 
     stepTimer = setTimeout(() => {
       if (!demoActive) return;
+      clearGamePollTimer();
       closeGameModal();
       pickGeneralAndFace();
       stepIdx = 0;
@@ -597,14 +648,7 @@ export function initAttractDemo({
     const d = ev && ev.data;
     if (!d || typeof d !== 'object') return;
     if (d.type === 'anniversary29_demo_game_end' || d.type === 'math_game_done' || d.event === 'game_over') {
-      clearStepTimer();
-      stepTimer = setTimeout(() => {
-        if (!demoActive) return;
-        closeGameModal();
-        pickGeneralAndFace();
-        stepIdx = 0;
-        runNextDemoStep();
-      }, 3000);
+      scheduleReturnAfterGameEnd(2500);
     }
   }
   window.addEventListener('message', onDemoGameMessage);
@@ -625,6 +669,7 @@ export function initAttractDemo({
     if (!demoActive) return;
     demoActive = false;
     OnlineTrackPlayer.stop();
+    clearGamePollTimer();
     clearStepTimer();
     hideBanner();
     closeGameModal();
@@ -664,6 +709,7 @@ export function initAttractDemo({
     getMidiStatus: () => ({ playing: LongMarchMidiBGM.playing, ctxState: LongMarchMidiBGM.ctx ? LongMarchMidiBGM.ctx.state : 'uninit' }),
     destroy: () => {
       clearInterval(idleInterval);
+      clearGamePollTimer();
       clearStepTimer();
       clearTypeTimer();
       OnlineTrackPlayer.stop();
