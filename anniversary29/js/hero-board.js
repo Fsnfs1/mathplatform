@@ -36,6 +36,20 @@ export const HERO_BOARDS_CFG = [
     passFn: (item) => !!item.win && Number(item.score || 0) >= 100,
     unit: '分',
   },
+  {
+    id: 'drill3-4cd',
+    title: '🧪 指對秘境過三關 (4CD)',
+    thresholdLabel: '達標門檻：≥ 1600 分',
+    passFn: (item) => Number(item.score || 0) >= 1600,
+    unit: '分',
+  },
+  {
+    id: 'drill3-5bc',
+    title: '🧮 數列排陣過三關 (5BC)',
+    thresholdLabel: '達標門檻：≥ 1600 分',
+    passFn: (item) => Number(item.score || 0) >= 1600,
+    unit: '分',
+  },
 ];
 
 export function getSavedChallenger() {
@@ -123,7 +137,7 @@ function parseCloudGameRow(r) {
 }
 
 export function buildWhitelistedLeaderboards(cloudRawRows) {
-  const byGame = { 'trig-ratio': [], 'bash-nim': [], 'ring-nim': [] };
+  const byGame = { 'trig-ratio': [], 'bash-nim': [], 'ring-nim': [], 'drill3-4cd': [], 'drill3-5bc': [] };
   const recentCloudHeroes = [];
   const seenRecent = new Set();
 

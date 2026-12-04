@@ -191,6 +191,7 @@
           </div>
         </div>
       </div>
+      <div id="drill1204Banner" class="mb-3 d-none"></div>
       <div id="selectorList" class="row g-3"></div>
     </div>
   </section>
@@ -213,6 +214,8 @@
       </div>
 
       <div id="quizHastyAlert" class="alert alert-warning py-2 small d-none"></div>
+      <div id="drill1204LiveMeta" class="alert alert-light border py-2 px-3 small d-none"></div>
+      <div id="quiz1204SummaryBox" class="d-none mb-3"></div>
 
       <div class="mb-2 text-muted small">
         知識點：<span id="qTopicLabel" class="fw-semibold text-dark">函數</span> ·
@@ -308,6 +311,7 @@
         <div class="col-md-8 d-flex flex-wrap gap-2 align-items-center">
           <button class="btn btn-outline-primary" onclick="AppUI.redeemAction('quiz_bonus', 15, {bonusPoints: 1, title:'兌換小測+1分'})">➕ 15 積分換小測 +1 分 (受60封頂限制)</button>
           <button class="btn btn-outline-success" onclick="AppUI.redeemAction('game_time', 20, {minutes: 10, title:'兌換遊戲+10分鐘'})">⏳ 20 積分換遊戲時長 +10 分鐘</button>
+          <button class="btn btn-outline-info text-dark" onclick="AppUI.redeemAction('drill_1204_time', 20, {minutes: 10, title:'兌換 1204 刷題時長 +10 分鐘'})">📚 20 積分換 1204 刷題 +10 分鐘</button>
           <button class="btn btn-outline-warning text-dark" onclick="AppUI.redeemAction('mall_item', 50, {itemTitle:'免做一次基礎作業券'})">🎁 50 積分換「免做一次基礎作業券」</button>
           <button class="btn btn-outline-dark" onclick="AppUI.redeemAction('mall_item', 80, {itemTitle:'數學榮譽文具禮包'})">🛍️ 80 積分換「數學榮譽文具禮包」</button>
         </div>
@@ -331,6 +335,7 @@
         </div>
       </div>
 
+      <div id="game1204BonusBanner" class="mb-3 d-none"></div>
       <div id="gameCardsRow" class="row g-3 mb-3"></div>
 
       <div id="gameIframeWrap" class="d-none mb-3">
@@ -447,6 +452,8 @@
   <script src="js/bank_4cd_t2.js"></script>
   <script src="js/bank_4cd_1102_adaptive.js"></script>
   <script src="js/bank_5bc1102.js"></script>
+  <script src="js/bank_4cd_1204.js"></script>
+  <script src="js/bank_5bc_1204.js"></script>
   <script src="js/quiz1023_encrypted_store.js"></script>
   <script src="js/exam_1113_scores.js"></script>
 
@@ -462,7 +469,8 @@
   <script src="core/ui.js"></script>
   <script src="core/content.js"></script>
   <script src="core/engine.js"></script>
-  <script src="core/bonus.js?v=20261114e"></script>
+  <script src="core/adaptive1204.js"></script>
+  <script src="core/bonus.js?v=20261204a"></script>
   <script src="js/persistence.js"></script>
 
   <script>
@@ -483,6 +491,11 @@
       let gateCameraSeq = 0;
       let lastLivenessFailTs = 0;
       let activeScorePackId = null;
+      let drill1204TimerId = null;
+      let drill1204LastTickTs = 0;
+      let drill1204WarnShown = false;
+      let active1204Meta = null;
+      let questionStartTs = 0;
       let initialSheetSyncPromise = null;
       let initialSheetSyncDone = false;
       let lastSheetSyncAt = 0;
@@ -1767,9 +1780,71 @@
         } catch (e) {}
       }
 
+      function is1204Bank(bankId) {
+        return bankId === '4cd_1204' || bankId === '5bc_1204';
+      }
+
+      function stopDrill1204Timer() {
+        if (drill1204TimerId) {
+          clearInterval(drill1204TimerId);
+          drill1204TimerId = null;
+        }
+        if (active1204Meta && drill1204LastTickTs > 0 && currentStudent && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge && document.visibilityState !== 'hidden') {
+          const sid = currentStudent.classID + '_' + currentStudent.studentID;
+          const elapsed = Math.min(5000, Math.max(0, Date.now() - drill1204LastTickTs));
+          if (elapsed > 0) {
+            MathCoreBonus.Drill1204TimeBridge.recordPlayDuration(sid, elapsed);
+          }
+        }
+        if (active1204Meta && currentStudent && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge) {
+          try { MathCoreBonus.Drill1204TimeBridge.pushPlaytime(currentStudent.classID + '_' + currentStudent.studentID); } catch (_) {}
+        }
+        drill1204LastTickTs = 0;
+      }
+
+      function render1204SelectorBanner(sid) {
+        const banner = document.getElementById('drill1204Banner');
+        if (!banner || !currentStudent || !window.MathCoreBonus || !MathCoreBonus.Drill1204TimeBridge) return;
+        const tSt = MathCoreBonus.Drill1204TimeBridge.getPlaytimeStatus(sid);
+        const b1204 = MathCoreBonus.Bonus1204Tracker ? MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(sid) : null;
+        const remCls = tSt.locked ? 'bg-danger' : (tSt.warn ? 'bg-warning text-dark' : 'bg-success');
+        const bonusInfo = b1204
+          ? `1204 刷題已累計 <strong>${b1204.drill.totalPoints}</strong> 積分 → 已獲小測加分 <strong>+${b1204.drill.bonusEarned}</strong> 分（再得 <strong>${b1204.drill.remainingForNext}</strong> 分可再 +1 分，加分總上限 60 合格）`
+          : '';
+        banner.innerHTML = `
+          <div class="p-3 rounded border border-primary-subtle bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <div class="fw-bold text-primary">🎯 1204 大測三強化訓練規則（5 檔自適應 + 循環刷題 + 每日 30 分鐘封頂）</div>
+              <div class="small text-secondary">${bonusInfo}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="badge ${remCls} fs-6">⏱️ 今日 1204 剩餘：${formatPlaytime(tSt.remainingMs)}</span>
+              <button class="btn btn-sm btn-outline-primary" onclick="AppUI.redeemDrill1204Time()">💎 20 積分換 +10 分鐘</button>
+            </div>
+          </div>
+        `;
+        banner.classList.remove('d-none');
+      }
+
+      function redeemDrill1204Time() {
+        if (!currentStudent) return;
+        const sid = currentStudent.classID + '_' + currentStudent.studentID;
+        const res = MathCoreBonus.PointsLedger.redeemPoints(sid, 'drill_1204_time', 20, { minutes: 10, title: '兌換 1204 刷題時長 +10 分鐘' });
+        if (!res.ok) {
+          alert(res.error);
+          return;
+        }
+        alert('🎉 兌換成功！已增加 10 分鐘 1204 刷題時長！');
+        refreshTopBadges();
+        render1204SelectorBanner(sid);
+      }
+
       function showScreen(id) {
         if (id !== 'screen-games') {
           teardownGameIframe();
+        }
+        if (id !== 'screen-quiz') {
+          stopDrill1204Timer();
         }
         document.querySelectorAll('.app-screen').forEach(el => el.classList.remove('active'));
         const target = document.getElementById(id);
@@ -1793,6 +1868,8 @@
         }
         if (bankId === '4cd_1023') return { main: window.QUESTIONS_4CD1023 || [], adaptive: [] };
         if (bankId === '5bc_1102') return { main: window.BANK_5BC1102 || [], adaptive: [] };
+        if (bankId === '4cd_1204') return { main: window.BANK_4CD_1204 || [], adaptive: [] };
+        if (bankId === '5bc_1204') return { main: window.BANK_5BC_1204 || [], adaptive: [] };
         const t2 = subKey === 'exam' && window.BANK_4CD_T2 && Array.isArray(window.BANK_4CD_T2.exam)
           ? window.BANK_4CD_T2.exam
           : (window.BANK_4CD_T2_ALL || (window.BANK_4CD_T2 && (window.BANK_4CD_T2.exam || []).concat(window.BANK_4CD_T2.practice || [])) || []);
@@ -1885,6 +1962,15 @@
             </div>
           </div>
         `).join('');
+        if (mode !== 'exam') {
+          render1204SelectorBanner(sid);
+          if (window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge && typeof MathCoreBonus.Drill1204TimeBridge.syncRemotePlaytime === 'function') {
+            MathCoreBonus.Drill1204TimeBridge.syncRemotePlaytime(sid).then(function () { render1204SelectorBanner(sid); }).catch(function () {});
+          }
+        } else {
+          const b1204El = document.getElementById('drill1204Banner');
+          if (b1204El) b1204El.classList.add('d-none');
+        }
         showScreen('screen-selector');
       }
 
@@ -1948,9 +2034,49 @@
           ? { main: getBuiltIn7TypesQuestions(), adaptive: [] }
           : resolveBankQuestions(bankId, subKey);
 
+        const sid = currentStudent ? (currentStudent.classID + '_' + currentStudent.studentID) : 'GUEST';
+        const using1204 = is1204Bank(bankId) && mode !== 'exam' && window.MathAdaptive1204;
+
+        stopDrill1204Timer();
+        active1204Meta = null;
+        const summary1204Box = document.getElementById('quiz1204SummaryBox');
+        if (summary1204Box) { summary1204Box.classList.add('d-none'); summary1204Box.innerHTML = ''; }
+        const live1204Meta = document.getElementById('drill1204LiveMeta');
+        if (live1204Meta) { live1204Meta.classList.add('d-none'); live1204Meta.innerHTML = ''; }
+
+        if (using1204 && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge) {
+          const tSt = MathCoreBonus.Drill1204TimeBridge.getPlaytimeStatus(sid);
+          if (tSt.locked || tSt.remainingMs <= 0) {
+            alert('⚠️ 今日 1204 題庫 30 分鐘刷題時長已用完！可用個人積分兌換延長 1204 刷題時長。');
+            openPointsApp();
+            return;
+          }
+        }
+
         const teacherFeedbackCfg = localStorage.getItem('MP_V2_TEACHER_FEEDBACK_MODE') || (mode === 'exam' ? 'after_submit' : 'immediate');
         const timeLimitMin = mode === 'exam' ? ((examCfg && examCfg.timeLimitMin) || 15) : 0;
-        const baseQuota = (examCfg && examCfg.baseQuota) || (mode === 'exam' ? 20 : 25);
+        let sessionQuestions = pools.main;
+        let baseQuota = (examCfg && examCfg.baseQuota) || (mode === 'exam' ? 20 : 25);
+        let useEngineAdaptive = mode === 'drill';
+        let useRandomize = mode === 'practice' ? randomize : true;
+
+        if (using1204) {
+          const batch = MathAdaptive1204.buildSessionQuestions(sid, bankId, pools.main);
+          sessionQuestions = batch.questions;
+          baseQuota = batch.questions.length || 10;
+          useEngineAdaptive = false;
+          useRandomize = false;
+          active1204Meta = {
+            bankId: bankId,
+            title: title,
+            mode: mode,
+            allPool: pools.main,
+            batch: batch,
+            records: [],
+            startedAt: Date.now(),
+          };
+        }
+
         const wrongStreakScope = (examCfg && examCfg.wrongStreakScope) || 'topic';
 
         activeSession = MathCoreEngine.createSession({
@@ -1958,17 +2084,49 @@
           examId: extraOpts.examId || (mode + '_' + bankId),
           title: title,
           student: currentStudent,
-          questions: pools.main,
+          questions: sessionQuestions,
           adaptiveQuestions: pools.adaptive,
           baseQuota: baseQuota,
-          randomize: mode === 'practice' ? randomize : true,
-          adaptive: mode === 'drill',
+          randomize: useRandomize,
+          adaptive: useEngineAdaptive,
           wrongStreakScope: wrongStreakScope,
           timeLimitMin: timeLimitMin,
           feedbackMode: teacherFeedbackCfg,
           seed: extraOpts.seed,
           isArena: Boolean(extraOpts.isArena)
         });
+
+        if (using1204 && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge) {
+          drill1204LastTickTs = Date.now();
+          drill1204WarnShown = false;
+          drill1204TimerId = setInterval(function () {
+            if (!activeSession || !active1204Meta || activeSession.state.completed) {
+              stopDrill1204Timer();
+              return;
+            }
+            const now = Date.now();
+            const delta = Math.min(5000, Math.max(0, now - drill1204LastTickTs));
+            drill1204LastTickTs = now;
+            if (document.visibilityState === 'hidden') return;
+            const curSt = MathCoreBonus.Drill1204TimeBridge.recordPlayDuration(sid, delta);
+            const badge = document.getElementById('quizTimerBadge');
+            if (badge) {
+              badge.className = 'badge fs-6 ' + (curSt.locked ? 'bg-danger' : (curSt.warn ? 'bg-warning text-dark' : 'bg-dark'));
+              badge.textContent = '⏱️ 1204 剩餘 ' + formatPlaytime(curSt.remainingMs);
+            }
+            if (curSt.warn && !drill1204WarnShown) {
+              drill1204WarnShown = true;
+              if (window.MathCoreUI && typeof MathCoreUI.showToast === 'function') {
+                try { MathCoreUI.showToast('⏰ 今日 1204 刷題時長只剩 5 分鐘以內！', 'warning'); } catch (_) {}
+              }
+            }
+            if (curSt.locked || curSt.remainingMs <= 0) {
+              stopDrill1204Timer();
+              alert('⏰ 今日 1204 刷題時長已達上限，系統自動結算本輪！');
+              finishCurrentQuiz('drill_1204_time_up');
+            }
+          }, 1000);
+        }
 
         if (mode === 'exam') {
           if (currentStudent && currentStudent.faceLoginVerified) {
@@ -1999,7 +2157,7 @@
           }
           const rem = activeSession.getRemainingTimeMs();
           if (rem === null) {
-            badge.textContent = '不限時';
+            if (!active1204Meta) badge.textContent = '不限時';
             return;
           }
           const sec = Math.ceil(rem / 1000);
@@ -2047,8 +2205,24 @@
         }
 
         document.getElementById('qTopicLabel').textContent = q.topic || '綜合';
-        document.getElementById('qDiffLabel').textContent = 'Lv.' + (q.difficulty || 1);
+        document.getElementById('qDiffLabel').textContent = active1204Meta
+          ? ('L' + (q.level || 1) + ' · ' + (q.basePoints || 2) + '分')
+          : ('Lv.' + (q.difficulty || 1));
         document.getElementById('qStemBox').innerHTML = q.stem || '';
+        questionStartTs = Date.now();
+
+        const live1204Meta = document.getElementById('drill1204LiveMeta');
+        if (live1204Meta) {
+          if (active1204Meta && currentStudent) {
+            const b = active1204Meta.batch;
+            const cycleLabel = b.cycleCount > 0 ? ` · 🔄 第 ${b.cycleCount + 1} 輪循環` : '';
+            const modeTag = b.isDiagnostic ? '🧪 首測診斷定檔卷' : `🎯 當前自適應檔位：Tier ${b.tier}`;
+            live1204Meta.innerHTML = `${modeTag}${cycleLabel} · 預估耗時約 ${Math.round((b.estTotalSec || 360) / 60)} 分鐘 · 題目模組：<strong>${esc(q.module || q.category || '綜合')}</strong> · 最低閱讀 ${q.minReadSec || 3} 秒（防秒猜）`;
+            live1204Meta.classList.remove('d-none');
+          } else {
+            live1204Meta.classList.add('d-none');
+          }
+        }
 
         const diagWrap = document.getElementById('qDiagramBox');
         const diagImg = document.getElementById('qDiagramImg');
@@ -2136,6 +2310,34 @@
         const res = activeSession.submitAnswer(currentDraftAnswer);
         if (!res) return;
 
+        if (active1204Meta && window.MathAdaptive1204) {
+          const elapsedSec = Math.max(0.5, (Date.now() - (questionStartTs || Date.now())) / 1000);
+          active1204Meta.records.push({
+            qid: q.id,
+            level: q.level || 1,
+            estTimeSec: q.estTimeSec || 30,
+            minReadSec: q.minReadSec || 3,
+            basePoints: q.basePoints || 2,
+            prereqTag: q.prereqTag || '',
+            statusBefore: q._statusBefore || 'new',
+            isCorrect: !!res.isCorrect,
+            elapsedSec: elapsedSec,
+          });
+          const guard = MathAdaptive1204.applyInSessionGuardrail(
+            activeSession.state.questions,
+            activeSession.state.currentIndex,
+            active1204Meta.records,
+            active1204Meta.allPool
+          );
+          if (guard && guard.action !== 'none' && guard.swapped > 0) {
+            const hastyEl = document.getElementById('quizHastyAlert');
+            hastyEl.innerHTML = guard.action === 'downgrade_remaining'
+              ? '🛡️ <strong>即時護航降級：</strong>偵測到連續答錯，已自動將剩餘題目下調 1 級以鞏固基礎！'
+              : '🔥 <strong>即時護航挑戰：</strong>連續 4 題快速全對，最後 2 題已升級為隱藏挑戰題！';
+            hastyEl.classList.remove('d-none');
+          }
+        }
+
         // Award points if correct according to mode & adaptive extra flag
         if (currentStudent && window.MathCoreBonus) {
           const sid = currentStudent.classID + '_' + currentStudent.studentID;
@@ -2199,9 +2401,19 @@
         showScreen('screen-hub');
       }
 
+      function restart1204Drill() {
+        if (!active1204Meta) {
+          openPracticeSelector('drill');
+          return;
+        }
+        const m = active1204Meta;
+        startQuizSession(m.mode || 'drill', m.bankId, m.title, { examId: (m.mode || 'drill') + '_' + m.bankId });
+      }
+
       function finishCurrentQuiz(reason) {
         if (!activeSession) return;
         if (quizTimerId) clearInterval(quizTimerId);
+        stopDrill1204Timer();
         const isArenaMatch = Boolean(activeSession.state.isArena);
         const summary = activeSession.finishSession(reason);
 
@@ -2211,6 +2423,66 @@
           const key = 'MP_V2_BEST_DRILL_' + sid;
           const prev = Number(localStorage.getItem(key) || 0);
           if (summary.score > prev) localStorage.setItem(key, String(summary.score));
+        }
+
+        if (active1204Meta && currentStudent && window.MathAdaptive1204) {
+          const sid = currentStudent.classID + '_' + currentStudent.studentID;
+          const evalRes = MathAdaptive1204.evaluateSession(sid, active1204Meta.bankId, active1204Meta.records, {
+            classID: currentStudent.classID,
+            studentID: currentStudent.studentID,
+            name: currentStudent.name,
+          });
+          let b1204 = null;
+          if (window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker) {
+            b1204 = MathCoreBonus.Bonus1204Tracker.recordDrillPoints(sid, evalRes.totalPoints);
+          }
+          const lbs = MathAdaptive1204.getDualLeaderboards(active1204Meta.bankId);
+          const renderLbRows = function (rows, field) {
+            if (!rows || rows.length === 0) return '<tr><td colspan="3" class="text-muted text-center">暫無記錄</td></tr>';
+            return rows.map((r, i) => `<tr><td>#${i + 1}</td><td>${esc(r.classID)} ${esc(r.name)} (T${r.tier || 1})</td><td class="fw-bold">${Number(r[field] || 0)} 分</td></tr>`).join('');
+          };
+          const box = document.getElementById('quiz1204SummaryBox');
+          if (box) {
+            box.innerHTML = `
+              <div class="card border-primary shadow-sm p-3 bg-light">
+                <h5 class="fw-bold text-primary mb-2">🎉 1204 強化刷題本輪結算（${esc(active1204Meta.title)}）</h5>
+                <div class="row g-2 mb-3 text-center">
+                  <div class="col-6 col-md-3"><div class="p-2 bg-white rounded border"><div class="small text-muted">正確率</div><div class="fs-5 fw-bold">${Math.round(evalRes.accuracy * 100)}% (${evalRes.correctCount}/${evalRes.totalQuestions})</div></div></div>
+                  <div class="col-6 col-md-3"><div class="p-2 bg-white rounded border"><div class="small text-muted">本輪獲得積分</div><div class="fs-5 fw-bold text-success">+${evalRes.totalPoints} 分</div></div></div>
+                  <div class="col-6 col-md-3"><div class="p-2 bg-white rounded border"><div class="small text-muted">能力檔位</div><div class="fs-5 fw-bold text-primary">Tier ${evalRes.newTier}</div><div class="small text-muted">${esc(evalRes.tierChangeReason)}</div></div></div>
+                  <div class="col-6 col-md-3"><div class="p-2 bg-white rounded border"><div class="small text-muted">1204 小測加分</div><div class="fs-5 fw-bold text-warning">+${b1204 ? b1204.drill.bonusEarned : 0} 分</div><div class="small text-muted">${b1204 ? `距下一分還需 ${b1204.drill.remainingForNext} 分` : ''}</div></div></div>
+                </div>
+                <div class="small text-secondary mb-3">
+                  明細：題目基礎分×狀態×準確率(${evalRes.accMult.toFixed(2)}) = ${evalRes.scaledBase} · 完賽專注 +${evalRes.focusBonus} · 晉級躍升 +${evalRes.tierJumpBonus} · 超越自我 +${evalRes.improveBonus}
+                  ${evalRes.hastyPenalized ? ' · <span class="text-danger fw-bold">⚠️ 觸發≥3次秒猜，已取消專注分與準確率加成</span>' : ''}
+                </div>
+                <div class="row g-3 mb-3">
+                  <div class="col-md-6">
+                    <h6 class="fw-bold mb-1">🏆 實力積分榜（Top 10）</h6>
+                    <table class="table table-sm table-bordered bg-white mb-0">
+                      <thead><tr><th>名次</th><th>學生</th><th>累計實力分</th></tr></thead>
+                      <tbody>${renderLbRows(lbs.ability, 'abilityPoints')}</tbody>
+                    </table>
+                  </div>
+                  <div class="col-md-6">
+                    <h6 class="fw-bold mb-1">🌟 進步之星榜（Top 10）</h6>
+                    <table class="table table-sm table-bordered bg-white mb-0">
+                      <thead><tr><th>名次</th><th>學生</th><th>進步積分</th></tr></thead>
+                      <tbody>${renderLbRows(lbs.growth, 'growthPoints')}</tbody>
+                    </table>
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button class="btn btn-primary fw-bold" onclick="AppUI.restart1204Drill()">🔄 繼續下一輪 1204 循環刷題</button>
+                  <button class="btn btn-outline-success" onclick="AppUI.openMeApp()">📊 查看 A6 1204 小測加分詳情</button>
+                  <button class="btn btn-outline-secondary" onclick="AppUI.openPracticeSelector('drill')">返回題庫列表</button>
+                </div>
+              </div>
+            `;
+            box.classList.remove('d-none');
+            refreshTopBadges();
+            return;
+          }
         }
 
         let arenaMsg = '';
@@ -2545,6 +2817,8 @@
         if (!currentStudent) return;
         activeScorePackId = packId;
         clearTracePreviewBox();
+        const detailBoxEl = document.getElementById('scoreDetailBox');
+        if (detailBoxEl) detailBoxEl.innerHTML = '<div class="text-muted small py-2">⏳ 正在載入與核對成績...</div>';
         const myTraceToken = activeTraceRenderToken;
         const sid = currentStudent.classID + '_' + currentStudent.studentID;
         document.querySelectorAll('#scorePackTabs button').forEach(btn => {
@@ -2624,7 +2898,34 @@
           : (isMajorExam ? 120 : Number(localStorage.getItem('MP_V2_BONUS_CAP') || 60));
         const capVal = packCaps[packId] !== undefined ? Number(packCaps[packId]) : defaultPackCap;
 
-        if (isMajorExam) {
+        if (packDef && packDef.bonusMode === 'dynamic_1204' && window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker) {
+          const b1204 = MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(sid);
+          let redeemedBonus = 0;
+          if (MathCoreBonus.PointsLedger) {
+            const bal = MathCoreBonus.PointsLedger.getBalance(sid);
+            (bal.entries || []).forEach(e => {
+              if (e.sourceType === 'redeem_quiz_bonus') {
+                redeemedBonus += Number((e.meta && e.meta.bonusPoints) || 1);
+              }
+            });
+          }
+          const calc = MathCoreBonus.calculateQuizFinalScore({
+            rawScore: rawScore,
+            drill1204Bonus: b1204.drill.bonusEarned,
+            game1204Bonus: b1204.game.bonusEarned,
+            redeemedBonus: redeemedBonus,
+            rule: { bonusMode: 'dynamic_1204', capScore: capVal }
+          });
+          document.getElementById('scoreDetailBox').innerHTML = `
+            <div class="row text-center g-2">
+              <div class="col-6 col-md-2"><div class="small text-muted">1204 原始分</div><div class="fs-4 fw-bold">${calc.rawScore}${hasRecord ? '' : ' <span class="badge bg-secondary small">待登錄</span>'}</div></div>
+              <div class="col-6 col-md-3"><div class="small text-muted">1204 刷題加分（動態門檻）</div><div class="fs-4 fw-bold text-primary">+${calc.drill1204Bonus}</div><div class="small text-muted">累計 ${b1204.drill.totalPoints} 分（再拿 ${b1204.drill.remainingForNext} 分+1）</div></div>
+              <div class="col-6 col-md-3"><div class="small text-muted">1204 遊戲加分（動態門檻）</div><div class="fs-4 fw-bold text-info">+${calc.game1204Bonus}</div><div class="small text-muted">累計 ${b1204.game.totalPoints} 分（再拿 ${b1204.game.remainingForNext} 分+1）</div></div>
+              <div class="col-6 col-md-2"><div class="small text-muted">加分上限</div><div class="fs-4 fw-bold text-warning">${calc.capScore} 合格</div></div>
+              <div class="col-12 col-md-2"><div class="small text-muted">核定成績</div><div class="fs-3 fw-bold text-success">${calc.finalScore}</div></div>
+            </div>
+          `;
+        } else if (isMajorExam) {
           const corrVal = corrBonuses[packId + ':' + sid] !== undefined
             ? Number(corrBonuses[packId + ':' + sid])
             : (corrBonuses[packId + '_' + sid] !== undefined ? Number(corrBonuses[packId + '_' + sid]) : loadedCorrectionBonus);
@@ -2704,7 +3005,16 @@
           if (overrides2[packId + ':' + sSid] && overrides2[packId + ':' + sSid].newScore !== undefined) sRaw = Number(overrides2[packId + ':' + sSid].newScore);
 
           let sCalc;
-          if (isMajorExam) {
+          if (packDef && packDef.bonusMode === 'dynamic_1204' && window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker) {
+            const sb1204 = MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(sSid);
+            sCalc = MathCoreBonus.calculateQuizFinalScore({
+              rawScore: sRaw,
+              drill1204Bonus: sb1204.drill.bonusEarned,
+              game1204Bonus: sb1204.game.bonusEarned,
+              redeemedBonus: 0,
+              rule: { bonusMode: 'dynamic_1204', capScore: capVal }
+            });
+          } else if (isMajorExam) {
             const sCorr = corrBonuses[packId + ':' + sSid] !== undefined
               ? Number(corrBonuses[packId + ':' + sSid])
               : (corrBonuses[packId + '_' + sSid] !== undefined ? Number(corrBonuses[packId + '_' + sSid]) : sRecCorr);
@@ -2851,15 +3161,39 @@
         const st = updateGamePlaytimeBadge() || { locked: false };
         const regGames = (window.MathPlatformRegistry && MathPlatformRegistry.games) || [];
         const cfgGames = (window.MathCoreConfig && MathCoreConfig.games && MathCoreConfig.games.catalog) || [];
-        const games = regGames.length > 0 ? regGames : cfgGames;
+        const isTeacherTest = String(currentStudent.studentID) === '98' || currentStudent.role === 'teacher_test';
+        let games;
+        if (!isTeacherTest && window.MathPlatformRegistry && typeof MathPlatformRegistry.getGamesForClass === 'function') {
+          games = MathPlatformRegistry.getGamesForClass(currentStudent.classID);
+        } else {
+          const rawGames = regGames.length > 0 ? regGames : cfgGames;
+          const clsNorm = String(currentStudent.classID || '').trim().toUpperCase();
+          games = isTeacherTest ? rawGames : rawGames.filter(g => !g.classes || g.classes.some(c => String(c).toUpperCase() === clsNorm));
+        }
         const phone = isPhoneDevice();
+
+        const gBanner = document.getElementById('game1204BonusBanner');
+        if (gBanner) {
+          if (window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker) {
+            const b1204 = MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(currentStudent.classID + '_' + currentStudent.studentID);
+            gBanner.innerHTML = `
+              <div class="p-2 px-3 rounded border border-info-subtle bg-light small d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span>🏆 <strong>1204 大測三過三關加分激勵：</strong>累計有效遊戲分 <strong>${b1204.game.totalPoints}</strong> 分 → 已獲小測加分 <strong>+${b1204.game.bonusEarned}</strong> 分（再拿 <strong>${b1204.game.remainingForNext}</strong> 分可再 +1 分，加分總上限 60 合格）</span>
+                <span class="text-muted">（每次玩大測三遊戲達 500 分可累計加分與賺個人積分）</span>
+              </div>
+            `;
+            gBanner.classList.remove('d-none');
+          } else {
+            gBanner.classList.add('d-none');
+          }
+        }
 
         document.getElementById('gameCardsRow').innerHTML = games.map(g => `
           <div class="col-md-4">
             <div class="p-3 border rounded bg-light h-100 d-flex flex-column justify-content-between">
               <div>
                 <h6 class="fw-bold">${esc(g.title)}</h6>
-                <div class="small text-muted mb-2">計分模式：${g.scoringMode === 'win_speed' ? '勝場100分 + 速度加成' : '原生連擊計分'}${phone && g.mobilePath ? ' · 📱 手機全屏版' : ''}</div>
+                <div class="small text-muted mb-2">計分模式：${g.scoringMode === 'win_speed' ? '勝場100分 + 速度加成' : (g.is1204Game ? '1204 過三關綜合積分（可累計小測加分）' : '原生連擊計分')}${phone && g.mobilePath ? ' · 📱 手機全屏版' : ''}</div>
               </div>
               <div class="d-flex gap-2">
                 <button class="btn btn-primary btn-sm flex-grow-1" data-gid="${esc(g.id)}" data-gtitle="${esc(g.title)}" data-gpath="${esc(g.path)}" data-gmobile="${esc(g.mobilePath || '')}" onclick="AppUI.launchGameFromBtn(this)" ${st.locked ? 'disabled' : ''}>${st.locked ? '今日時長已用完' : '▶ 開始遊戲'}</button>
@@ -2868,7 +3202,8 @@
             </div>
           </div>
         `).join('');
-        renderGamesLeaderboard(games[0] ? games[0].id : 'trig-ratio');
+        const defaultGame = games.find(g => g.is1204Game) || games[0];
+        renderGamesLeaderboard(defaultGame ? defaultGame.id : 'trig-ratio');
         showScreen('screen-games');
       }
 
@@ -2920,6 +3255,13 @@
           }
 
           if (found) {
+            const isTeacherTest = String(currentStudent.studentID) === '98' || currentStudent.role === 'teacher_test';
+            const clsNorm = String(currentStudent.classID || '').trim().toUpperCase();
+            if (!isTeacherTest && Array.isArray(found.classes) && found.classes.length > 0 && !found.classes.some(c => String(c).toUpperCase() === clsNorm)) {
+              alert('⚠️ 該遊戲不屬於你所屬班級的訓練關卡，已返回大廳。');
+              openGamesApp();
+              return;
+            }
             if (!title) title = found.title || found.name || gameId;
             if (!path) path = found.path || '';
             if (!mobilePath) mobilePath = found.mobilePath || '';
@@ -3021,10 +3363,13 @@
             renderGamesLeaderboard(gameId, true);
           }).catch(function () {});
         }
+        const regGames = (window.MathPlatformRegistry && MathPlatformRegistry.games) || [];
+        const gObj = regGames.find(g => g && g.id === gameId);
+        const gTitle = gObj ? gObj.title : gameId;
         const box = document.getElementById('gameLeaderboardBox');
         box.innerHTML = top10.length === 0
-          ? `<div class="text-muted small">【${esc(gameId)}】暫無今日排行記錄，快來拿下第一名！</div>`
-          : `<table class="table table-sm table-bordered mb-0">
+          ? `<div class="text-muted small">【${esc(gTitle)}】暫無今日排行記錄，快來拿下第一名！</div>`
+          : `<div class="small fw-semibold text-primary mb-1">當前榜單：${esc(gTitle)}</div><table class="table table-sm table-bordered mb-0">
               <thead><tr><th>排名</th><th>實名學生</th><th>最高得分</th><th>用時</th></tr></thead>
               <tbody>${top10.map((r, i) => `<tr><td>#${i + 1}</td><td>${esc(r.classID)} ${esc(r.name)}</td><td class="fw-bold text-primary">${Number(r.score || 0)}</td><td>${Math.round(Number(r.durationMs || 0) / 1000)}s</td></tr>`).join('')}</tbody>
             </table>`;
@@ -3241,7 +3586,9 @@
         agreeArenaMatch: agreeArenaMatch,
         enterArenaMatchNow: enterArenaMatchNow,
         openChangePasswordModal: openChangePasswordModal,
-        submitChangeStudentPassword: submitChangeStudentPassword
+        submitChangeStudentPassword: submitChangeStudentPassword,
+        redeemDrill1204Time: redeemDrill1204Time,
+        restart1204Drill: restart1204Drill
       };
     })();
 

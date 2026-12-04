@@ -3,7 +3,7 @@ import * as THREE from 'three';
 const CONSOLES = [
   {
     id: 'trig-ratio',
-    x: -4.2,
+    x: -6.8,
     title: '新華 29 載 · 幾何測繪師',
     subtitle: '三角比極速挑戰 (328)',
     desc: '30秒極速繪製高線與選邊建構三角比',
@@ -12,7 +12,7 @@ const CONSOLES = [
   },
   {
     id: 'bash-nim',
-    x: 0,
+    x: -3.4,
     title: '新華 29 週年 · 祈福金星',
     subtitle: '高級巴什博弈 (Bash Game)',
     desc: '250+ 祈福星燈與完美同餘 AI 導師對決',
@@ -21,12 +21,30 @@ const CONSOLES = [
   },
   {
     id: 'ring-nim',
-    x: 4.2,
+    x: 0,
     title: '新華 29 週年 · 數韻禮柱',
     subtitle: '高級套圈博弈 (Sprague-Grundy)',
     desc: '漢白玉禮柱與奇偶 XOR 策略挑戰',
     accent: '#34d399',
     url: '../games/4.html',
+  },
+  {
+    id: 'drill3-4cd',
+    x: 3.4,
+    title: '新華 29 週年 · 指對秘境',
+    subtitle: '高一大測三過三關 (4CD)',
+    desc: '116 道指對數原子題連連看與傳送帶決戰',
+    accent: '#38bdf8',
+    url: '../games/1204-4cd.html',
+  },
+  {
+    id: 'drill3-5bc',
+    x: 6.8,
+    title: '新華 29 週年 · 數列排陣',
+    subtitle: '高二文大測三過三關 (5BC)',
+    desc: '數列排列歸納三關修復與極限剝殼挑戰',
+    accent: '#c084fc',
+    url: '../games/1204-5bc.html',
   },
 ];
 

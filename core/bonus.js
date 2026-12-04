@@ -120,6 +120,37 @@
     const rule = p.rule || {};
     const bonusMode = rule.bonusMode || p.bonusMode || 'drill';
 
+    if (bonusMode === 'dynamic_1204') {
+      const drill1204Bonus = Math.max(0, Number(p.drill1204Bonus || 0));
+      const game1204Bonus = Math.max(0, Number(p.game1204Bonus || 0));
+      const redeemedBonus = Math.max(0, Number(p.redeemedBonus || 0));
+      const capScore =
+        rule.capScore !== undefined && rule.capScore !== null
+          ? Number(rule.capScore)
+          : p.capScore !== undefined && p.capScore !== null
+            ? Number(p.capScore)
+            : ((CONFIG && CONFIG.bonus1204 && CONFIG.bonus1204.capScore) || 60);
+      const uncappedTotal = rawScore + drill1204Bonus + game1204Bonus + redeemedBonus;
+      const finalScore =
+        capScore > 0 ? Math.max(rawScore, Math.min(uncappedTotal, capScore)) : uncappedTotal;
+      const appliedBonus = Math.max(0, finalScore - rawScore);
+      return {
+        bonusMode: 'dynamic_1204',
+        rawScore: rawScore,
+        correctionBonus: 0,
+        maxCorrectionBonus: 0,
+        drillScore: 0,
+        threshold: 0,
+        autoBonus: drill1204Bonus + game1204Bonus,
+        drill1204Bonus: drill1204Bonus,
+        game1204Bonus: game1204Bonus,
+        redeemedBonus: redeemedBonus,
+        capScore: capScore,
+        finalScore: finalScore,
+        appliedBonus: appliedBonus,
+      };
+    }
+
     if (bonusMode === 'correction') {
       const maxCorrectionBonus =
         rule.maxCorrectionBonus !== undefined && rule.maxCorrectionBonus !== null
@@ -328,6 +359,9 @@
       } else if (targetType === 'game_time') {
         const addMin = (meta && meta.minutes) || 10;
         GameBridge.addRedeemedMinutes(sid, addMin);
+      } else if (targetType === 'drill_1204_time') {
+        const addMin = (meta && meta.minutes) || 10;
+        Drill1204TimeBridge.addRedeemedMinutes(sid, addMin);
       }
 
       setLocalJson(this._key(sid), ledger);
@@ -655,6 +689,17 @@
           score: finalScore,
         });
       }
+      let bonus1204Status = null;
+      if (gameId === 'drill3-4cd' || gameId === 'drill3-5bc') {
+        const minQual = (CONFIG && CONFIG.bonus1204 && CONFIG.bonus1204.gameMinQualifyingScore) || 500;
+        if (finalScore >= minQual && !inTop10) {
+          awardRes = PointsLedger.awardPoints(sid, 'game1204Play', POINTS_RULES.game1204Play || 5, {
+            gameId: gameId,
+            score: finalScore,
+          });
+        }
+        bonus1204Status = Bonus1204Tracker.recordGameScore(sid, gameId, finalScore);
+      }
 
       if (SYNC && typeof SYNC.recordAction === 'function') {
         SYNC.recordAction(
@@ -684,6 +729,7 @@
               pointsEntry: (awardRes && awardRes.awarded > 0 && awardRes.entry) ? awardRes.entry : null,
               top10: top10,
               playtime: timeStatus,
+              bonus1204: bonus1204Status,
             },
             '*'
           );
@@ -697,6 +743,7 @@
         inTop10: inTop10,
         top10: top10,
         playtime: timeStatus,
+        bonus1204: bonus1204Status,
       };
     },
 
@@ -799,7 +846,7 @@
             setLocalJson(self._remoteBoardKey(gid), self._mergeBoards(byGame[gid], []));
           });
           // Backfill local/offline leaderboard entries that are not yet in the cloud Sheet
-          const gidsToCheck = ['trig-ratio', 'bash-nim', 'ring-nim'];
+          const gidsToCheck = ['trig-ratio', 'bash-nim', 'ring-nim', 'drill3-4cd', 'drill3-5bc'];
           if (gameId && gidsToCheck.indexOf(gameId) === -1) gidsToCheck.push(gameId);
           gidsToCheck.forEach(function (gid) {
             const localList = getLocalJson(self._boardKey(gid), []);
@@ -817,12 +864,265 @@
     },
   };
 
+  // =========================================================================
+  // 5. 1204 Drill 30-Min Daily Cap & Points Time Exchange
+  // =========================================================================
+  const DRILL1204_CFG = (CONFIG && CONFIG.drill1204) || {
+    dailyFreeLimitMs: 30 * 60 * 1000,
+    warnRemainingMs: 5 * 60 * 1000,
+    pointsPer10MinExtra: 20,
+    maxExtraMinutesPerDay: 60,
+  };
+
+  const Drill1204TimeBridge = {
+    _timeKey: function (sid, dateStr) {
+      const prefix =
+        (CONFIG && CONFIG.storageKeys && CONFIG.storageKeys.drill1204TimePrefix) ||
+        'MP_V2_DRILL1204_TIME_';
+      return prefix + String(sid || 'GUEST').toUpperCase() + '_' + (dateStr || getMacauDateParts().dateStr);
+    },
+    _lastPushedMs: {},
+
+    getPlaytimeStatus: function (sid) {
+      const student = sid ? { sid: sid } : GameBridge.getCurrentStudent();
+      const resolvedSid = student.sid || student.classID + '_' + student.studentID;
+      const rec = getLocalJson(this._timeKey(resolvedSid), {
+        usedMs: 0,
+        redeemedExtraMs: 0,
+      });
+      const totalAllowedMs =
+        (DRILL1204_CFG.dailyFreeLimitMs || 30 * 60 * 1000) + (rec.redeemedExtraMs || 0);
+      const remainingMs = Math.max(0, totalAllowedMs - (rec.usedMs || 0));
+      return {
+        sid: resolvedSid,
+        usedMs: rec.usedMs || 0,
+        redeemedExtraMs: rec.redeemedExtraMs || 0,
+        totalAllowedMs: totalAllowedMs,
+        remainingMs: remainingMs,
+        warn: remainingMs > 0 && remainingMs <= (DRILL1204_CFG.warnRemainingMs || 5 * 60 * 1000),
+        locked: remainingMs <= 0,
+      };
+    },
+
+    recordPlayDuration: function (sid, addMs) {
+      const key = this._timeKey(sid);
+      const rec = getLocalJson(key, { usedMs: 0, redeemedExtraMs: 0 });
+      rec.usedMs = Math.max(0, (rec.usedMs || 0) + Math.max(0, Number(addMs || 0)));
+      setLocalJson(key, rec);
+      if (rec.usedMs - (this._lastPushedMs[sid] || 0) >= 60000) this.pushPlaytime(sid);
+      return this.getPlaytimeStatus(sid);
+    },
+
+    addRedeemedMinutes: function (sid, minutes) {
+      const key = this._timeKey(sid);
+      const rec = getLocalJson(key, { usedMs: 0, redeemedExtraMs: 0 });
+      const maxExtraMs = (DRILL1204_CFG.maxExtraMinutesPerDay || 60) * 60 * 1000;
+      const addMs = Math.max(0, Number(minutes || 10)) * 60 * 1000;
+      rec.redeemedExtraMs = Math.min(maxExtraMs, (rec.redeemedExtraMs || 0) + addMs);
+      setLocalJson(key, rec);
+      this.pushPlaytime(sid);
+      return this.getPlaytimeStatus(sid);
+    },
+
+    pushPlaytime: function (sid) {
+      try {
+        const formUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.googleFormUrl;
+        const f = CONFIG && CONFIG.endpoints && CONFIG.endpoints.formFields;
+        if (!sid || !formUrl || !f || typeof fetch !== 'function') return;
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return;
+        const rec = getLocalJson(this._timeKey(sid), { usedMs: 0, redeemedExtraMs: 0 });
+        if (!rec.usedMs && !rec.redeemedExtraMs) return;
+        this._lastPushedMs[sid] = rec.usedMs;
+        const body = new URLSearchParams();
+        body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
+        body.set(f.studentID, String(sid).slice(idx + 1));
+        body.set(f.dateID, 'DTIME1204|' + getMacauDateParts().dateStr + '|U:' + Math.round(rec.usedMs || 0) +
+          '|R:' + Math.round(rec.redeemedExtraMs || 0) + '|T:' + Date.now());
+        body.set(f.score, 'DRILL1204_TIME');
+        fetch(formUrl, {
+          method: 'POST', mode: 'no-cors', keepalive: true,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        }).catch(function () {});
+      } catch (e) {}
+    },
+
+    syncRemotePlaytime: function (sid) {
+      const self = this;
+      return GameBridge._fetchSheetRows().then(function (rows) {
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return self.getPlaytimeStatus(sid);
+        const cid = String(sid).slice(0, idx).toUpperCase();
+        const stu = String(sid).slice(idx + 1);
+        const today = 'DTIME1204|' + getMacauDateParts().dateStr + '|';
+        let maxU = 0, maxR = 0;
+        rows.forEach(function (r) {
+          const did = String((r && r.dateID) || '');
+          if (did.indexOf(today) !== 0) return;
+          if (String(r.classID || '').trim().toUpperCase() !== cid || String(r.studentID || '').trim() !== stu) return;
+          const u = did.match(/\|U:(\d+)/), rr = did.match(/\|R:(\d+)/);
+          if (u) maxU = Math.max(maxU, Number(u[1]));
+          if (rr) maxR = Math.max(maxR, Number(rr[1]));
+        });
+        const key = self._timeKey(sid);
+        const rec = getLocalJson(key, { usedMs: 0, redeemedExtraMs: 0 });
+        if (maxU > (rec.usedMs || 0) || maxR > (rec.redeemedExtraMs || 0)) {
+          rec.usedMs = Math.max(rec.usedMs || 0, maxU);
+          rec.redeemedExtraMs = Math.max(rec.redeemedExtraMs || 0, maxR);
+          setLocalJson(key, rec);
+        }
+        self._lastPushedMs[sid] = Math.max(self._lastPushedMs[sid] || 0, maxU);
+        return self.getPlaytimeStatus(sid);
+      }).catch(function () { return self.getPlaytimeStatus(sid); });
+    },
+  };
+
+  // =========================================================================
+  // 6. 1204 Dynamic Escalating-Threshold Bonus Tracker (Cap at 60 = 合格)
+  // =========================================================================
+  const BONUS1204_CFG = (CONFIG && CONFIG.bonus1204) || {
+    capScore: 60,
+    drillStepBase: 60,
+    drillStepInc: 20,
+    gameStepBase: 1500,
+    gameStepInc: 500,
+    gameMinQualifyingScore: 500,
+  };
+
+  const Bonus1204Tracker = {
+    _key: function (sid) {
+      return 'MP_V2_BONUS1204_' + String(sid || 'GUEST').toUpperCase();
+    },
+
+    computeDynamicBonus: function (totalPoints, stepBase, stepInc) {
+      const pts = Math.max(0, Number(totalPoints || 0));
+      const base = Math.max(1, Number(stepBase || 60));
+      const inc = Math.max(0, Number(stepInc || 20));
+      let remaining = pts;
+      let spent = 0;
+      let bonusEarned = 0;
+      let stepCost = base;
+      while (remaining >= stepCost) {
+        remaining -= stepCost;
+        spent += stepCost;
+        bonusEarned += 1;
+        stepCost = base + bonusEarned * inc;
+      }
+      return {
+        totalPoints: pts,
+        bonusEarned: bonusEarned,
+        nextThresholdStep: stepCost,
+        currentStepProgress: remaining,
+        remainingForNext: Math.max(0, stepCost - remaining),
+        cumulativeNextThreshold: spent + stepCost,
+      };
+    },
+
+    getRecord: function (sid) {
+      return getLocalJson(this._key(sid), { drillPoints: 0, gamePoints: 0, updatedAt: 0 });
+    },
+
+    getStudentBonus1204: function (sid) {
+      const rec = this.getRecord(sid);
+      const drill = this.computeDynamicBonus(
+        rec.drillPoints,
+        BONUS1204_CFG.drillStepBase,
+        BONUS1204_CFG.drillStepInc
+      );
+      const game = this.computeDynamicBonus(
+        rec.gamePoints,
+        BONUS1204_CFG.gameStepBase,
+        BONUS1204_CFG.gameStepInc
+      );
+      return {
+        sid: sid,
+        capScore: BONUS1204_CFG.capScore || 60,
+        drill: drill,
+        game: game,
+        totalQuizBonus: drill.bonusEarned + game.bonusEarned,
+      };
+    },
+
+    recordDrillPoints: function (sid, addedPts) {
+      const pts = Math.max(0, Number(addedPts || 0));
+      const rec = this.getRecord(sid);
+      rec.drillPoints = Number(rec.drillPoints || 0) + pts;
+      rec.updatedAt = Date.now();
+      setLocalJson(this._key(sid), rec);
+      this.pushBonus1204(sid);
+      return this.getStudentBonus1204(sid);
+    },
+
+    recordGameScore: function (sid, gameId, score) {
+      const s = Math.max(0, Number(score || 0));
+      const minQual = BONUS1204_CFG.gameMinQualifyingScore || 500;
+      if (s < minQual) return this.getStudentBonus1204(sid);
+      const rec = this.getRecord(sid);
+      rec.gamePoints = Number(rec.gamePoints || 0) + s;
+      rec.updatedAt = Date.now();
+      setLocalJson(this._key(sid), rec);
+      this.pushBonus1204(sid);
+      return this.getStudentBonus1204(sid);
+    },
+
+    pushBonus1204: function (sid) {
+      try {
+        const formUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.googleFormUrl;
+        const f = CONFIG && CONFIG.endpoints && CONFIG.endpoints.formFields;
+        if (!sid || !formUrl || !f || typeof fetch !== 'function') return;
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return;
+        const rec = this.getRecord(sid);
+        const body = new URLSearchParams();
+        body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
+        body.set(f.studentID, String(sid).slice(idx + 1));
+        body.set(f.dateID, 'BONUS1204|D:' + Math.round(rec.drillPoints || 0) + '|G:' + Math.round(rec.gamePoints || 0) + '|T:' + Date.now());
+        body.set(f.score, 'BONUS_1204');
+        fetch(formUrl, {
+          method: 'POST', mode: 'no-cors', keepalive: true,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        }).catch(function () {});
+      } catch (e) {}
+    },
+
+    syncRemoteBonus1204: function (sid) {
+      const self = this;
+      return GameBridge._fetchSheetRows().then(function (rows) {
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return self.getStudentBonus1204(sid);
+        const cid = String(sid).slice(0, idx).toUpperCase();
+        const stu = String(sid).slice(idx + 1);
+        let maxD = 0, maxG = 0;
+        rows.forEach(function (r) {
+          const did = String((r && r.dateID) || '');
+          if (did.indexOf('BONUS1204|') !== 0) return;
+          if (String(r.classID || '').trim().toUpperCase() !== cid || String(r.studentID || '').trim() !== stu) return;
+          const dm = did.match(/\|D:(\d+)/), gm = did.match(/\|G:(\d+)/);
+          if (dm) maxD = Math.max(maxD, Number(dm[1]));
+          if (gm) maxG = Math.max(maxG, Number(gm[1]));
+        });
+        const rec = self.getRecord(sid);
+        if (maxD > (rec.drillPoints || 0) || maxG > (rec.gamePoints || 0)) {
+          rec.drillPoints = Math.max(rec.drillPoints || 0, maxD);
+          rec.gamePoints = Math.max(rec.gamePoints || 0, maxG);
+          rec.updatedAt = Date.now();
+          setLocalJson(self._key(sid), rec);
+        }
+        return self.getStudentBonus1204(sid);
+      }).catch(function () { return self.getStudentBonus1204(sid); });
+    },
+  };
+
   return {
     calculateQuizFinalScore: calculateQuizFinalScore,
     calculateMajorExamFinalScore: calculateMajorExamFinalScore,
     PointsLedger: PointsLedger,
     ArenaManager: ArenaManager,
     GameBridge: GameBridge,
+    Drill1204TimeBridge: Drill1204TimeBridge,
+    Bonus1204Tracker: Bonus1204Tracker,
     getMacauDateParts: getMacauDateParts,
   };
 });

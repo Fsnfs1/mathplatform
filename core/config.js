@@ -76,12 +76,28 @@
       defaultCapScore: 60,     // teacher-configurable per quiz
     },
 
+    // === 1204 大測三強化訓練動態閾值加分 & 30 分鐘限時 ===
+    bonus1204: {
+      capScore: 60,
+      drillStepBase: 60,
+      drillStepInc: 20,
+      gameStepBase: 1500,
+      gameStepInc: 500,
+      gameMinQualifyingScore: 500,
+    },
+    drill1204: {
+      dailyFreeLimitMs: 30 * 60 * 1000,
+      warnRemainingMs: 5 * 60 * 1000,
+      pointsPer10MinExtra: 20,
+      maxExtraMinutesPerDay: 60,
+    },
+
     // === Math Games & Anti-Addiction (A11, D10) ===
     games: {
       dailyFreeLimitMs: 30 * 60 * 1000, // 30 minutes per day
       warnRemainingMs: 5 * 60 * 1000,   // warn when 5 minutes left
       pointsPer10MinExtra: 20,          // 20 points -> +10 minutes
-      maxExtraMinutesPerDay: 30,
+      maxExtraMinutesPerDay: 60,
       catalog: [
         {
           id: 'trig-ratio',
@@ -103,6 +119,22 @@
           path: 'games/4.html',
           mobilePath: 'games/4-mobile.html',
           scoringMode: 'win_speed', // Win = 100 + max(0, 60 - durationSec)
+        },
+        {
+          id: 'drill3-4cd',
+          title: '指對秘境：高一大測三過三關',
+          path: 'games/1204-4cd.html',
+          scoringMode: 'native',
+          classes: ['4C', '4D', '高階數學建模'],
+          is1204Game: true,
+        },
+        {
+          id: 'drill3-5bc',
+          title: '數列排陣：高二文大測三過三關',
+          path: 'games/1204-5bc.html',
+          scoringMode: 'native',
+          classes: ['5B', '5C', '高階數學建模'],
+          is1204Game: true,
         },
       ],
     },
@@ -137,6 +169,7 @@
       arenaWin: 10,
       arenaLoss: 2,
       gameTop10Daily: 5,
+      game1204Play: 5,
       streak7Days: 10,
       dailyEarnCap: 150,
     },
@@ -151,6 +184,7 @@
       sessionKey: 'MP_V2_SESSION',
       consentKeyPrefix: 'MP_V2_CONSENT_',
       gamePlaytimePrefix: 'MP_V2_GAME_TIME_',
+      drill1204TimePrefix: 'MP_V2_DRILL1204_TIME_',
       pointsCachePrefix: 'MP_V2_POINTS_',
       seqCounterKey: 'MP_V2_SEQ_COUNTER',
     },

@@ -1,0 +1,2809 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>指對秘境：116 原子能量修復計畫 — 連連看＋滾動傳送帶決戰版</title>
+<!-- Native W3C MathML Rendering (Browser equivalent of OMML) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-panel: #131b31;
+    --bg-card: #1b2644;
+    --bg-card-hover: #24335c;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --s1: #38bdf8;
+    --s2: #34d399;
+    --s3: #c084fc;
+    --s4: #fb7185;
+    --gold: #fbbf24;
+    --danger: #f43f5e;
+    --accent: var(--s1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    background: #060916;
+    color: var(--text);
+    font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+
+  /* Full-Screen Three.js 3D Ray-Traced Shader & Particle Backdrop */
+  #threeBgCanvas {
+    position: fixed; inset: 0; width: 100vw; height: 100dvh;
+    z-index: 0; pointer-events: none; display: block;
+  }
+
+  /* Peripheral Screen-Edge Visual Feedback Overlay (Positive / Negative / Idle) */
+  #screenFeedback {
+    position: fixed; inset: 0; z-index: 30; pointer-events: none;
+    opacity: 0; transition: opacity 0.28s ease;
+  }
+  #screenFeedback.fb-pos {
+    opacity: 1;
+    box-shadow: inset 0 0 90px rgba(56, 189, 248, 0.52), inset 0 0 28px rgba(251, 191, 36, 0.42);
+  }
+  #screenFeedback.fb-neg {
+    opacity: 1;
+    box-shadow: inset 0 0 110px rgba(244, 63, 94, 0.68), inset 0 0 32px rgba(244, 63, 94, 0.55);
+  }
+  #screenFeedback.fb-idle {
+    opacity: 1;
+    box-shadow: inset 0 0 85px rgba(251, 191, 36, 0.36);
+    animation: idlePulse 2.2s ease-in-out infinite;
+  }
+
+  /* Floating Motivational / Encouragement / Combo Callout */
+  #fxCallout {
+    position: fixed; top: 76px; left: 50%; transform: translate(-50%, -14px) scale(0.92);
+    z-index: 35; pointer-events: none; opacity: 0;
+    padding: 7px 18px; border-radius: 999px; font-weight: 800; font-size: 14px;
+    letter-spacing: 0.4px; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+    backdrop-filter: blur(12px);
+    transition: opacity 0.22s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #fxCallout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #fxCallout.pos {
+    background: linear-gradient(90deg, rgba(14, 165, 233, 0.88), rgba(168, 85, 247, 0.88));
+    border: 1.5px solid rgba(253, 224, 71, 0.85); color: #fff;
+    box-shadow: 0 8px 28px rgba(56, 189, 248, 0.45);
+  }
+  #fxCallout.neg {
+    background: linear-gradient(90deg, rgba(225, 29, 72, 0.9), rgba(234, 88, 12, 0.88));
+    border: 1.5px solid rgba(254, 205, 211, 0.75); color: #fff;
+    box-shadow: 0 8px 28px rgba(244, 63, 94, 0.48);
+  }
+  #fxCallout.idle {
+    background: linear-gradient(90deg, rgba(217, 119, 6, 0.9), rgba(245, 158, 11, 0.88));
+    border: 1.5px solid rgba(254, 240, 138, 0.85); color: #fffbeb;
+    box-shadow: 0 8px 24px rgba(245, 158, 11, 0.42);
+  }
+
+  /* Unified 3-Section Shell above 3D Canvas */
+  .app-shell {
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column;
+    width: 100%; max-width: 940px; height: 100dvh;
+    margin: 0 auto; padding: 8px 10px; gap: 8px;
+  }
+  .app-shell.shell-recoil { animation: shellRecoil 0.28s ease; }
+
+  /* 1. TOP HUD (~12%) */
+  .top-hud {
+    flex: 0 0 auto; min-height: 62px;
+    background: rgba(12, 19, 38, 0.74); box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
+    backdrop-filter: blur(8px);
+  }
+  .hud-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap;
+  }
+  .stage-tabs {
+    display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  }
+  .stage-tabs::-webkit-scrollbar { display: none; }
+  .stage-tab {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    color: var(--muted); border-radius: 9px; padding: 5px 9px;
+    font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+  .stage-tab:hover { color: var(--text); background: rgba(255,255,255,0.09); }
+  .stage-tab.active {
+    color: #08101f; border-color: transparent;
+    background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .hud-metrics {
+    display: flex; align-items: center; gap: 8px; flex-shrink: 0;
+  }
+  .metric-pill {
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .metric-pill.combo { border-color: rgba(251, 191, 36, 0.5); color: var(--gold); }
+  .metric-pill.timer { border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; font-variant-numeric: tabular-nums; }
+  .metric-pill.timer.warn { border-color: rgba(251, 191, 36, 0.75); color: #fde047; }
+  .metric-pill.timer.danger { border-color: rgba(244, 63, 94, 0.85); color: #fda4af; animation: pulseGold 0.9s infinite; }
+  .score-breakdown {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px; font-size: 13px;
+  }
+  .sb-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .sb-total {
+    grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 16px; font-weight: 900; color: #fde047;
+  }
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+    color: var(--text); border-radius: 9px; padding: 4px 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: transform 0.12s, background 0.15s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.14); }
+  .icon-btn:active { transform: scale(0.95); }
+
+  .hud-progress-wrap {
+    display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted);
+  }
+  .bar-track {
+    flex: 1; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%; border-radius: 999px; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    transition: width 0.25s ease;
+  }
+  .combo-track { width: 88px; flex: 0 0 88px; }
+  .combo-fill { background: linear-gradient(90deg, #f59e0b, #fde047); transition: width 0.1s linear; }
+
+  /* 2. CENTER BOARD (~68%) */
+  .board-stage {
+    flex: 1 1 0; min-height: 0; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(180deg, rgba(10, 17, 38, 0.52) 0%, rgba(7, 11, 26, 0.64) 100%);
+    backdrop-filter: blur(9px);
+    border: 1.5px solid color-mix(in srgb, var(--accent) 42%, rgba(255,255,255,0.12));
+    border-radius: 20px;
+    box-shadow: 0 0 36px color-mix(in srgb, var(--accent) 20%, transparent), 0 18px 48px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.18);
+    padding: 12px; overflow: hidden;
+    transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  }
+  .board-stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px, transparent 1px, transparent 4px);
+  }
+  .board-stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; border-radius: 20px;
+    background:
+      linear-gradient(to right, var(--accent) 2px, transparent 2px) 8px 8px / 18px 18px no-repeat,
+      linear-gradient(to bottom, var(--accent) 2px, transparent 2px) 8px 8px / 18px 18px no-repeat,
+      linear-gradient(to left, var(--accent) 2px, transparent 2px) calc(100% - 8px) 8px / 18px 18px no-repeat,
+      linear-gradient(to bottom, var(--accent) 2px, transparent 2px) calc(100% - 8px) 8px / 18px 18px no-repeat,
+      linear-gradient(to right, var(--accent) 2px, transparent 2px) 8px calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to top, var(--accent) 2px, transparent 2px) 8px calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to left, var(--accent) 2px, transparent 2px) calc(100% - 8px) calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to top, var(--accent) 2px, transparent 2px) calc(100% - 8px) calc(100% - 8px) / 18px 18px no-repeat;
+    opacity: 0.72;
+  }
+  .float-score {
+    position: fixed; z-index: 38; pointer-events: none;
+    font-weight: 900; font-size: 20px; color: #fde047;
+    text-shadow: 0 0 14px rgba(251, 191, 36, 0.9), 0 2px 6px rgba(0,0,0,0.8);
+    animation: floatUpScore 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .top-mission-banner {
+    display: none; flex: 0 0 auto;
+    width: min(100%, 880px); text-align: center;
+    padding: 9px 16px; border-radius: 13px;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(56, 189, 248, 0.14));
+    border: 1.5px solid rgba(52, 211, 153, 0.65);
+    box-shadow: 0 0 18px rgba(52, 211, 153, 0.22);
+    color: #ecfdf5; font-size: clamp(14px, 2.2vw, 17px); font-weight: 800;
+    line-height: 1.35; letter-spacing: 0.2px;
+  }
+  .top-mission-banner.s3-theme {
+    background: linear-gradient(135deg, rgba(192, 132, 252, 0.24), rgba(56, 189, 248, 0.14));
+    border-color: rgba(192, 132, 252, 0.72);
+    box-shadow: 0 0 18px rgba(192, 132, 252, 0.24);
+    color: #faf5ff;
+  }
+  .top-mission-banner.boss-theme {
+    background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(245, 158, 11, 0.18));
+    border-color: rgba(251, 113, 133, 0.85);
+    box-shadow: 0 0 22px rgba(251, 113, 133, 0.32);
+    color: #fff1f2;
+  }
+  .s3-anchor-card.boss-anchor {
+    background: radial-gradient(circle at 50% 30%, rgba(251, 113, 133, 0.34), rgba(38, 14, 34, 0.96));
+    border-color: #fb7185;
+    box-shadow: 0 0 28px rgba(251, 113, 133, 0.48), inset 0 0 16px rgba(251, 191, 36, 0.18);
+    min-width: min(92%, 440px); max-width: 96%;
+  }
+  .s3-anchor-card.boss-anchor .s3-anchor-label { color: #fecdd3; }
+  .s3-anchor-card.boss-anchor .s3-pip.filled {
+    background: linear-gradient(90deg, #fb7185, #fde047);
+  }
+  .final-choices-grid {
+    flex: 1 1 0; min-height: 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
+    gap: 10px; width: 100%;
+  }
+  .final-choice-card {
+    position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(56, 30, 58, 0.86), rgba(22, 16, 38, 0.94)); border: 1.5px solid rgba(251, 113, 133, 0.45); box-shadow: 0 6px 20px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.16);
+    border-radius: 13px; padding: 10px 8px; cursor: pointer;
+    color: var(--text); font-weight: 700; font-size: clamp(12px, 1.9vw, 16px);
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  }
+  .final-choice-card:hover {
+    background: rgba(251, 113, 133, 0.18); border-color: #fb7185;
+    transform: translateY(-2px); box-shadow: 0 0 14px rgba(251, 113, 133, 0.32);
+  }
+  .final-choice-card:active { transform: scale(0.96); }
+  .final-choice-card.hit-gone { opacity: 0.25; pointer-events: none; }
+  .final-key-tag {
+    position: absolute; top: 5px; left: 6px;
+    width: 19px; height: 19px; border-radius: 6px;
+    background: rgba(251, 113, 133, 0.22); border: 1px solid rgba(251, 113, 133, 0.55);
+    font-size: 11px; line-height: 17px; text-align: center; color: #fecdd3;
+  }
+  @media (max-width: 560px) {
+    .final-choices-grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); gap: 7px; }
+  }
+  .top-mission-banner.visible { display: block; animation: popIn 0.2s ease; }
+  .top-mission-banner math { font-size: 1.1em; margin: 0 3px; color: #fde047; }
+  .board-frame {
+    position: relative; flex: 1 1 0; min-height: 0;
+    height: 100%; max-width: 100%; max-height: 540px;
+    aspect-ratio: 1 / 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .board-frame.wide-mode {
+    width: 100%; max-width: 100%; max-height: 100%;
+    aspect-ratio: auto;
+  }
+  .grid-board {
+    width: 100%; height: 100%;
+    display: grid; gap: 8px; position: relative; z-index: 2;
+  }
+  .grid-4x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+  .grid-5x5 { grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 6px; }
+
+  #fxCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    z-index: 5; pointer-events: none;
+  }
+
+  /* Tiles */
+  .tile {
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(35, 51, 94, 0.82) 0%, rgba(18, 27, 52, 0.9) 100%);
+    border: 1.5px solid rgba(148, 163, 184, 0.32);
+    border-radius: 14px; padding: 6px; min-width: 0; min-height: 0; cursor: pointer;
+    color: var(--text); font-weight: 700; font-size: clamp(13px, 2.3vw, 18px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.16);
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, opacity 0.22s ease;
+    overflow: hidden;
+  }
+  .tile:hover {
+    background: linear-gradient(160deg, rgba(48, 72, 130, 0.9) 0%, rgba(24, 36, 70, 0.95) 100%);
+    border-color: var(--accent);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 rgba(255,255,255,0.28);
+    transform: translateY(-2px) scale(1.015);
+  }
+  .tile:active { transform: scale(0.95); }
+  .tile.selected {
+    border-color: var(--s1); background: rgba(56, 189, 248, 0.2);
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.45); transform: scale(1.03);
+  }
+  .tile.matched {
+    opacity: 0; transform: scale(0.45); pointer-events: none;
+  }
+  .tile.empty-slot {
+    background: rgba(255,255,255,0.02); border: 1px dashed rgba(148,163,184,0.12);
+    cursor: default; pointer-events: none;
+  }
+  .tile.wrong-shake {
+    animation: shakeRed 0.42s ease;
+    border-color: var(--danger) !important;
+    background: rgba(244, 63, 94, 0.25) !important;
+  }
+  .tile.hint-glow {
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.55);
+    animation: pulseGold 1.1s infinite;
+  }
+  .tile .tile-tag {
+    position: absolute; top: 3px; right: 5px;
+    font-size: 9px; font-weight: 700; color: var(--muted); opacity: 0.85;
+  }
+  .tile .tile-val-badge {
+    position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; padding: 1px 5px; border-radius: 5px;
+    background: rgba(244, 63, 94, 0.9); color: #fff; white-space: nowrap;
+  }
+
+  /* Stage 3 Conveyor Belt + Highlighted Bottom-Center Anchor */
+  .s3-arena {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    position: relative; z-index: 2;
+  }
+  .s3-lanes {
+    flex: 1 1 0; min-height: 0;
+    display: flex; flex-direction: column; justify-content: space-evenly; gap: 10px;
+  }
+  .s3-lane {
+    position: relative; width: 100%; height: 46%; min-height: 70px;
+    background: rgba(15, 23, 42, 0.58);
+    border: 1px dashed rgba(192, 132, 252, 0.28);
+    border-radius: 14px; overflow: hidden;
+  }
+  .s3-lane-dir {
+    position: absolute; top: 4px; left: 8px; font-size: 10px; font-weight: 700;
+    color: rgba(192, 132, 252, 0.55); pointer-events: none; z-index: 1;
+  }
+  .s3-card {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    height: 76%; min-width: 122px; max-width: 215px; padding: 6px 12px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(40, 48, 92, 0.86), rgba(18, 24, 52, 0.94)); border: 1.5px solid rgba(192, 132, 252, 0.38); box-shadow: 0 6px 18px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.18);
+    border-radius: 12px; color: var(--text); font-weight: 700;
+    font-size: clamp(12px, 2vw, 16px); cursor: pointer; z-index: 2;
+    transition: border-color 0.14s, background 0.14s, opacity 0.2s;
+    white-space: nowrap;
+  }
+  .s3-card:hover {
+    background: var(--bg-card-hover); border-color: #c084fc;
+    box-shadow: 0 0 14px rgba(192, 132, 252, 0.35);
+  }
+  .s3-card.hit-gone { opacity: 0; pointer-events: none; }
+  .s3-dock-wrap {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+    padding-top: 2px;
+  }
+  .s3-anchor-card {
+    position: relative; min-width: 220px; max-width: 380px; padding: 8px 18px;
+    background: radial-gradient(circle at 50% 30%, rgba(192, 132, 252, 0.3), rgba(24, 20, 52, 0.96));
+    border: 2.5px solid #c084fc; border-radius: 16px;
+    box-shadow: 0 0 24px rgba(192, 132, 252, 0.45), inset 0 0 14px rgba(251, 191, 36, 0.15);
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .s3-anchor-label {
+    font-size: 11px; font-weight: 800; color: #e9d5ff; letter-spacing: 0.4px;
+  }
+  .s3-anchor-math {
+    font-size: clamp(18px, 3vw, 24px); font-weight: 800; color: #fde047;
+  }
+  .s3-pips { display: flex; gap: 6px; align-items: center; }
+  .s3-pip {
+    width: 22px; height: 7px; border-radius: 999px;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(192,132,252,0.45);
+    transition: all 0.25s;
+  }
+  .s3-pip.filled {
+    background: linear-gradient(90deg, #c084fc, #fde047);
+    border-color: #fde047; box-shadow: 0 0 10px rgba(253, 224, 71, 0.65);
+  }
+  .tile.chain-pop, .s3-anchor-card.chain-pop { animation: popMerge 0.35s ease; }
+
+  /* Stage 4 Boss 2x2 Core */
+  .boss-core {
+    grid-column: 2 / 4; grid-row: 2 / 4;
+    background: radial-gradient(circle at 50% 35%, rgba(251, 113, 133, 0.28), rgba(30, 20, 48, 0.96));
+    border: 2px solid var(--s4); border-radius: 18px;
+    padding: 10px; display: flex; flex-direction: column;
+    align-items: center; justify-content: space-between; text-align: center;
+    box-shadow: 0 0 28px rgba(251, 113, 133, 0.32);
+    z-index: 3; overflow: hidden;
+  }
+  .boss-title { font-size: 12px; font-weight: 800; color: #fda4af; letter-spacing: 0.4px; }
+  .boss-eq {
+    font-size: clamp(14px, 2.5vw, 20px); font-weight: 700; color: #fff;
+    padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,0.28);
+    width: 100%; overflow-x: auto;
+  }
+  .boss-shields { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+  .shield-pip {
+    width: 16px; height: 8px; border-radius: 4px;
+    background: var(--s4); box-shadow: 0 0 8px rgba(251, 113, 133, 0.6);
+    transition: all 0.25s;
+  }
+  .shield-pip.broken { background: rgba(255,255,255,0.12); box-shadow: none; transform: scale(0.8); }
+  .boss-choice-tile {
+    background: rgba(30, 41, 72, 0.94); border: 1.5px solid rgba(251, 113, 133, 0.45);
+    font-size: clamp(11px, 1.8vw, 14px); padding: 6px 4px;
+  }
+  .boss-choice-tile:hover {
+    border-color: var(--gold); background: rgba(251, 191, 36, 0.14);
+  }
+  .boss-key-badge {
+    position: absolute; top: 4px; left: 5px;
+    width: 18px; height: 18px; border-radius: 5px;
+    background: rgba(251, 113, 133, 0.25); border: 1px solid rgba(251, 113, 133, 0.6);
+    font-size: 10px; line-height: 16px; text-align: center; color: #fecdd3;
+  }
+
+  /* 3. BOTTOM MISSION & CONTROLS (~20%) */
+  .bottom-bar {
+    flex: 0 0 auto; min-height: 102px;
+    background: rgba(12, 19, 38, 0.78); backdrop-filter: blur(12px); box-shadow: 0 -4px 28px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.08);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  }
+  .mission-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 28px;
+  }
+  .mission-text {
+    font-size: clamp(13px, 2vw, 15px); font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .diag-toast {
+    display: none; font-size: 13px; font-weight: 800; color: #fff;
+    background: linear-gradient(90deg, #e11d48, #f97316);
+    padding: 4px 10px; border-radius: 8px; animation: popIn 0.2s ease;
+  }
+  .diag-toast.show { display: inline-flex; align-items: center; gap: 5px; }
+  .diag-toast.good { background: linear-gradient(90deg, #059669, #10b981); }
+
+  .controls-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .ctrl-btn {
+    border: 1.5px solid var(--border); background: rgba(255,255,255,0.06);
+    color: var(--text); border-radius: 11px; padding: 9px 6px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    transition: all 0.14s ease;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.14); border-color: var(--accent); }
+  .ctrl-btn:active { transform: scale(0.96); }
+  .ctrl-btn.primary {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--accent); color: #fff;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(4, 8, 20, 0.78);
+    backdrop-filter: blur(6px); z-index: 40;
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 680px; max-height: 86dvh; overflow-y: auto;
+    background: #131c36; border: 1px solid rgba(148,163,184,0.3);
+    border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .modal-title { font-size: 18px; font-weight: 800; margin: 0; }
+  .view-switch { display: flex; gap: 6px; }
+  .dex-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px;
+  }
+  .dex-item {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px; font-size: 12px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .dex-item.done {
+    background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.5);
+  }
+  .radar-wrap {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+  }
+
+  math {
+    font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", "Times New Roman", serif;
+    font-size: 1.08em;
+    line-height: 1.2;
+    vertical-align: middle;
+  }
+  .mission-text math, .diag-toast math { font-size: 1.04em; margin: 0 2px; }
+  .boss-eq math { font-size: 1.15em; }
+  .tile-math-wrap {
+    display: inline-block; white-space: nowrap; transform-origin: center center;
+  }
+
+  @keyframes shakeRed {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    50% { transform: translateX(5px); }
+    75% { transform: translateX(-3px); }
+  }
+  @keyframes pulseGold {
+    0%,100% { box-shadow: 0 0 8px rgba(251,191,36,0.4); }
+    50% { box-shadow: 0 0 22px rgba(251,191,36,0.85); }
+  }
+  @keyframes popMerge {
+    0% { transform: scale(0.8); }
+    55% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+  @keyframes idlePulse {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 0.95; }
+  }
+  @keyframes shellRecoil {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-4px, 2px); }
+    50% { transform: translate(4px, -2px); }
+    75% { transform: translate(-2px, 1px); }
+  }
+  @keyframes floatUpScore {
+    0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); }
+    30% { opacity: 1; transform: translate(-50%, -22px) scale(1.18); }
+    100% { opacity: 0; transform: translate(-50%, -62px) scale(0.95); }
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (max-width: 560px) {
+    .app-shell { padding: 6px; gap: 6px; }
+    .top-hud { padding: 6px 8px; }
+    .stage-tab { padding: 4px 7px; font-size: 11px; }
+    .metric-pill { padding: 3px 7px; font-size: 11px; }
+    .board-stage { padding: 6px; }
+    .grid-board { gap: 5px; }
+    .ctrl-btn { padding: 8px 4px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="threeBgCanvas"></canvas>
+<div id="screenFeedback"></div>
+<div id="fxCallout"></div>
+<div class="app-shell" id="appShell">
+  <!-- 1. TOP HUD (~12%) -->
+  <header class="top-hud">
+    <div class="hud-row">
+      <div class="stage-tabs" id="stageTabs">
+        <button class="stage-tab active" data-stage="1">S1 連連看</button>
+        <button class="stage-tab" data-stage="2">S2 滾動消除</button>
+        <button class="stage-tab" data-stage="3">🔥 S3 決戰時刻</button>
+      </div>
+      <div class="hud-metrics">
+        <div class="metric-pill timer" id="timerPill">⏱ 10:00</div>
+        <div class="metric-pill combo" id="comboPill">🔥 x1.0</div>
+        <div class="metric-pill" id="scorePill">⭐ 0</div>
+        <button class="icon-btn" id="dexBtn">📘 <span id="dexCount">0</span>/116</button>
+        <button class="icon-btn" id="muteBtn" title="音效開關">🔊</button>
+      </div>
+    </div>
+    <div class="hud-progress-wrap">
+      <span id="stageProgressLabel">Stage 1 進度 0/8</span>
+      <div class="bar-track"><div class="bar-fill" id="stageProgressBar"></div></div>
+      <span style="font-size:10px;">連擊條</span>
+      <div class="bar-track combo-track"><div class="bar-fill combo-fill" id="comboBar" style="width:0%"></div></div>
+    </div>
+  </header>
+
+  <!-- 2. CENTER UNIFIED BOARD (~68%) -->
+  <main class="board-stage">
+    <div class="top-mission-banner" id="topMissionBanner"></div>
+    <div class="board-frame" id="boardFrame">
+      <div class="grid-board grid-4x4" id="gridBoard"></div>
+      <canvas id="fxCanvas"></canvas>
+    </div>
+  </main>
+
+  <!-- 3. BOTTOM MISSION & CONTROLS (~20%) -->
+  <footer class="bottom-bar">
+    <div class="mission-strip">
+      <div class="mission-text" id="missionText">載入關卡中…</div>
+      <div class="diag-toast" id="diagToast"></div>
+    </div>
+    <div class="controls-grid" id="controlsGrid"></div>
+  </footer>
+</div>
+
+<!-- POKEDEX / SUMMARY MODAL -->
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-card" id="modalCard"></div>
+</div>
+
+<script>
+(() => {
+  /* =========================================================================
+     0. AUDIO SYNTH (Web Audio API, starts on first user gesture)
+     ========================================================================= */
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playTone(freq, type = 'sine', dur = 0.12, gainVal = 0.12, slideTo = null) {
+    if (muted) return;
+    initAudio();
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
+  const SFX = {
+    click: () => playTone(540, 'triangle', 0.055, 0.075, 620),
+    match: (combo = 1) => {
+      const boost = Math.min(1.45, 1 + combo * 0.045);
+      playTone(587 * boost, 'sine', 0.12, 0.13, 880 * boost);
+      setTimeout(() => playTone(880 * boost, 'triangle', 0.16, 0.11, 1175 * boost), 65);
+    },
+    merge: (combo = 1) => {
+      const boost = Math.min(1.45, 1 + combo * 0.045);
+      playTone(466 * boost, 'triangle', 0.11, 0.13, 698 * boost);
+      setTimeout(() => playTone(698 * boost, 'sine', 0.18, 0.12, 1046 * boost), 75);
+    },
+    shield: (combo = 1) => {
+      const boost = Math.min(1.35, 1 + combo * 0.04);
+      playTone(150, 'sawtooth', 0.14, 0.12, 70);
+      setTimeout(() => playTone(523 * boost, 'triangle', 0.14, 0.12, 1046 * boost), 60);
+      setTimeout(() => playTone(784 * boost, 'sine', 0.18, 0.1, 1318 * boost), 120);
+    },
+    wrong: () => {
+      playTone(195, 'sawtooth', 0.16, 0.12, 125);
+      setTimeout(() => playTone(140, 'square', 0.18, 0.08, 98), 85);
+    },
+    nudge: () => {
+      playTone(440, 'sine', 0.14, 0.06, 523);
+      setTimeout(() => playTone(523, 'sine', 0.18, 0.05), 110);
+    },
+    win: () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.24, 0.12), i * 85))
+  };
+
+  /* =========================================================================
+     0.5 THREE.JS 3D RAY-TRACING SHADER & 3D PARTICLE SYSTEM (Open-Source Inspired)
+     ========================================================================= */
+  const threeFX = {
+    active: false, pulse: 0, errFlash: 0, warp: 0,
+    targetColor: [0.22, 0.74, 0.97], curColor: [0.22, 0.74, 0.97]
+  };
+
+  function trigger3DPulse(kind = 'pos') {
+    if (kind === 'pos') { threeFX.pulse = 1.0; threeFX.warp = Math.min(2.6, threeFX.warp + 0.95); }
+    else if (kind === 'neg') { threeFX.errFlash = 1.0; }
+    else if (kind === 'click') { threeFX.pulse = Math.max(threeFX.pulse, 0.35); }
+  }
+
+  function set3DStageTheme(stageNum) {
+    const map = {
+      1: [0.22, 0.74, 0.97], // Electric Cyan
+      2: [0.75, 0.52, 0.99], // Neon Violet
+      3: [0.98, 0.44, 0.52]  // Molten Crimson
+    };
+    threeFX.targetColor = map[stageNum] || map[1];
+  }
+
+  function initThreeScene() {
+    if (!window.THREE) return;
+    try {
+      const canvas = document.getElementById('threeBgCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.z = 26;
+
+      // 1) Real-Time GLSL 3D Raymarching / Ray-Traced Reflective Energy Core Backdrop
+      const rayUniforms = {
+        uTime: { value: 0 },
+        uRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uAccent: { value: new THREE.Vector3(0.22, 0.74, 0.97) },
+        uPulse: { value: 0 },
+        uErr: { value: 0 }
+      };
+      const rayMat = new THREE.ShaderMaterial({
+        uniforms: rayUniforms,
+        depthWrite: false,
+        vertexShader: `
+          varying vec2 vUv;
+          void main() { vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }
+        `,
+        fragmentShader: `
+          precision mediump float;
+          uniform float uTime, uPulse, uErr;
+          uniform vec2 uRes;
+          uniform vec3 uAccent;
+          varying vec2 vUv;
+
+          // Signed Distance Field for Ray-Traced Energy Sphere + Orbiting Torus
+          float sdSphere(vec3 p, float r) { return length(p) - r; }
+          float sdTorus(vec3 p, vec2 t) {
+            vec2 q = vec2(length(p.xz) - t.x, p.y);
+            return length(q) - t.y;
+          }
+          mat2 rot(float a) { float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
+
+          float mapScene(vec3 p) {
+            vec3 q = p;
+            q.xz *= rot(uTime * 0.25);
+            q.xy *= rot(uTime * 0.18);
+            float sphere = sdSphere(q, 1.05 + 0.12 * sin(uTime * 2.0) + uPulse * 0.28);
+            float torus1 = sdTorus(q, vec2(1.95, 0.08 + uPulse * 0.04));
+            vec3 q2 = q; q2.yz *= rot(1.57);
+            float torus2 = sdTorus(q2, vec2(2.35, 0.06));
+            return min(sphere, min(torus1, torus2));
+          }
+
+          vec3 calcNormal(vec3 p) {
+            vec2 e = vec2(0.005, -0.005);
+            return normalize(e.xyy*mapScene(p+e.xyy) + e.yyx*mapScene(p+e.yyx) + e.yxy*mapScene(p+e.yxy) + e.xxx*mapScene(p+e.xxx));
+          }
+
+          void main() {
+            vec2 uv = (gl_FragCoord.xy - 0.5 * uRes.xy) / min(uRes.x, uRes.y);
+            vec3 ro = vec3(0.0, 0.0, 5.4);
+            vec3 rd = normalize(vec3(uv, -1.35));
+
+            // Deep space gradient + volumetric horizon glow
+            vec3 col = mix(vec3(0.02, 0.03, 0.09), vec3(0.05, 0.08, 0.18), 0.5 + 0.5 * uv.y);
+            float radialGlow = exp(-length(uv) * 2.1);
+            col += uAccent * radialGlow * (0.22 + uPulse * 0.32);
+
+            // Raymarching loop (real-time 3D ray-traced lighting & Fresnel reflection)
+            float t = 0.0;
+            float glowAccum = 0.0;
+            bool hit = false;
+            for (int i = 0; i < 36; i++) {
+              vec3 p = ro + rd * t;
+              float d = mapScene(p);
+              glowAccum += 0.014 / (abs(d) + 0.08);
+              if (d < 0.008) { hit = true; break; }
+              if (t > 12.0) break;
+              t += d * 0.85;
+            }
+            if (hit) {
+              vec3 p = ro + rd * t;
+              vec3 n = calcNormal(p);
+              vec3 lightDir = normalize(vec3(2.5, 3.0, 4.0));
+              float diff = max(dot(n, lightDir), 0.0);
+              float spec = pow(max(dot(reflect(-lightDir, n), -rd), 0.0), 28.0);
+              float fresnel = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+              col += uAccent * (diff * 0.35 + fresnel * 0.85) + vec3(1.0, 0.95, 0.85) * spec * 0.7;
+            }
+            // Expanding ray-traced shockwave ring on hits
+            float ringDist = abs(length(uv) - (1.05 - uPulse) * 1.15);
+            float shockwave = exp(-ringDist * 26.0) * uPulse * 0.9;
+            vec3 chroma = vec3(uAccent.r + 0.25 * sin(uTime * 1.7), uAccent.g, uAccent.b + 0.2 * cos(uTime * 1.3));
+            col += chroma * glowAccum * (0.18 + uPulse * 0.24) + vec3(1.0, 0.9, 0.55) * shockwave;
+            // Error crimson pulse
+            col = mix(col, vec3(0.85, 0.08, 0.24), uErr * 0.42);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rayMat);
+      bgQuad.frustumCulled = false;
+      scene.add(bgQuad);
+
+      // 2) 3D GPU Particle Galaxy System (1,100 orbiting glowing particles)
+      const pCount = 1600;
+      const pGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array(pCount * 3);
+      const colors = new Float32Array(pCount * 3);
+      for (let i = 0; i < pCount; i++) {
+        const radius = 6 + Math.random() * 34;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = (Math.random() - 0.5) * Math.PI;
+        positions[i * 3] = radius * Math.cos(theta) * Math.cos(phi);
+        positions[i * 3 + 1] = radius * Math.sin(phi) * 0.7;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 48;
+        const tint = Math.random();
+        colors[i * 3] = tint > 0.5 ? 0.45 : 0.85;
+        colors[i * 3 + 1] = tint > 0.5 ? 0.82 : 0.65;
+        colors[i * 3 + 2] = 1.0;
+      }
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const pMat = new THREE.PointsMaterial({
+        size: 0.24, vertexColors: true, transparent: true, opacity: 0.82,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const starField = new THREE.Points(pGeo, pMat);
+      scene.add(starField);
+
+      // 3) 3D Wireframe Crystal Icosahedron orbiting behind board
+      const icoGeo = new THREE.IcosahedronGeometry(7.2, 1);
+      const icoMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.14
+      });
+      const icoMesh = new THREE.Mesh(icoGeo, icoMat);
+      scene.add(icoMesh);
+
+      // 4) 3D Perspective Neon Cyber-Grid Floor & Ceiling for dramatic depth
+      const gridFloor = new THREE.GridHelper(110, 36, 0x38bdf8, 0x1e3a8a);
+      gridFloor.position.y = -11.5;
+      gridFloor.material.transparent = true;
+      gridFloor.material.opacity = 0.28;
+      scene.add(gridFloor);
+
+      const gridCeil = new THREE.GridHelper(110, 36, 0xc084fc, 0x3b0764);
+      gridCeil.position.y = 11.5;
+      gridCeil.material.transparent = true;
+      gridCeil.material.opacity = 0.16;
+      scene.add(gridCeil);
+
+      // Interactive 3D Parallax on pointer move
+      let mouseX = 0, mouseY = 0;
+      window.addEventListener('pointermove', e => {
+        mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+        mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+      });
+
+      threeFX.active = true;
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        rayUniforms.uRes.value.set(window.innerWidth, window.innerHeight);
+      });
+
+      const clock = new THREE.Clock();
+      function animate3D() {
+        const dt = Math.min(0.05, clock.getDelta());
+        rayUniforms.uTime.value += dt * (1 + threeFX.warp * 0.65);
+        threeFX.pulse = Math.max(0, threeFX.pulse - dt * 2.2);
+        threeFX.errFlash = Math.max(0, threeFX.errFlash - dt * 2.5);
+        threeFX.warp = Math.max(0, threeFX.warp - dt * 1.6);
+
+        for (let k = 0; k < 3; k++) {
+          threeFX.curColor[k] += (threeFX.targetColor[k] - threeFX.curColor[k]) * 0.06;
+        }
+        rayUniforms.uAccent.value.set(...threeFX.curColor);
+        rayUniforms.uPulse.value = threeFX.pulse;
+        rayUniforms.uErr.value = threeFX.errFlash;
+
+        // Move particles forward for 3D warp feel
+        const posAttr = pGeo.attributes.position;
+        const speedZ = 3.2 + threeFX.warp * 18.0;
+        for (let i = 0; i < pCount; i++) {
+          let z = posAttr.getZ(i) + speedZ * dt;
+          if (z > 24) z = -24;
+          posAttr.setZ(i, z);
+        }
+        posAttr.needsUpdate = true;
+        starField.rotation.z += dt * (0.04 + threeFX.warp * 0.12);
+
+        icoMesh.rotation.x += dt * (0.12 + threeFX.warp * 0.35);
+        icoMesh.rotation.y += dt * (0.18 + threeFX.warp * 0.45);
+        icoMat.color.setRGB(...threeFX.curColor);
+        icoMat.opacity = 0.16 + threeFX.pulse * 0.28;
+
+        // Scroll neon cyber-grids forward + smooth 3D parallax
+        const gridStep = (rayUniforms.uTime.value * 2.4) % (110 / 36);
+        gridFloor.position.z = gridStep;
+        gridCeil.position.z = gridStep;
+        camera.position.x += (mouseX * 2.4 - camera.position.x) * 0.045;
+        camera.position.y += (-mouseY * 1.6 - camera.position.y) * 0.045;
+        camera.lookAt(0, 0, 0);
+
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate3D);
+      }
+      animate3D();
+    } catch (e) { /* graceful fallback if WebGL unavailable */ }
+  }
+
+  /* =========================================================================
+     0.6 ACTION & IDLE FEEDBACK ENGINE (Positive / Negative / Encouragement / Motivation)
+     ========================================================================= */
+  const PRAISE_LINES = [
+    '⚡ 太俐落了！數學直覺滿分！',
+    '🔥 漂亮！這一步抓得超準！',
+    '🌟 精彩秒殺！思路非常清晰！',
+    '💎 完美命中！繼續保持這股節奏！',
+    '🚀 勢不可擋！你已經完全掌握規律！'
+  ];
+  const COMBO_LINES = [
+    '🔥 連擊升溫！越算越順手！',
+    '⚡ 雷霆連擊！全場能量飆升！',
+    '👑 連擊大師！無人能擋的推導力！'
+  ];
+  const ENCOURAGE_LINES = [
+    '💪 沒關係！踩過一次坑就永遠記住！',
+    '🌱 差一點點！看清提示再試一次一定過！',
+    '🧭 很接近了！換個角度觀察底數與指數！',
+    '✨ 別氣餒！每個高手都是從排錯練出來的！'
+  ];
+  const IDLE_NUDGE_LINES = [
+    '🌟 別急，先鎖定最有把握的算式，想好就出手！',
+    '💡 思考中嗎？需要靈感可以點下方「提示」喔！',
+    '🧭 試著先看底數大小或特殊值 0、1、2！'
+  ];
+
+  let calloutTimer = null;
+  let feedbackTimer = null;
+  let lastActionTime = performance.now();
+  let idleStage = 0; // 0 = active, 1 = 8s gentle nudge, 2 = 16s hint glow
+
+  function recordUserAction() {
+    lastActionTime = performance.now();
+    if (idleStage > 0) {
+      idleStage = 0;
+      const sf = document.getElementById('screenFeedback');
+      if (sf && sf.classList.contains('fb-idle')) sf.className = '';
+    }
+  }
+
+  function showCallout(text, kind = 'pos', duration = 1800) {
+    const el = document.getElementById('fxCallout');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `show ${kind}`;
+    clearTimeout(calloutTimer);
+    calloutTimer = setTimeout(() => el.classList.remove('show'), duration);
+  }
+
+  function flashScreen(kind = 'pos', duration = 420) {
+    const sf = document.getElementById('screenFeedback');
+    if (!sf) return;
+    sf.className = `fb-${kind}`;
+    clearTimeout(feedbackTimer);
+    if (kind !== 'idle') {
+      feedbackTimer = setTimeout(() => { sf.className = ''; }, duration);
+    }
+  }
+
+  function triggerPositiveFeedback(pts) {
+    recordUserAction();
+    trigger3DPulse('pos');
+    flashScreen('pos', 360);
+    const mult = getComboMult();
+    let msg;
+    if (state.combo >= 6) msg = `${COMBO_LINES[2]} (+${pts}・x${mult.toFixed(1)})`;
+    else if (state.combo >= 3) msg = `${COMBO_LINES[1]} (+${pts}・x${mult.toFixed(1)})`;
+    else msg = `${PRAISE_LINES[Math.floor(Math.random() * PRAISE_LINES.length)]} (+${pts})`;
+    showCallout(msg, 'pos', 1750);
+    const pop = document.createElement('div');
+    pop.className = 'float-score';
+    pop.textContent = `+${pts}` + (mult > 1 ? ` x${mult.toFixed(1)}` : '');
+    pop.style.left = `${lastPtrX}px`;
+    pop.style.top = `${Math.max(80, lastPtrY - 16)}px`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 880);
+  }
+
+  function triggerNegativeFeedback() {
+    recordUserAction();
+    trigger3DPulse('neg');
+    flashScreen('neg', 520);
+    const shell = document.getElementById('appShell');
+    if (shell) {
+      shell.classList.remove('shell-recoil');
+      void shell.offsetWidth;
+      shell.classList.add('shell-recoil');
+    }
+    const enc = ENCOURAGE_LINES[Math.floor(Math.random() * ENCOURAGE_LINES.length)];
+    showCallout(enc, 'neg', 2200);
+  }
+
+  // Idle monitor (treats waiting too long as an active game event!)
+  setInterval(() => {
+    if (document.getElementById('modalBackdrop').classList.contains('open')) return;
+    const elapsed = (performance.now() - lastActionTime) / 1000;
+    if (elapsed >= 8 && idleStage === 0) {
+      idleStage = 1;
+      SFX.nudge();
+      flashScreen('idle');
+      const line = IDLE_NUDGE_LINES[Math.floor(Math.random() * IDLE_NUDGE_LINES.length)];
+      showCallout(line, 'idle', 2800);
+    } else if (elapsed >= 16 && idleStage === 1) {
+      idleStage = 2;
+      SFX.nudge();
+      showCallout('💡 超過 16 秒未出手！已為你閃爍提示按鈕，勇敢點下去！', 'idle', 3000);
+      const hintBtn = document.querySelector('#controlsGrid .ctrl-btn');
+      if (hintBtn) hintBtn.classList.add('hint-glow');
+    }
+  }, 1000);
+
+  /* =========================================================================
+     1. NATIVE MATHML RENDERER (Browser Standard Equivalent of Word OMML)
+     ========================================================================= */
+  function escXml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function tokenizeLatex(src) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '\\') {
+        if (i + 1 < src.length && /[;,:! ]/.test(src[i + 1])) {
+          tokens.push({ type: 'space', val: src[i + 1] });
+          i += 2; continue;
+        }
+        let j = i + 1;
+        while (j < src.length && /[a-zA-Z]/.test(src[j])) j++;
+        const cmd = src.slice(i + 1, j);
+        if (cmd === 'text') {
+          while (j < src.length && /\s/.test(src[j])) j++;
+          if (src[j] === '{') {
+            let depth = 0, k = j;
+            while (k < src.length) {
+              if (src[k] === '{') depth++;
+              else if (src[k] === '}') { depth--; if (depth === 0) break; }
+              k++;
+            }
+            tokens.push({ type: 'text', val: src.slice(j + 1, k) });
+            i = k + 1; continue;
+          }
+        }
+        tokens.push({ type: 'cmd', val: cmd });
+        i = j; continue;
+      }
+      if (ch === '{' || ch === '}' || ch === '[' || ch === ']' || ch === '^' || ch === '_') {
+        tokens.push({ type: 'sym', val: ch });
+        i++; continue;
+      }
+      if (/[0-9]/.test(ch)) {
+        let j = i;
+        while (j < src.length && /[0-9.]/.test(src[j])) j++;
+        tokens.push({ type: 'num', val: src.slice(i, j) });
+        i = j; continue;
+      }
+      if (/[a-zA-Z]/.test(ch)) {
+        tokens.push({ type: 'id', val: ch });
+        i++; continue;
+      }
+      tokens.push({ type: 'op', val: ch });
+      i++;
+    }
+    return tokens;
+  }
+
+  function parseMathML(tokens) {
+    let pos = 0;
+
+    function parseGroup() {
+      if (pos >= tokens.length) return '<mrow></mrow>';
+      if (tokens[pos].type === 'sym' && tokens[pos].val === '{') {
+        pos++;
+        const parts = [];
+        while (pos < tokens.length && !(tokens[pos].type === 'sym' && tokens[pos].val === '}')) {
+          parts.push(parseItem());
+        }
+        if (pos < tokens.length && tokens[pos].val === '}') pos++;
+        return parts.length === 1 ? parts[0] : `<mrow>${parts.join('')}</mrow>`;
+      }
+      return parseAtom();
+    }
+
+    function parseBracketOpt() {
+      if (pos < tokens.length && tokens[pos].type === 'sym' && tokens[pos].val === '[') {
+        pos++;
+        const parts = [];
+        while (pos < tokens.length && !(tokens[pos].type === 'sym' && tokens[pos].val === ']')) {
+          parts.push(parseItem());
+        }
+        if (pos < tokens.length && tokens[pos].val === ']') pos++;
+        return parts.length === 1 ? parts[0] : `<mrow>${parts.join('')}</mrow>`;
+      }
+      return null;
+    }
+
+    function isCloseDelim(tok, closeCh) {
+      if (!tok) return false;
+      if ((tok.type === 'op' || tok.type === 'sym') && (tok.val === closeCh || (openIsInterval(closeCh) && (tok.val === ']' || tok.val === ')')))) return true;
+      if (tok.type === 'cmd' && (tok.val === 'right' || tok.val === 'big') && pos + 1 < tokens.length && tokens[pos + 1].val === closeCh) return true;
+      return false;
+    }
+    function openIsInterval(ch) { return ch === ')' || ch === ']'; }
+
+    function parseDelimited(openCh, closeCh) {
+      const inner = [];
+      let actualClose = closeCh;
+      while (pos < tokens.length && !isCloseDelim(tokens[pos], closeCh)) {
+        inner.push(parseItem());
+      }
+      if (pos < tokens.length) {
+        if (tokens[pos].type === 'cmd' && (tokens[pos].val === 'right' || tokens[pos].val === 'big')) {
+          actualClose = tokens[pos + 1].val;
+          pos += 2;
+        } else {
+          actualClose = tokens[pos].val;
+          pos += 1;
+        }
+      }
+      return `<mrow><mo stretchy="true">${escXml(openCh)}</mo>${inner.join('')}<mo stretchy="true">${escXml(actualClose)}</mo></mrow>`;
+    }
+
+    function parseAtom() {
+      if (pos >= tokens.length) return '';
+      const t = tokens[pos++];
+      if (t.type === 'space') return '<mspace width="0.28em"/>';
+      if (t.type === 'text') return `<mtext>${escXml(t.val)}</mtext>`;
+      if (t.type === 'num') return `<mn>${escXml(t.val)}</mn>`;
+      if (t.type === 'id') return `<mi>${escXml(t.val)}</mi>`;
+      if (t.type === 'op') {
+        if (t.val === '(') return parseDelimited('(', ')');
+        return `<mo>${escXml(t.val)}</mo>`;
+      }
+      if (t.type === 'sym') {
+        if (t.val === '{') {
+          pos--;
+          return parseGroup();
+        }
+        if (t.val === '[') return parseDelimited('[', ']');
+        return `<mo>${escXml(t.val)}</mo>`;
+      }
+      if (t.type === 'cmd') {
+        const c = t.val;
+        if (c === 'frac') {
+          const num = parseGroup();
+          const den = parseGroup();
+          return `<mfrac>${num}${den}</mfrac>`;
+        }
+        if (c === 'sqrt') {
+          const opt = parseBracketOpt();
+          const body = parseGroup();
+          return opt ? `<mroot>${body}${opt}</mroot>` : `<msqrt>${body}</msqrt>`;
+        }
+        if (c === 'left') {
+          if (pos < tokens.length) {
+            const openCh = tokens[pos++].val;
+            const inner = [];
+            let closeCh = openCh === '(' ? ')' : (openCh === '[' ? ']' : openCh);
+            while (pos < tokens.length) {
+              if (tokens[pos].type === 'cmd' && tokens[pos].val === 'right') {
+                pos++;
+                if (pos < tokens.length) closeCh = tokens[pos++].val;
+                break;
+              }
+              inner.push(parseItem());
+            }
+            return `<mrow><mo stretchy="true">${escXml(openCh)}</mo>${inner.join('')}<mo stretchy="true">${escXml(closeCh)}</mo></mrow>`;
+          }
+          return '';
+        }
+        if (c === 'big') {
+          if (pos < tokens.length) {
+            const d = tokens[pos++];
+            if (d.val === '(') return parseDelimited('(', ')');
+            if (d.val === '[') return parseDelimited('[', ']');
+            return `<mo stretchy="true">${escXml(d.val)}</mo>`;
+          }
+          return '';
+        }
+        if (c === 'right') {
+          if (pos < tokens.length) {
+            const d = tokens[pos++];
+            return `<mo stretchy="true">${escXml(d.val)}</mo>`;
+          }
+          return '';
+        }
+        const fnMap = { log: 'log', lg: 'lg', ln: 'ln' };
+        if (fnMap[c]) return `<mi mathvariant="normal">${fnMap[c]}</mi>`;
+        const symMap = {
+          pi: '<mi>π</mi>', cdot: '<mo>·</mo>', times: '<mo>×</mo>',
+          ge: '<mo>≥</mo>', le: '<mo>≤</mo>', neq: '<mo>≠</mo>',
+          Rightarrow: '<mo>⇒</mo>', infty: '<mi>∞</mi>', approx: '<mo>≈</mo>', in: '<mo>∈</mo>'
+        };
+        if (symMap[c]) return symMap[c];
+        return `<mi>${escXml(c)}</mi>`;
+      }
+      return '';
+    }
+
+    function parseItem() {
+      let base = parseAtom();
+      let sub = null, sup = null;
+      while (pos < tokens.length && tokens[pos].type === 'sym' && (tokens[pos].val === '^' || tokens[pos].val === '_')) {
+        const kind = tokens[pos++].val;
+        const arg = parseGroup();
+        if (kind === '_') sub = arg;
+        else sup = arg;
+      }
+      if (sub && sup) return `<msubsup>${base}${sub}${sup}</msubsup>`;
+      if (sub) return `<msub>${base}${sub}</msub>`;
+      if (sup) return `<msup>${base}${sup}</msup>`;
+      return base;
+    }
+
+    const out = [];
+    while (pos < tokens.length) out.push(parseItem());
+    return out.join('');
+  }
+
+  function renderMath(latex) {
+    const inner = parseMathML(tokenizeLatex(latex));
+    return `<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow>${inner}</mrow></math>`;
+  }
+
+  function renderInlineText(str) {
+    return String(str).replace(/\$([^$]+)\$/g, (_, tex) => renderMath(tex));
+  }
+
+  /* =========================================================================
+     2. AUTHENTIC QUESTION POOLS (Grounded in 2627-4CD-T3 116 Atomic Steps)
+     ========================================================================= */
+  const SKILLS = [
+    '根式與指數冪', '指數函數', '對數性質與運算',
+    '換底與綜合化簡', '對數函數與不等式', '指數與對數反函數', '跨情境素養應用'
+  ];
+
+  // Stage 1: 等值連連看 (Authentic equivalence pairs from S1 35 atomic items)
+  // Grouped by mathematical value; board generator caps any single value to <=2 pairs on screen
+  const S1_PAIRS = [
+    { ids: ['8.2.2', '12.2.2'], val: '1', a: '\\ln e', b: '(2026\\pi)^0', skill: '對數性質與運算' },
+    { ids: ['14.1.3', '14.2.1'], val: '1', a: 'a^0\\;(a>0)', b: '1', skill: '指數函數' },
+    { ids: ['12.3.1', '11.2.3'], val: '1', a: '\\frac{3}{2}\\cdot\\frac{2}{3}', b: '\\log_2 2 - \\log_2 1', skill: '根式與指數冪' },
+    { ids: ['20.3', '6.2.3'], val: '1', a: '\\frac{\\lg 2}{\\lg 2}', b: '(2026-1)^0', skill: '換底與綜合化簡' },
+    { ids: ['8.2.1', '8.2.3'], val: '0', a: '\\log_3 1', b: '\\log_5 5^0', skill: '對數性質與運算' },
+    { ids: ['6.2.4', '12.3.2'], val: '0', a: '8^{\\frac{2}{3}}-25^{\\frac{1}{2}}+1', b: '\\log_3 1', skill: '根式與指數冪' },
+    { ids: ['16.4', '1.2.1'], val: '0', a: '\\lg 10+\\log_2 4-\\log_2 8', b: '0^{\\frac{m}{n}}', skill: '換底與綜合化簡' },
+    { ids: ['8.1.2', '9.1.3'], val: '2', a: '\\lg 100', b: '\\log_2 4', skill: '對數性質與運算' },
+    { ids: ['18.2.1', '7.2.2'], val: '2', a: '\\log_2 2^2', b: '2', skill: '對數函數與不等式' },
+    { ids: ['6.2.1'], val: '4', a: '8^{\\frac{2}{3}}', b: '4', skill: '根式與指數冪' },
+    { ids: ['6.2.2'], val: '5', a: '25^{\\frac{1}{2}}', b: '5', skill: '根式與指數冪' },
+    { ids: ['9.2.2'], val: '-2', a: '\\log_2 2^{-2}', b: '-2', skill: '對數性質與運算' },
+    { ids: ['8.2.4', '10.1.2'], val: '-1', a: '\\log_3 1 - \\ln e', b: '-1', skill: '對數性質與運算' },
+    { ids: ['16.3.3'], val: '3', a: '\\log_2 8', b: '3', skill: '換底與綜合化簡' },
+    { ids: ['12.1.3'], val: '3/2', a: '\\left(\\frac{81}{16}\\right)^{\\frac{1}{4}}', b: '\\frac{3}{2}', skill: '根式與指數冪' },
+    { ids: ['12.2.1'], val: '2/3', a: '\\left(\\frac{8}{27}\\right)^{\\frac{1}{3}}', b: '\\frac{2}{3}', skill: '根式與指數冪' }
+  ];
+
+  // Stage 2: 概念與化簡滾動消除（原 S2 概念辨析融入 S3 兩排滾動傳送帶＋下方中央鎖定三連擊）
+  const S2_ANCHORS = [
+    // --- 上半部：概念辨析（原 S2 融入）---
+    {
+      category: '概念', skill: '指數函數',
+      anchorTex: '\\text{指數函數 }y=a^x',
+      tip: '以下哪個函數是真正的「指數函數」？（找出 3 個）',
+      targets: [
+        { id: '2.2.3', tex: 'y=3^x', okMsg: '底數 $3>0$ 且 $\\neq 1$、係數為 $1$！' },
+        { id: '2.1.1', tex: 'y=\\left(\\frac{1}{2}\\right)^x', okMsg: '底數 $\\frac{1}{2}>0$ 且 $\\neq 1$，符合定義！' },
+        { id: '4.2.1', tex: 'y=2^x', okMsg: '標準指數函數形式！' }
+      ],
+      decoys: [
+        { tex: 'y=(-2)^x', errMsg: '底數 $-2<0$，不是指數函數！' },
+        { tex: 'y=2\\cdot 3^x', errMsg: '前面係數為 $2\\neq 1$，非指數函數！' },
+        { tex: 'y=x^3', errMsg: '$x$ 在底數位置，這是冪函數！' },
+        { tex: 'y=1^x', errMsg: '底數不可等於 $1$！' },
+        { tex: 'y=3^x+1', errMsg: '多出常數項 $+1$，非標準指數函數！' }
+      ]
+    },
+    {
+      category: '概念', skill: '根式與指數冪',
+      anchorTex: '\\text{恆成立公式}',
+      tip: '以下哪條根式或對數公式恆成立？（找出 3 個）',
+      targets: [
+        { id: '1.1.2', tex: '\\sqrt[n]{a^n}=|a|\\;(n\\text{偶})', okMsg: '偶次方根必須加絕對值！' },
+        { id: '3.1.1', tex: '\\log_a M+\\log_a N=\\log_a(MN)', okMsg: '同底對數相加＝真數相乘！' },
+        { id: '3.2.2', tex: '\\log_a 1=0', okMsg: '由 $a^0=1$ 得 $\\log_a 1=0$！' }
+      ],
+      decoys: [
+        { tex: '\\sqrt[n]{a^n}=a\\;(n\\text{偶})', errMsg: '$a<0$ 時偶次開方必非負，應為 $|a|$！' },
+        { tex: '\\log_a(M+N)=\\log_a M+\\log_a N', errMsg: '不可把真數直接相加！' },
+        { tex: 'a^0=1\\;(\\text{任意實數 }a)', errMsg: '底數須 $a\\neq 0$，$0^0$ 無意義！' },
+        { tex: '\\log_2 0=1', errMsg: '負數和 $0$ 沒有對數！' },
+        { tex: '0^{-\\frac{1}{2}}=0', errMsg: '$0$ 的負分數指數冪無意義！' }
+      ]
+    },
+    {
+      category: '概念', skill: '指數函數',
+      anchorTex: '0 < \\text{數值} < 1',
+      tip: '以下哪個數的值落在 $0$ 與 $1$ 之間？（找出 3 個）',
+      targets: [
+        { id: '5.1.2', tex: '\\left(\\frac{1}{2}\\right)^{0.3}', okMsg: '底數 $\\frac{1}{2}<1$ 遞減，值在 $0$ 與 $1$ 間！' },
+        { id: '18.2.2', tex: '2^{-1}', okMsg: '$2^{-1}=\\frac{1}{2}$，介於 $0$ 與 $1$ 之間！' },
+        { id: '5.1.1', tex: '\\left(\\frac{1}{3}\\right)^{0.5}', okMsg: '底數 $\\frac{1}{3}<1$ 且指數 $>0$，值在 $(0,1)$！' }
+      ],
+      decoys: [
+        { tex: '2^{0.3}', errMsg: '$2^{0.3} > 2^0 = 1$！' },
+        { tex: '\\log_2 0.3', errMsg: '$0.3<1$，故 $\\log_2 0.3 < 0$（負數）！' },
+        { tex: '\\log_2 4', errMsg: '$\\log_2 4 = 2 > 1$！' },
+        { tex: '\\lg 10', errMsg: '$\\lg 10 = 1$，不小於 $1$！' },
+        { tex: '\\log_3 1', errMsg: '$\\log_3 1 = 0$，不大於 $0$！' }
+      ]
+    },
+    {
+      category: '概念', skill: '對數函數與不等式',
+      anchorTex: '\\text{單調遞增}',
+      tip: '以下哪個函數在其定義域內單調遞增？（找出 3 個）',
+      targets: [
+        { id: '4.2.1', tex: 'f(x)=2^x', okMsg: '底數 $2>1$，指數函數單調遞增！' },
+        { id: '4.2.2', tex: 'g(x)=\\log_2 x', okMsg: '底數 $2>1$，對數函數單調遞增！' },
+        { id: '11.2.1', tex: 'y=3^x', okMsg: '底數 $3>1$，單調遞增！' }
+      ],
+      decoys: [
+        { tex: 'y=\\left(\\frac{1}{2}\\right)^x', errMsg: '底數 $0<\\frac{1}{2}<1$，單調遞減！' },
+        { tex: 'y=\\log_{\\frac{1}{2}} x', errMsg: '底數 $0<\\frac{1}{2}<1$，單調遞減！' },
+        { tex: 'y=2^{-x}', errMsg: '$2^{-x}=(\\frac{1}{2})^x$，單調遞減！' },
+        { tex: 'y=\\log_{0.3} x', errMsg: '底數 $0.3<1$，單調遞減！' },
+        { tex: 'y=1^x', errMsg: '常數函數 $y=1$，不增不減！' }
+      ]
+    },
+    // --- 下半部：化簡變換（原 S3）---
+    {
+      category: '化簡', skill: '根式與指數冪',
+      anchorTex: '\\pi - 3',
+      tip: '以下哪條式子的化簡結果等於 $\\pi - 3$？（找出 3 個）',
+      targets: [
+        { id: '6.1.1', tex: '\\sqrt[4]{(3-\\pi)^4}', okMsg: '偶次方根加絕對值 $|3-\\pi|=\\pi-3$！' },
+        { id: '6.1.2', tex: '|3-\\pi|', okMsg: '$\\pi>3$，負數去絕對值變號為 $\\pi-3$！' },
+        { id: '13.2.2', tex: '\\sqrt{(3-\\pi)^2}', okMsg: '同類偶次開方：$|3-\\pi|=\\pi-3$！' }
+      ],
+      decoys: [
+        { tex: '3-\\pi', errMsg: '$\\pi\\approx 3.14>3$，$3-\\pi$ 是負數！' },
+        { tex: '\\sqrt[3]{(3-\\pi)^3}', errMsg: '奇次方根直接去根號得 $3-\\pi$！' },
+        { tex: '\\pi + 3', errMsg: '符號錯誤！$|3-\\pi|=\\pi-3$！' },
+        { tex: '-(3+\\pi)', errMsg: '相反數只把括號內變號，非 $-(3+\\pi)$！' },
+        { tex: '(3-\\pi)^2', errMsg: '忘了開偶次方根！' }
+      ]
+    },
+    {
+      category: '化簡', skill: '換底與綜合化簡',
+      anchorTex: '\\lg 2',
+      tip: '以下哪條式子的計算結果等於 $\\lg 2$？（找出 3 個）',
+      targets: [
+        { id: '16.1.2', tex: '\\lg 2(\\lg 2+\\lg 5)', okMsg: '$\\lg 2+\\lg 5=1$，結果為 $\\lg 2$！' },
+        { id: '20.1.3', tex: '-3\\lg 2 + 4\\lg 2', okMsg: '合併同類項 $(-3+4)\\lg 2=\\lg 2$！' },
+        { id: '20.2.2', tex: '\\lg 20 - 1', okMsg: '$\\lg 20 - \\lg 10 = \\lg\\frac{20}{10}=\\lg 2$！' }
+      ],
+      decoys: [
+        { tex: '2\\lg 2', errMsg: '$2\\lg 2 = \\lg 4 \\neq \\lg 2$！' },
+        { tex: '\\lg 20 - \\lg 1', errMsg: '$\\lg 1=0$，結果仍是 $\\lg 20$！' },
+        { tex: '\\lg 7 - \\lg 5', errMsg: '對數相減是真數相除 $\\lg\\frac{7}{5}$！' },
+        { tex: '-3\\lg 2 - 4\\lg 2', errMsg: '係數相加為 $-7\\lg 2$！' },
+        { tex: '\\lg 4 + \\lg 5', errMsg: '$\\lg 4+\\lg 5=\\lg 20 \\neq \\lg 2$！' }
+      ]
+    },
+    {
+      category: '化簡', skill: '換底與綜合化簡',
+      anchorTex: '2',
+      tip: '以下哪條式子的計算結果等於 $2$？（找出 3 個）',
+      targets: [
+        { id: '8.1.1', tex: '\\lg 25 + \\lg 4', okMsg: '$\\lg(25\\times 4)=\\lg 100=2$！' },
+        { id: '9.1.2', tex: '\\log_2 3\\cdot\\log_3 4', okMsg: '換底約去 $\\lg 3$ 得 $\\log_2 4=2$！' },
+        { id: '16.3.1', tex: '\\log_2 3\\cdot\\log_3 5\\cdot\\log_5 4', okMsg: '連續換底約分得 $\\log_2 4=2$！' }
+      ],
+      decoys: [
+        { tex: '\\lg 25 + \\lg 75', errMsg: '真數要相乘非相加！$25\\times 75\\neq 100$！' },
+        { tex: '\\log_2 8', errMsg: '$8=2^3$，故 $\\log_2 8=3 \\neq 2$！' },
+        { tex: '\\log_2\\frac{1}{4}', errMsg: '$\\frac{1}{4}=2^{-2}$，結果為 $-2$！' },
+        { tex: '\\lg 20', errMsg: '$\\lg 20 \\neq 2$，$\\lg 100$ 才是 $2$！' },
+        { tex: '\\log_2 3 + \\log_3 4', errMsg: '換底連乘才能約分，相加不可約！' }
+      ]
+    },
+    {
+      category: '化簡', skill: '指數函數',
+      anchorTex: '1',
+      tip: '以下哪條式子的計算結果等於 $1$？（找出 3 個）',
+      targets: [
+        { id: '16.2', tex: '\\lg 2 + \\lg 5', okMsg: '常用對數黃金組合：$\\lg 10=1$！' },
+        { id: '14.1.2', tex: 'a^{2026}\\cdot a^{-2026}', okMsg: '同底相乘指數相加得 $a^0=1$！' },
+        { id: '20.3', tex: '\\frac{-3\\lg 2+4\\lg 2}{\\lg 20-1}', okMsg: '分子分母皆為 $\\lg 2$，相除得 $1$！' }
+      ],
+      decoys: [
+        { tex: '\\lg 2 \\cdot \\lg 5', errMsg: '是相加等於 $1$，相乘不等於 $1$！' },
+        { tex: '\\log_3 1', errMsg: '$1$ 的對數恆為 $0$，不是 $1$！' },
+        { tex: '\\ln 1', errMsg: '$\\ln 1 = 0$，$\\ln e$ 才是 $1$！' },
+        { tex: 'a^{2026}+a^{-2026}', errMsg: '相乘才能指數相加，相加不可抵消！' },
+        { tex: '\\lg 100 + 1', errMsg: '$\\lg 100 + 1 = 3 \\neq 1$！' }
+      ]
+    }
+  ];
+
+  // S2 最後決戰時刻（統一自然數學表達式，無孤立 5^0、3^1 等古怪中間式）
+  const S2_FINAL_BOSSES = [
+    {
+      name: '決戰 1・三重對數方程', skill: '對數性質與運算',
+      steps: [
+        {
+          id: '15.1.1', eq: '\\log_5\\big[\\log_3(\\log_2(x+6))\\big]=0',
+          q: '第 1 步：剝去最外層 $\\log_5$，化簡為哪條方程？',
+          ok: { tex: '\\log_3(\\log_2(x+6))=1', msg: '由 $\\log_5 A=0$ 得 $A=5^0=1$！' },
+          decoys: [
+            { tex: '\\log_3(\\log_2(x+6))=0', msg: '$5^0=1$，不是 $0$！' },
+            { tex: '\\log_3(\\log_2(x+6))=5', msg: '$5^0=1$，不是 $5$！' },
+            { tex: '\\log_3(\\log_2(x+6))=-1', msg: '$5^0=1$，必為正數！' },
+            { tex: '\\log_2(x+6)=1', msg: '一次只能剝去最外層 $\\log_5$！' },
+            { tex: 'x+6=1', msg: '裡面還有兩層對數未剝！' }
+          ]
+        },
+        {
+          id: '15.2.1', eq: '\\log_3(\\log_2(x+6))=1',
+          q: '第 2 步：剝去中間層 $\\log_3$，化簡為哪條方程？',
+          ok: { tex: '\\log_2(x+6)=3', msg: '由 $\\log_3 B=1$ 得 $B=3^1=3$！' },
+          decoys: [
+            { tex: '\\log_2(x+6)=1', msg: '底數是 $3$，$3^1=3$ 非 $1$！' },
+            { tex: '\\log_2(x+6)=9', msg: '$3^1=3$，不是 $3^2=9$！' },
+            { tex: '\\log_2(x+6)=0', msg: '$3^1=3$！' },
+            { tex: 'x+6=3', msg: '最內層還有 $\\log_2$ 未剝！' },
+            { tex: '\\log_2(x+6)=\\frac{1}{3}', msg: '指數為正 $1$，非 $-1$！' }
+          ]
+        },
+        {
+          id: '15.3.1', eq: '\\log_2(x+6)=3',
+          q: '第 3 步：剝去最內層 $\\log_2$，化為哪條方程？',
+          ok: { tex: 'x+6=8', msg: '由 $\\log_2(x+6)=3$ 得 $x+6=2^3=8$！' },
+          decoys: [
+            { tex: 'x+6=6', msg: '$2^3=8$，別算成 $2\\times 3=6$！' },
+            { tex: 'x+6=9', msg: '底數是 $2$，應為 $2^3=8$ 而非 $3^2=9$！' },
+            { tex: 'x+6=5', msg: '指對互化是冪次 $2^3=8$！' },
+            { tex: 'x=8', msg: '左邊還有 $+6$ 未移項！' },
+            { tex: 'x+6=\\frac{3}{2}', msg: '應為指數運算 $2^3=8$！' }
+          ]
+        },
+        {
+          id: '15.3.2', eq: 'x+6=8',
+          q: '第 4 步：解一元一次方程，求出 $x$：',
+          ok: { tex: 'x=2', msg: '移項得 $x=8-6=2$！' },
+          decoys: [
+            { tex: 'x=14', msg: '移項要變號：$8-6=2$！' },
+            { tex: 'x=-2', msg: '$8-6=2$，是正數！' },
+            { tex: 'x=\\frac{4}{3}', msg: '是加減移項，不是除法！' },
+            { tex: 'x=4', msg: '$8-6=2$！' },
+            { tex: 'x=0', msg: '$8-6=2$！' }
+          ]
+        },
+        {
+          id: '15.3.3', eq: 'x=2',
+          q: '第 5 步（驗根）：代回三層對數，各層真數是否均 $>0$？',
+          ok: { tex: '8>0,\\;3>0,\\;1>0\\;\\text{合法}', msg: '三層真數全大於 $0$，完美破核！' },
+          decoys: [
+            { tex: '\\text{無須檢驗真數}', msg: '對數方程務必檢驗真數 $>0$！' },
+            { tex: '\\log_2 8=0\\;\\text{無解}', msg: '$\\log_2 8=3>0$，完全合法！' },
+            { tex: 'x+6=2\\;\\text{合法}', msg: '$x=2$ 時 $x+6=8$！' },
+            { tex: '8>0,\\;2>0,\\;0>0', msg: '三層真數依序是 $8, 3, 1$！' },
+            { tex: '\\text{只須驗 }x>0', msg: '要逐層檢驗全部三層真數！' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 2・對數不等式', skill: '對數函數與不等式',
+      steps: [
+        {
+          id: '17.1.1', eq: '\\log_{\\frac{1}{2}}(2x-1) \\ge \\log_{\\frac{1}{2}} 3',
+          q: '第 1 步：底數為 $\\frac{1}{2}$，去掉對數後不等號怎麼變？',
+          ok: { tex: '2x-1 \\le 3', msg: '底數 $0<\\frac{1}{2}<1$ 單調遞減，須反號！' },
+          decoys: [
+            { tex: '2x-1 \\ge 3', msg: '忘了變號！底數 $<1$ 須反號！' },
+            { tex: '2x-1 < 3', msg: '原本有等號，應為 $\\le 3$！' },
+            { tex: '2x-1 = 3', msg: '這是對數不等式！' },
+            { tex: '2x-1 > 3', msg: '反號且保留等號：$\\le 3$！' },
+            { tex: 'x-1 \\le 3', msg: '真數是 $2x-1$！' }
+          ]
+        },
+        {
+          id: '17.1.2', eq: '2x-1 \\le 3',
+          q: '第 2 步：補上真數 $>0$ 的定義域條件，寫出連不等式：',
+          ok: { tex: '0 < 2x-1 \\le 3', msg: '真數必須嚴格大於 $0$！' },
+          decoys: [
+            { tex: '0 \\le 2x-1 \\le 3', msg: '$0$ 沒有對數，下界不可帶等號！' },
+            { tex: '-1 < 2x-1 \\le 3', msg: '真數須大於 $0$！' },
+            { tex: '2x-1 \\le 3', msg: '漏掉真數 $>0$ 會多出非法解！' },
+            { tex: '0 < x \\le 3', msg: '真數是 $2x-1$！' },
+            { tex: '1 < 2x-1 \\le 3', msg: '真數下界是 $0$ 不是 $1$！' }
+          ]
+        },
+        {
+          id: '17.2.1', eq: '0 < 2x-1 \\le 3',
+          q: '第 3 步：連不等式三邊同時加 $1$：',
+          ok: { tex: '1 < 2x \\le 4', msg: '三邊加 $1$ 得 $1<2x\\le 4$！' },
+          decoys: [
+            { tex: '0 < 2x \\le 4', msg: '左邊 $0$ 也要加 $1$！' },
+            { tex: '-1 < 2x \\le 2', msg: '消去 $-1$ 要三邊加 $1$！' },
+            { tex: '1 < 2x \\le 3', msg: '右邊 $3$ 也要加 $1$！' },
+            { tex: '1 \\le 2x < 4', msg: '開閉方向寫反了！' },
+            { tex: '2 < 2x \\le 4', msg: '$0+1=1$！' }
+          ]
+        },
+        {
+          id: '17.2.2', eq: '1 < 2x \\le 4',
+          q: '第 4 步：三邊同除以 $2$，寫出解集區間：',
+          ok: { tex: '\\left(\\frac{1}{2}, 2\\right]', msg: '左開右閉區間 $(\\frac{1}{2}, 2]$！' },
+          decoys: [
+            { tex: '\\left[\\frac{1}{2}, 2\\right]', msg: '左端點無等號，應為開括號！' },
+            { tex: '\\left(\\frac{1}{2}, 2\\right)', msg: '右端點有等號，應為閉括號！' },
+            { tex: '(1, 4]', msg: '三邊還沒除以 $2$！' },
+            { tex: '(2, 8]', msg: '要除以 $2$，不是乘以 $2$！' },
+            { tex: '\\left[\\frac{1}{2}, 2\\right)', msg: '開閉括號全相反了！' }
+          ]
+        },
+        {
+          id: '17.3', eq: 'x \\in \\left(\\frac{1}{2}, 2\\right]',
+          q: '第 5 步：找出此解集中的最大整數解：',
+          ok: { tex: '2', msg: '右端點 $2$ 為閉區間包含值，即最大整數！' },
+          decoys: [
+            { tex: '1', msg: '區間包含 $2$，故最大整數是 $2$！' },
+            { tex: '3', msg: '$3$ 超出右端點 $2$！' },
+            { tex: '0', msg: '$0$ 小於 $\\frac{1}{2}$！' },
+            { tex: '\\frac{1}{2}', msg: '$\\frac{1}{2}$ 不是整數！' },
+            { tex: '4', msg: '超出解集範圍！' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 3・指對綜合求值', skill: '換底與綜合化簡',
+      steps: [
+        {
+          id: '19.1.2', eq: '2^a = 5^b = \\sqrt{10}',
+          q: '第 1 步：用對數表示 $a$（提示：$\\sqrt{10}=10^{\\frac{1}{2}}$）：',
+          ok: { tex: 'a = \\frac{1}{2}\\log_2 10', msg: '真數指數 $\\frac{1}{2}$ 提到對數前方！' },
+          decoys: [
+            { tex: 'a = 2\\log_2 10', msg: '開平方是指數 $\\frac{1}{2}$，不是 $2$！' },
+            { tex: 'a = \\frac{1}{2}\\lg 2', msg: '底數是 $2$、真數是 $10$！' },
+            { tex: 'a = \\log_{10} 2', msg: '底數與真數顛倒了！' },
+            { tex: 'a = \\frac{1}{2}\\log_5 10', msg: '那是 $b$ 不是 $a$！' },
+            { tex: 'a = \\log_2 5', msg: '$\\sqrt{10}\\neq 5$！' }
+          ]
+        },
+        {
+          id: '19.2.1', eq: 'a=\\frac{1}{2}\\log_2 10,\\; b=\\frac{1}{2}\\log_5 10',
+          q: '第 2 步：利用倒數換底，寫出 $\\frac{1}{a}$：',
+          ok: { tex: '\\frac{1}{a} = 2\\lg 2', msg: '$\\frac{1}{2}$ 取倒數變 $2$，得 $2\\lg 2$！' },
+          decoys: [
+            { tex: '\\frac{1}{a} = \\frac{1}{2}\\lg 2', msg: '係數 $\\frac{1}{2}$ 也要取倒數變 $2$！' },
+            { tex: '\\frac{1}{a} = \\lg 2', msg: '別漏掉前面翻上來的 $2$！' },
+            { tex: '\\frac{1}{a} = 2\\log_2 10', msg: '$\\frac{1}{\\log_2 10}=\\lg 2$！' },
+            { tex: '\\frac{1}{a} = -2\\lg 2', msg: '取倒數不會變負號！' },
+            { tex: '\\frac{1}{a} = 2\\lg 5', msg: '那是 $\\frac{1}{b}$！' }
+          ]
+        },
+        {
+          id: '19.3.2', eq: '\\frac{1}{a}+\\frac{1}{b} = 2\\lg 2 + 2\\lg 5',
+          q: '第 3 步：提取公因數並合併對數，求出最終數值：',
+          ok: { tex: '2', msg: '$2(\\lg 2+\\lg 5)=2\\lg 10=2$，計算完成！' },
+          decoys: [
+            { tex: '20', msg: '$\\lg 10=1$，不是 $10$！' },
+            { tex: '1', msg: '別漏掉公因數 $2$！' },
+            { tex: '2\\lg 7', msg: '對數相加是真數相乘 $2\\times 5=10$！' },
+            { tex: '10', msg: '$2\\times 1=2$！' },
+            { tex: '4', msg: '$2\\times 1=2$！' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 4・對數公式計算', skill: '跨情境素養應用',
+      steps: [
+        {
+          id: '21.1.2', eq: 'L=10\\lg\\frac{I}{I_0}\\;(\\text{dB}),\\; I_1=10^{-5},\\; I_0=10^{-12}',
+          q: '第 1 步：計算 $L_1$：',
+          ok: { tex: '70\\;\\text{dB}', msg: '$\\frac{10^{-5}}{10^{-12}}=10^7$，$10\\lg 10^7=70$ dB！' },
+          decoys: [
+            { tex: '7\\;\\text{dB}', msg: '別忘記前面要乘以 $10$！' },
+            { tex: '-170\\;\\text{dB}', msg: '相除指數相減：$-5-(-12)=7$！' },
+            { tex: '50\\;\\text{dB}', msg: '$50$ dB 是 $I_2=10^{-7}$ 的結果！' },
+            { tex: '120\\;\\text{dB}', msg: '$-5-(-12)=7$，非 $12$！' },
+            { tex: '170\\;\\text{dB}', msg: '相除是減法：$-5-(-12)=7$！' }
+          ]
+        },
+        {
+          id: '21.3', eq: 'L_1=70\\;\\text{dB},\\; I_2=10^{-7} \\Rightarrow L_2=50\\;\\text{dB}',
+          q: '第 2 步：計算 $L_1 - L_2$：',
+          ok: { tex: '20\\;\\text{dB}', msg: '$L_1-L_2=70-50=20$ dB！' },
+          decoys: [
+            { tex: '2\\;\\text{dB}', msg: '$70-50=20$ dB！' },
+            { tex: '120\\;\\text{dB}', msg: '求 $L_1-L_2$，用減法！' },
+            { tex: '100\\;\\text{dB}', msg: '直接相減 $70-50=20$！' },
+            { tex: '35\\;\\text{dB}', msg: '$70-50=20$！' },
+            { tex: '10^2\\;\\text{dB}', msg: '$L_1-L_2=20$ dB！' }
+          ]
+        },
+        {
+          id: '22.1.1', eq: '\\text{pH}=-\\lg[\\text{H}^+],\\; [\\text{H}^+]_1=10^{-3},\\; [\\text{H}^+]_2=10^{-7}',
+          q: '第 3 步：計算 $\\text{pH}_1$ 與 $\\text{pH}_2$：',
+          ok: { tex: '\\text{pH}_1=3,\\; \\text{pH}_2=7', msg: '$-\\lg 10^{-3}=3$，$-\\lg 10^{-7}=7$！' },
+          decoys: [
+            { tex: '\\text{pH}_1=-3,\\; \\text{pH}_2=-7', msg: '別漏公式前面的負號！' },
+            { tex: '\\text{pH}_1=7,\\; \\text{pH}_2=3', msg: '$\\text{pH}_1$ 與 $\\text{pH}_2$ 順序對調了！' },
+            { tex: '\\text{pH}_1=30,\\; \\text{pH}_2=70', msg: 'pH 公式前面沒有乘 $10$！' },
+            { tex: '\\text{pH}_1=10,\\; \\text{pH}_2=4', msg: '直接取負指數的相反數！' },
+            { tex: '\\text{pH}_1=\\frac{1}{3},\\; \\text{pH}_2=\\frac{1}{7}', msg: '對數直接把指數提下來！' }
+          ]
+        },
+        {
+          id: '22.2', eq: '\\text{pH}_2=7,\\; \\text{pH}_1=3',
+          q: '第 4 步：計算 $\\text{pH}_2 - \\text{pH}_1$：',
+          ok: { tex: '4', msg: '$7-3=4$，全部決戰任務完美通關！' },
+          decoys: [
+            { tex: '-4', msg: '$\\text{pH}_2-\\text{pH}_1=7-3=4$！' },
+            { tex: '10', msg: '求差值用減法 $7-3=4$！' },
+            { tex: '10^4', msg: '直接相減 $7-3=4$！' },
+            { tex: '21', msg: '不是相乘，是相減！' },
+            { tex: '2', msg: '$7-3=4$！' }
+          ]
+        }
+      ]
+    }
+  ];
+
+  /* =========================================================================
+     3. GLOBAL STATE & LOCALSTORAGE PERSISTENCE
+     ========================================================================= */
+  const STORAGE_KEY = 'exp_log_116_quest_v1';
+  const SESSION_LIMIT_SEC = 600; // 10 minutes
+  const HINT_COST = 80;
+  const PAUSE_COST = 50;
+  const SLOW_COST = 50;
+  const SPEEDUP_BONUS = 60;
+  const SKIP_BASE_COST = 100; // A = 100; S1未過跳S2扣A(100), 跳S3扣A*5(500)
+  const state = {
+    stage: 1,
+    score: 0,
+    rawScore: 0,
+    hits: 0,
+    misses: 0,
+    hintCount: 0,
+    hintPenalty: 0,
+    speedAdjustPoints: 0,
+    skipPenalty: 0,
+    timeLeftSec: SESSION_LIMIT_SEC,
+    sessionOver: false,
+    sessionTimerId: null,
+    combo: 0,
+    comboTimer: 0,
+    comboMaxTime: 12000,
+    mastered: new Set(),
+    skillStats: Object.fromEntries(SKILLS.map(s => [s, { ok: 0, err: 0 }])),
+    stageCleared: { 1: false, 2: false, 3: false },
+    stageUnlocked: { 1: true, 2: false, 3: false }
+  };
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.mastered)) parsed.mastered.forEach(id => state.mastered.add(id));
+        if (parsed.skillStats) {
+          for (const k of SKILLS) {
+            if (parsed.skillStats[k]) state.skillStats[k] = parsed.skillStats[k];
+          }
+        }
+      }
+    } catch (e) { /* sandbox-safe ignore */ }
+  }
+  function saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        mastered: Array.from(state.mastered),
+        skillStats: state.skillStats
+      }));
+    } catch (e) { /* sandbox-safe ignore */ }
+  }
+  loadProgress();
+
+  function markMastered(ids, skill) {
+    const arr = Array.isArray(ids) ? ids : [ids];
+    arr.forEach(id => state.mastered.add(id));
+    if (skill && state.skillStats[skill]) state.skillStats[skill].ok++;
+    saveProgress();
+    document.getElementById('dexCount').textContent = state.mastered.size;
+  }
+  function markError(skill) {
+    if (skill && state.skillStats[skill]) state.skillStats[skill].err++;
+    saveProgress();
+  }
+
+  function getComboMult() {
+    if (state.combo >= 10) return 2.0;
+    if (state.combo >= 6) return 1.5;
+    if (state.combo >= 3) return 1.2;
+    return 1.0;
+  }
+  function computeCompositeMetrics() {
+    const totalClicks = state.hits + state.misses;
+    const accRate = totalClicks === 0 ? 1 : state.hits / totalClicks;
+    const errRate = totalClicks === 0 ? 0 : state.misses / totalClicks;
+    const elapsedSec = SESSION_LIMIT_SEC - state.timeLeftSec;
+    // Time efficiency factor: 1.25x at start down to 0.85x near 10:00
+    const timeFactor = Math.max(0.85, 1.25 - (elapsedSec / SESSION_LIMIT_SEC) * 0.4);
+    // Accuracy & error modifier: reward high accuracy, penalize high error rate
+    const accFactor = Math.max(0.45, 0.55 + accRate * 0.65 - errRate * 0.35);
+    const timeBonus = state.hits > 0 ? Math.round(state.timeLeftSec * 1.5 * accRate) : 0;
+    const compositeScore = Math.max(0, Math.round(state.rawScore * accFactor * timeFactor) + timeBonus - state.hintPenalty - state.skipPenalty + state.speedAdjustPoints);
+    let grade = 'C 達標';
+    if (accRate >= 0.9 && compositeScore >= 4500) grade = 'S 傳奇大師';
+    else if (accRate >= 0.8 && compositeScore >= 3000) grade = 'A 優秀尖兵';
+    else if (accRate >= 0.65 && compositeScore >= 1600) grade = 'B 穩健表現';
+    return { totalClicks, accRate, errRate, elapsedSec, timeFactor, accFactor, timeBonus, compositeScore, grade };
+  }
+
+  function addScore(base) {
+    if (state.sessionOver) return;
+    state.hits++;
+    state.combo++;
+    state.comboTimer = state.comboMaxTime;
+    const mult = getComboMult();
+    const m = computeCompositeMetrics();
+    const stepRaw = Math.round(base * mult);
+    state.rawScore += stepRaw;
+    const prevScore = state.score;
+    state.score = computeCompositeMetrics().compositeScore;
+    const delta = Math.max(10, state.score - prevScore);
+    updateHUD();
+    triggerPositiveFeedback(delta);
+  }
+  function resetCombo() {
+    if (state.sessionOver) return;
+    state.misses++;
+    state.combo = 0;
+    state.comboTimer = 0;
+    state.score = computeCompositeMetrics().compositeScore;
+    updateHUD();
+    triggerNegativeFeedback();
+  }
+
+  function chargeHintCost() {
+    if (state.sessionOver) return false;
+    state.hintCount++;
+    state.hintPenalty += HINT_COST;
+    state.score = computeCompositeMetrics().compositeScore;
+    updateHUD();
+    showCallout(`💡 使用提示，扣除 ${HINT_COST} 積分！`, 'idle', 1800);
+    const pop = document.createElement('div');
+    pop.className = 'float-score';
+    pop.style.color = '#fda4af';
+    pop.textContent = `-${HINT_COST} ⭐`;
+    pop.style.left = `${lastPtrX}px`;
+    pop.style.top = `${Math.max(80, lastPtrY - 16)}px`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 880);
+    return true;
+  }
+
+  function applySpeedPoints(delta, calloutText, kind) {
+    if (state.sessionOver) return;
+    state.speedAdjustPoints += delta;
+    state.score = computeCompositeMetrics().compositeScore;
+    updateHUD();
+    showCallout(calloutText, kind, 1750);
+    const pop = document.createElement('div');
+    pop.className = 'float-score';
+    pop.style.color = delta >= 0 ? '#fde047' : '#fda4af';
+    pop.textContent = `${delta >= 0 ? '+' : ''}${delta} ⭐`;
+    pop.style.left = `${lastPtrX}px`;
+    pop.style.top = `${Math.max(80, lastPtrY - 16)}px`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 880);
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function updateTimerHUD() {
+    const pill = document.getElementById('timerPill');
+    if (!pill) return;
+    pill.textContent = `⏱ ${formatMMSS(state.timeLeftSec)}`;
+    pill.className = 'metric-pill timer' +
+      (state.timeLeftSec <= 60 ? ' danger' : (state.timeLeftSec <= 120 ? ' warn' : ''));
+  }
+
+  function startSessionTimer() {
+    if (state.sessionTimerId) clearInterval(state.sessionTimerId);
+    state.sessionOver = false;
+    updateTimerHUD();
+    state.sessionTimerId = setInterval(() => {
+      if (state.sessionOver) return;
+      state.timeLeftSec = Math.max(0, state.timeLeftSec - 1);
+      updateTimerHUD();
+      if (state.timeLeftSec === 0) {
+        state.sessionOver = true;
+        clearInterval(state.sessionTimerId);
+        state.sessionTimerId = null;
+        clearTimers();
+        SFX.wrong();
+        openSummaryModal(true);
+      }
+    }, 1000);
+  }
+
+  function resetFullSession() {
+    state.score = 0;
+    state.rawScore = 0;
+    state.hits = 0;
+    state.misses = 0;
+    state.hintCount = 0;
+    state.hintPenalty = 0;
+    state.speedAdjustPoints = 0;
+    state.skipPenalty = 0;
+    state.combo = 0;
+    state.comboTimer = 0;
+    state.timeLeftSec = SESSION_LIMIT_SEC;
+    state.stageCleared = { 1: false, 2: false, 3: false };
+    state.stageUnlocked = { 1: true, 2: false, 3: false };
+    startSessionTimer();
+    updateHUD();
+    switchStage(1);
+  }
+
+  /* =========================================================================
+     4. TRANSPARENT CANVAS FX LAYER (Lightning, Particles, Shockwaves)
+     ========================================================================= */
+  const fxCanvas = document.getElementById('fxCanvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  const particles = [];
+  const bolts = [];
+  const rings = [];
+
+  function fitAllTileMath() {
+    document.querySelectorAll('.tile-math-wrap').forEach(span => {
+      span.style.transform = '';
+      const parent = span.parentElement;
+      if (!parent) return;
+      const availW = parent.clientWidth - 16;
+      const availH = parent.clientHeight - 16;
+      const sw = span.scrollWidth;
+      const sh = span.scrollHeight;
+      if (availW > 0 && sw > 0) {
+        const scaleW = availW / sw;
+        const scaleH = (availH > 0 && sh > 0) ? (availH / sh) : 1;
+        const scale = Math.min(1, scaleW, scaleH);
+        if (scale < 1) span.style.transform = `scale(${Math.max(0.52, scale).toFixed(3)})`;
+      }
+    });
+  }
+
+  function resizeCanvas() {
+    const frame = document.getElementById('boardFrame');
+    const rect = frame.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    fxCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    fxCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitAllTileMath();
+  }
+  function getTileCenter(el) {
+    const f = document.getElementById('boardFrame').getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height / 2 };
+  }
+  function spawnBurst(x, y, color = '#38bdf8', count = 18) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.6 + Math.random() * 4.2;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, r: 2 + Math.random() * 3 });
+    }
+    rings.push({ x, y, r: 8, maxR: 54, life: 1, color });
+  }
+  function spawnLightning(p1, p2, color = '#38bdf8') {
+    const pts = [p1];
+    const segs = 6;
+    for (let i = 1; i < segs; i++) {
+      const t = i / segs;
+      pts.push({
+        x: p1.x + (p2.x - p1.x) * t + (Math.random() - 0.5) * 22,
+        y: p1.y + (p2.y - p1.y) * t + (Math.random() - 0.5) * 22
+      });
+    }
+    pts.push(p2);
+    bolts.push({ pts, life: 1, color });
+    spawnBurst(p1.x, p1.y, color, 12);
+    spawnBurst(p2.x, p2.y, color, 12);
+  }
+
+  let lastFrame = performance.now();
+  function fxLoop(now) {
+    const dt = Math.min(50, now - lastFrame);
+    lastFrame = now;
+    if (state.comboTimer > 0) {
+      state.comboTimer = Math.max(0, state.comboTimer - dt);
+      if (state.comboTimer === 0) { state.combo = 0; updateHUD(); }
+      document.getElementById('comboBar').style.width = `${(state.comboTimer / state.comboMaxTime) * 100}%`;
+    }
+
+    const rect = document.getElementById('boardFrame').getBoundingClientRect();
+    fxCtx.clearRect(0, 0, rect.width, rect.height);
+
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i];
+      b.life -= dt / 340;
+      if (b.life <= 0) { bolts.splice(i, 1); continue; }
+      fxCtx.save();
+      fxCtx.globalAlpha = b.life;
+      fxCtx.strokeStyle = b.color;
+      fxCtx.lineWidth = 4;
+      fxCtx.shadowColor = b.color;
+      fxCtx.shadowBlur = 14;
+      fxCtx.beginPath();
+      b.pts.forEach((p, idx) => idx === 0 ? fxCtx.moveTo(p.x, p.y) : fxCtx.lineTo(p.x, p.y));
+      fxCtx.stroke();
+      fxCtx.strokeStyle = '#ffffff';
+      fxCtx.lineWidth = 1.6;
+      fxCtx.stroke();
+      fxCtx.restore();
+    }
+
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i];
+      rg.life -= dt / 360;
+      rg.r += (rg.maxR - rg.r) * 0.14;
+      if (rg.life <= 0) { rings.splice(i, 1); continue; }
+      fxCtx.save();
+      fxCtx.globalAlpha = rg.life * 0.7;
+      fxCtx.strokeStyle = rg.color;
+      fxCtx.lineWidth = 2.5;
+      fxCtx.beginPath();
+      fxCtx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+      fxCtx.stroke();
+      fxCtx.restore();
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt / 460;
+      p.x += p.vx; p.y += p.vy; p.vy += 0.08;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      fxCtx.save();
+      fxCtx.globalAlpha = p.life;
+      fxCtx.fillStyle = p.color;
+      fxCtx.beginPath();
+      fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      fxCtx.fill();
+      fxCtx.restore();
+    }
+    requestAnimationFrame(fxLoop);
+  }
+
+  /* =========================================================================
+     5. HUD & DIAGNOSTIC TOAST HELPERS
+     ========================================================================= */
+  let toastTimer = null;
+  function showDiag(msg, isGood = false) {
+    const el = document.getElementById('diagToast');
+    el.innerHTML = renderInlineText(msg);
+    el.className = 'diag-toast show' + (isGood ? ' good' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+  function setMission(htmlStr) {
+    document.getElementById('missionText').innerHTML = renderInlineText(htmlStr);
+  }
+  function setProgress(label, current, total) {
+    document.getElementById('stageProgressLabel').textContent = `${label} ${current}/${total}`;
+    const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+    document.getElementById('stageProgressBar').style.width = `${pct}%`;
+  }
+  function updateHUD() {
+    document.getElementById('comboPill').textContent = `🔥 x${getComboMult().toFixed(1)}`;
+    document.getElementById('scorePill').textContent = `⭐ ${state.score}`;
+    document.getElementById('dexCount').textContent = state.mastered.size;
+  }
+  function setControls(btns) {
+    const grid = document.getElementById('controlsGrid');
+    grid.innerHTML = '';
+    btns.forEach(b => {
+      const el = document.createElement('button');
+      el.className = 'ctrl-btn' + (b.primary ? ' primary' : '');
+      el.innerHTML = b.label;
+      el.addEventListener('click', b.onClick);
+      grid.appendChild(el);
+    });
+  }
+
+  /* =========================================================================
+     6. STAGE 1: 等值連連看 (4x4, True Equivalence Direct Match, Max 2 pairs/val)
+     ========================================================================= */
+  const s1 = { tiles: [], selectedIdx: null, matchedPairs: 0, totalPairs: 8 };
+
+  function startStage1() {
+    clearTimers();
+    const shuffled = [...S1_PAIRS].sort(() => Math.random() - 0.5);
+    // Cap same value to at most 2 pairs on the 4x4 board (anti-guessing guard)
+    const valCounts = {};
+    const chosen = [];
+    for (const p of shuffled) {
+      if (chosen.length >= 8) break;
+      valCounts[p.val] = (valCounts[p.val] || 0) + 1;
+      if (valCounts[p.val] <= 2) chosen.push(p);
+    }
+    s1.totalPairs = chosen.length;
+    s1.matchedPairs = 0;
+    s1.selectedIdx = null;
+
+    const rawTiles = [];
+    chosen.forEach((p, pairIdx) => {
+      rawTiles.push({ uid: `${pairIdx}a`, val: p.val, tex: p.a, ids: p.ids, skill: p.skill, matched: false });
+      rawTiles.push({ uid: `${pairIdx}b`, val: p.val, tex: p.b, ids: p.ids, skill: p.skill, matched: false });
+    });
+    s1.tiles = rawTiles.sort(() => Math.random() - 0.5);
+
+    setMission('⚡ 點選兩個數值相等的方塊配對消除');
+    setProgress('Stage 1 配對', 0, s1.totalPairs);
+    setControls([
+      { label: '💡 提示 (-80⭐)', onClick: s1Hint },
+      { label: '🔀 洗牌重排', onClick: () => { SFX.click(); s1.tiles.sort(() => Math.random() - 0.5); s1.selectedIdx = null; renderStage1(); } },
+      { label: '🔄 重開本關', onClick: () => { SFX.click(); startStage1(); } },
+      { label: '下一關 S2 ▶', primary: true, onClick: () => switchStage(2) }
+    ]);
+    renderStage1();
+  }
+
+  function renderStage1() {
+    const board = document.getElementById('gridBoard');
+    board.className = 'grid-board grid-4x4';
+    board.innerHTML = '';
+    s1.tiles.forEach((t, idx) => {
+      const div = document.createElement('button');
+      div.className = 'tile' + (t.matched ? ' matched' : '') + (s1.selectedIdx === idx ? ' selected' : '');
+      div.dataset.idx = idx;
+      div.innerHTML = `<span class="tile-tag">${idx + 1}</span><span class="tile-math-wrap">${renderMath(t.tex)}</span>`;
+      if (!t.matched) div.addEventListener('click', () => onS1Click(idx, div));
+      board.appendChild(div);
+    });
+    requestAnimationFrame(fitAllTileMath);
+  }
+
+  function onS1Click(idx, el) {
+    if (state.sessionOver) return;
+    SFX.click();
+    if (s1.selectedIdx === null) {
+      s1.selectedIdx = idx;
+      renderStage1();
+      return;
+    }
+    if (s1.selectedIdx === idx) {
+      s1.selectedIdx = null;
+      renderStage1();
+      return;
+    }
+    const prevIdx = s1.selectedIdx;
+    const t1 = s1.tiles[prevIdx];
+    const t2 = s1.tiles[idx];
+    const board = document.getElementById('gridBoard');
+    const el1 = board.children[prevIdx];
+    const el2 = board.children[idx];
+
+    if (t1.val === t2.val) {
+      SFX.match(state.combo + 1);
+      spawnLightning(getTileCenter(el1), getTileCenter(el2), '#38bdf8');
+      t1.matched = true; t2.matched = true;
+      s1.selectedIdx = null;
+      s1.matchedPairs++;
+      addScore(120);
+      markMastered([...t1.ids, ...t2.ids], t1.skill);
+      showDiag(`⚡ 等值消除！兩者皆 = ${t1.val}`, true);
+      setProgress('Stage 1 配對', s1.matchedPairs, s1.totalPairs);
+      renderStage1();
+      if (s1.matchedPairs >= s1.totalPairs) {
+        state.stageCleared[1] = true;
+        state.stageUnlocked[2] = true;
+        updateStageTabLocks();
+        SFX.win();
+        showDiag('🎉 S1 通關！免費解鎖並自動進入 S2…', true);
+        setTimeout(() => { if (state.stage === 1) switchStage(2, true); }, 1350);
+      }
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(t1.skill);
+      s1.selectedIdx = null;
+      el1.classList.remove('selected');
+      el1.classList.add('wrong-shake');
+      el2.classList.add('wrong-shake');
+      // Anti-guessing educational feedback: flash both actual values
+      el1.insertAdjacentHTML('beforeend', `<span class="tile-val-badge">= ${t1.val}</span>`);
+      el2.insertAdjacentHTML('beforeend', `<span class="tile-val-badge">= ${t2.val}</span>`);
+      showDiag(`❌ 不相等！左邊 = ${t1.val}，右邊 = ${t2.val}`);
+      setTimeout(() => { if (state.stage === 1) renderStage1(); }, 900);
+    }
+  }
+
+  function s1Hint() {
+    if (state.sessionOver) return;
+    SFX.click();
+    const board = document.getElementById('gridBoard');
+    for (let i = 0; i < s1.tiles.length; i++) {
+      if (s1.tiles[i].matched) continue;
+      for (let j = i + 1; j < s1.tiles.length; j++) {
+        if (!s1.tiles[j].matched && s1.tiles[i].val === s1.tiles[j].val) {
+          chargeHintCost();
+          board.children[i].classList.add('hint-glow');
+          board.children[j].classList.add('hint-glow');
+          showDiag(`💡 提示（-${HINT_COST}⭐）：這兩個方塊都等於 ${s1.tiles[i].val}`, true);
+          return;
+        }
+      }
+    }
+  }
+
+  /* =========================================================================
+     7. STAGE 2: 概念與化簡滾動消除 (2-Lane Conveyor + Locked Bottom Anchor)
+     ========================================================================= */
+  const s2 = {
+    anchorIdx: 0, hitsOnAnchor: 0, doneSteps: 0, totalSteps: 0,
+    paused: false, pauseRemain: 0, pauseTimerId: null,
+    speedMult: 1.0, items: [], rafId: null, lastTs: 0
+  };
+
+  function stopS2PauseTimer() {
+    if (s2.pauseTimerId) { clearInterval(s2.pauseTimerId); s2.pauseTimerId = null; }
+    s2.paused = false;
+    s2.pauseRemain = 0;
+  }
+
+  function triggerS2Pause5s() {
+    if (state.sessionOver || state.stage !== 2) return;
+    if (s2.paused) {
+      SFX.click();
+      stopS2PauseTimer();
+      showDiag('▶ 已提前恢復滾動！', true);
+      renderS2Controls();
+      return;
+    }
+    SFX.click();
+    s2.paused = true;
+    s2.pauseRemain = 5;
+    applySpeedPoints(-PAUSE_COST, `⏸ 暫停滾動 5 秒（扣除 ${PAUSE_COST} 積分）`, 'idle');
+    renderS2Controls();
+    s2.pauseTimerId = setInterval(() => {
+      if (state.stage !== 2 || state.sessionOver) { stopS2PauseTimer(); return; }
+      s2.pauseRemain--;
+      if (s2.pauseRemain <= 0) {
+        stopS2PauseTimer();
+        showDiag('▶ 5 秒暫停結束，自動恢復滾動！', true);
+      }
+      renderS2Controls();
+    }, 1000);
+  }
+
+  function triggerS2SpeedUp() {
+    if (state.sessionOver || state.stage !== 2) return;
+    if (s2.speedMult >= 4.0) {
+      SFX.click();
+      showDiag('⚡ 已達最高 4.0x 極速！', true);
+      return;
+    }
+    SFX.merge(state.combo + 1);
+    trigger3DPulse('pos');
+    s2.speedMult = Math.round((s2.speedMult + 0.5) * 10) / 10;
+    applySpeedPoints(SPEEDUP_BONUS, `⚡ 加速至 ${s2.speedMult.toFixed(1)}x！勇氣獎勵 +${SPEEDUP_BONUS} 積分！`, 'pos');
+    updateS2MissionLine();
+    renderS2Controls();
+  }
+
+  function triggerS2SlowDown() {
+    if (state.sessionOver || state.stage !== 2) return;
+    if (s2.speedMult <= 0.5) {
+      SFX.click();
+      showDiag('🐢 已達最低 0.5x 速度！');
+      return;
+    }
+    SFX.click();
+    s2.speedMult = Math.round((s2.speedMult - 0.5) * 10) / 10;
+    applySpeedPoints(-SLOW_COST, `🐢 減速至 ${s2.speedMult.toFixed(1)}x（扣除 ${SLOW_COST} 積分）`, 'idle');
+    updateS2MissionLine();
+    renderS2Controls();
+  }
+
+  function updateS2MissionLine() {
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    if (!grp) return;
+    setMission(`💡 點擊滾動方塊與下方目標配對（第 ${s2.anchorIdx + 1}/${S2_ANCHORS.length} 組・${grp.category}篇・目前倍速 <strong>${s2.speedMult.toFixed(1)}x</strong>）`);
+  }
+
+  function startStage2() {
+    clearTimers();
+    s2.anchorIdx = 0;
+    s2.hitsOnAnchor = 0;
+    s2.doneSteps = 0;
+    s2.totalSteps = S2_ANCHORS.reduce((acc, a) => acc + a.targets.length, 0);
+    s2.speedMult = 1.0;
+    stopS2PauseTimer();
+    loadS2Anchor();
+    renderS2Controls();
+  }
+
+  function renderS2Controls() {
+    setControls([
+      { label: s2.paused ? `⏸ 暫停中 ${s2.pauseRemain}s` : `⏸ 暫停5s (-${PAUSE_COST}⭐)`, onClick: triggerS2Pause5s },
+      { label: `🐢 減速 (-${SLOW_COST}⭐)`, onClick: triggerS2SlowDown },
+      { label: `⚡ 加速+0.5x (+${SPEEDUP_BONUS}⭐)`, primary: true, onClick: triggerS2SpeedUp },
+      { label: `💡 提示 (-${HINT_COST}⭐)`, onClick: s2Highlight }
+    ]);
+  }
+
+  function loadS2Anchor() {
+    if (s2.rafId) { cancelAnimationFrame(s2.rafId); s2.rafId = null; }
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    s2.hitsOnAnchor = 0;
+
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`✨ ${grp.tip}`);
+    banner.classList.add('visible', 's3-theme');
+    updateS2MissionLine();
+    setProgress('Stage 2 滾動消除', s2.doneSteps, s2.totalSteps);
+
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="s3-lanes">
+        <div class="s3-lane" id="s2Lane0"><span class="s3-lane-dir">上排傳送帶 ➔ ➔</span></div>
+        <div class="s3-lane" id="s2Lane1"><span class="s3-lane-dir">下排傳送帶 ➔ ➔</span></div>
+      </div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card" id="s2AnchorCard">
+          <div class="s3-anchor-label">🎯 目前鎖定目標（同類 3 連擊 <span id="s2HitText">0/3</span>）</div>
+          <div class="s3-anchor-math">${renderMath(grp.anchorTex)}</div>
+          <div class="s3-pips" id="s2Pips">
+            <span class="s3-pip"></span><span class="s3-pip"></span><span class="s3-pip"></span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const mixed = [
+      ...grp.targets.map(t => ({ ...t, isTarget: true, gone: false })),
+      ...grp.decoys.map(d => ({ ...d, isTarget: false, gone: false }))
+    ].sort(() => Math.random() - 0.5);
+
+    s2.items = [];
+    const laneEls = [document.getElementById('s2Lane0'), document.getElementById('s2Lane1')];
+    const spacing = 236;
+    const laneCounts = [0, 0];
+
+    mixed.forEach((item, idx) => {
+      const laneIdx = idx % 2;
+      const slotInLane = laneCounts[laneIdx]++;
+      const el = document.createElement('button');
+      el.className = 's3-card';
+      el.innerHTML = renderMath(item.tex);
+      const startX = -160 + slotInLane * spacing + (laneIdx === 1 ? 105 : 0);
+      const obj = {
+        ...item, lane: laneIdx, el, x: startX,
+        speed: laneIdx === 0 ? 42 : 34
+      };
+      el.style.left = `${obj.x}px`;
+      el.addEventListener('click', () => onS2CardClick(obj));
+      laneEls[laneIdx].appendChild(el);
+      s2.items.push(obj);
+    });
+
+    resizeCanvas();
+    s2.lastTs = performance.now();
+    s2.rafId = requestAnimationFrame(tickS2Conveyor);
+  }
+
+  function tickS2Conveyor(now) {
+    if (state.stage !== 2) { s2.rafId = null; return; }
+    const dt = Math.min(50, now - s2.lastTs) / 1000;
+    s2.lastTs = now;
+    if (!s2.paused) {
+      const lane0 = document.getElementById('s2Lane0');
+      const laneW = lane0 ? lane0.clientWidth : 520;
+      const wrapSpan = Math.max(laneW + 240, 4 * 236);
+      for (const it of s2.items) {
+        if (it.gone) continue;
+        it.x += it.speed * s2.speedMult * dt;
+        if (it.x > laneW + 24) it.x -= wrapSpan;
+        it.el.style.left = `${it.x}px`;
+      }
+    }
+    s2.rafId = requestAnimationFrame(tickS2Conveyor);
+  }
+
+  function onS2CardClick(obj) {
+    if (obj.gone || state.stage !== 2 || state.sessionOver) return;
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    const anchorEl = document.getElementById('s2AnchorCard');
+
+    if (obj.isTarget) {
+      SFX.merge(state.combo + 1);
+      obj.gone = true;
+      obj.el.classList.add('hit-gone');
+      if (anchorEl) {
+        spawnLightning(getTileCenter(obj.el), getTileCenter(anchorEl), '#c084fc');
+        anchorEl.classList.remove('chain-pop');
+        void anchorEl.offsetWidth;
+        anchorEl.classList.add('chain-pop');
+      }
+      addScore(160);
+      markMastered(obj.id, grp.skill);
+      s2.hitsOnAnchor++;
+      s2.doneSteps++;
+      setProgress('Stage 2 滾動消除', s2.doneSteps, s2.totalSteps);
+
+      const hitText = document.getElementById('s2HitText');
+      if (hitText) hitText.textContent = `${s2.hitsOnAnchor}/3`;
+      const pips = document.querySelectorAll('#s2Pips .s3-pip');
+      pips.forEach((p, i) => p.classList.toggle('filled', i < s2.hitsOnAnchor));
+      showDiag(`✨ 命中 (${s2.hitsOnAnchor}/3)！${obj.okMsg}`, true);
+
+      if (s2.hitsOnAnchor >= grp.targets.length) {
+        setTimeout(() => {
+          if (state.stage !== 2) return;
+          s2.anchorIdx++;
+          if (s2.anchorIdx >= S2_ANCHORS.length) {
+            state.stageCleared[2] = true;
+            state.stageUnlocked[3] = true;
+            updateStageTabLocks();
+            SFX.win();
+            showDiag('🎉 S2 全破！免費解鎖並自動進入 S3 決戰時刻…', true);
+            setTimeout(() => { if (state.stage === 2) switchStage(3, true); }, 1350);
+          } else {
+            loadS2Anchor();
+          }
+        }, 680);
+      }
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(grp.skill);
+      obj.el.classList.remove('wrong-shake');
+      void obj.el.offsetWidth;
+      obj.el.classList.add('wrong-shake');
+      showDiag(`❌ 配對錯誤！${obj.errMsg}`);
+    }
+  }
+
+  function s2Highlight() {
+    if (state.sessionOver) return;
+    SFX.click();
+    const candidate = s2.items.find(it => it.isTarget && !it.gone);
+    if (candidate) {
+      chargeHintCost();
+      candidate.el.classList.add('hint-glow');
+      showDiag(`💡 提示（-${HINT_COST}⭐）：已高亮一個正確的滾動候選方塊！`, true);
+    }
+  }
+
+  /* =========================================================================
+     9. STAGE 2 決戰時刻 (Static 3x2 Full-Options Grid + Bottom Collapsing Core)
+     ========================================================================= */
+  const s3 = {
+    bossIdx: 0, stepIdx: 0, doneSteps: 0, totalSteps: 0,
+    items: [], locked: false
+  };
+
+  function startFinalShowdown() {
+    clearTimers();
+    s3.bossIdx = 0;
+    s3.stepIdx = 0;
+    s3.doneSteps = 0;
+    s3.totalSteps = S2_FINAL_BOSSES.reduce((acc, b) => acc + b.steps.length, 0);
+    s3.locked = false;
+    loadFinalStep();
+    renderFinalControls();
+  }
+
+  function renderFinalControls() {
+    setControls([
+      { label: '💡 提示 (-80⭐)', primary: true, onClick: finalHighlight },
+      { label: '⏭ 換下道決戰題', onClick: () => { SFX.click(); s3.bossIdx = (s3.bossIdx + 1) % S2_FINAL_BOSSES.length; s3.stepIdx = 0; loadFinalStep(); } },
+      { label: '🔄 重開決戰', onClick: () => { SFX.click(); startFinalShowdown(); } },
+      { label: '◀ 回 S2 滾動', onClick: () => switchStage(2) }
+    ]);
+  }
+
+  function loadFinalStep() {
+    s3.locked = false;
+    const boss = S2_FINAL_BOSSES[s3.bossIdx];
+    const step = boss.steps[s3.stepIdx];
+
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`🔥 ${step.q}`);
+    banner.classList.remove('s3-theme');
+    banner.classList.add('visible', 'boss-theme');
+    setMission(`👾 ${boss.name}（直接點選或按數字鍵 1–6 快速作答）`);
+    setProgress('決戰時刻進度', s3.doneSteps, s3.totalSteps);
+
+    const pipsHtml = boss.steps.map((_, i) =>
+      `<span class="s3-pip ${i < s3.stepIdx ? 'filled' : ''}"></span>`
+    ).join('');
+
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="final-choices-grid" id="finalChoicesGrid"></div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card boss-anchor" id="fAnchorCard">
+          <div class="s3-anchor-label">👾 決戰母題即時進度（${s3.stepIdx}/${boss.steps.length} 步）</div>
+          <div class="s3-anchor-math">${renderMath(step.eq)}</div>
+          <div class="s3-pips">${pipsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    const mixed = [
+      { ...step.ok, isTarget: true },
+      ...step.decoys.map(d => ({ ...d, isTarget: false }))
+    ].sort(() => Math.random() - 0.5);
+
+    const gridEl = document.getElementById('finalChoicesGrid');
+    s3.items = [];
+    mixed.forEach((item, idx) => {
+      const el = document.createElement('button');
+      el.className = 'final-choice-card';
+      el.innerHTML = `<span class="final-key-tag">${idx + 1}</span><span class="tile-math-wrap">${renderMath(item.tex)}</span>`;
+      const obj = { ...item, el, idx };
+      el.addEventListener('click', () => onFinalCardClick(obj));
+      gridEl.appendChild(el);
+      s3.items.push(obj);
+    });
+
+    resizeCanvas();
+  }
+
+  function onFinalCardClick(obj) {
+    if (s3.locked || state.stage !== 3 || state.sessionOver) return;
+    const boss = S2_FINAL_BOSSES[s3.bossIdx];
+    const step = boss.steps[s3.stepIdx];
+    const anchorEl = document.getElementById('fAnchorCard');
+
+    if (obj.isTarget) {
+      s3.locked = true;
+      SFX.shield(state.combo + 1);
+      obj.el.classList.add('hit-gone');
+      if (anchorEl) {
+        spawnLightning(getTileCenter(obj.el), getTileCenter(anchorEl), '#fb7185');
+        anchorEl.classList.remove('chain-pop');
+        void anchorEl.offsetWidth;
+        anchorEl.classList.add('chain-pop');
+      }
+      addScore(200);
+      markMastered(step.id, boss.skill);
+      s3.doneSteps++;
+      setProgress('決戰時刻進度', s3.doneSteps, s3.totalSteps);
+      showDiag(`💥 推導命中！${obj.msg}`, true);
+
+      setTimeout(() => {
+        if (state.stage !== 3) return;
+        s3.stepIdx++;
+        if (s3.stepIdx >= boss.steps.length) {
+          s3.bossIdx++;
+          s3.stepIdx = 0;
+        }
+        if (s3.bossIdx >= S2_FINAL_BOSSES.length) {
+          state.stageCleared[3] = true;
+          SFX.win();
+          openSummaryModal();
+        } else {
+          loadFinalStep();
+        }
+      }, 420);
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(boss.skill);
+      obj.el.classList.remove('wrong-shake');
+      void obj.el.offsetWidth;
+      obj.el.classList.add('wrong-shake');
+      showDiag(`❌ ${obj.msg}`);
+    }
+  }
+
+  function finalHighlight() {
+    if (state.sessionOver) return;
+    SFX.click();
+    const candidate = s3.items.find(it => it.isTarget);
+    if (candidate) {
+      chargeHintCost();
+      candidate.el.classList.add('hint-glow');
+      showDiag(`💡 提示（-${HINT_COST}⭐）：已高亮正確的下一步推導！`, true);
+    }
+  }
+
+  /* =========================================================================
+     10. STAGE SWITCHER, KEYBOARD & MODAL (Pokedex + 7-Skill Radar)
+     ========================================================================= */
+  function clearTimers() {
+    if (s2.rafId) { cancelAnimationFrame(s2.rafId); s2.rafId = null; }
+    stopS2PauseTimer();
+  }
+
+  function updateStageTabLocks() {
+    document.querySelectorAll('.stage-tab').forEach(b => {
+      const s = Number(b.dataset.stage);
+      if (s === 1) {
+        b.textContent = state.stageCleared[1] ? 'S1 連連看 ✓' : 'S1 連連看';
+        b.title = '第 1 關：等值連連看';
+      } else if (s === 2) {
+        const open = state.stageUnlocked[2] || state.stageCleared[1];
+        b.textContent = state.stageCleared[2] ? 'S2 滾動消除 ✓' : (open ? 'S2 滾動消除' : 'S2 滾動消除 🔒');
+        b.title = open ? '第 2 關：滾動消除' : `未通關 S1 越級進入扣 ${SKIP_BASE_COST} 分`;
+      } else if (s === 3) {
+        const open = state.stageUnlocked[3] || (state.stageCleared[1] && state.stageCleared[2]);
+        const pen = !state.stageCleared[1] ? SKIP_BASE_COST * 5 : SKIP_BASE_COST;
+        b.textContent = state.stageCleared[3] ? '🔥 S3 決戰時刻 ✓' : (open ? '🔥 S3 決戰時刻' : '🔥 S3 決戰時刻 🔒');
+        b.title = open ? '第 3 關：最終決戰時刻' : `未依序通關越級直闖扣 ${pen} 分`;
+      }
+    });
+  }
+
+  function switchStage(num, isAutoAdvance = false) {
+    initAudio();
+    if (!isAutoAdvance && num > 1) {
+      let penalty = 0;
+      let reason = '';
+      if (num === 2 && !state.stageCleared[1] && !state.stageUnlocked[2]) {
+        penalty = SKIP_BASE_COST; // A = 100
+        reason = `⚠️ 越級跳關 S2！S1 尚未通關，扣除 ${penalty} 積分！`;
+        state.stageUnlocked[2] = true;
+      } else if (num === 3 && !state.stageUnlocked[3]) {
+        if (!state.stageCleared[1]) {
+          penalty = SKIP_BASE_COST * 5; // A * 5 = 500
+          reason = `🚨 跨級直闖 S3 決戰！S1 尚未通關，重扣 ${penalty} 積分 (A×5)！`;
+        } else if (!state.stageCleared[2]) {
+          penalty = SKIP_BASE_COST; // A = 100
+          reason = `⚠️ 越級跳關 S3 決戰！S2 尚未通關，扣除 ${penalty} 積分！`;
+        }
+        state.stageUnlocked[3] = true;
+      }
+      if (penalty > 0) {
+        state.skipPenalty += penalty;
+        state.score = computeCompositeMetrics().compositeScore;
+        updateHUD();
+        SFX.wrong();
+        trigger3DPulse('neg');
+        flashScreen('neg', 620);
+        showCallout(reason, 'neg', 2600);
+        const pop = document.createElement('div');
+        pop.className = 'float-score';
+        pop.style.color = '#fb7185';
+        pop.textContent = `-${penalty} ⭐ 越級`;
+        pop.style.left = `${lastPtrX}px`;
+        pop.style.top = `${Math.max(80, lastPtrY - 10)}px`;
+        document.body.appendChild(pop);
+        setTimeout(() => pop.remove(), 950);
+      } else {
+        SFX.click();
+      }
+    } else {
+      SFX.click();
+    }
+
+    state.stage = num;
+    recordUserAction();
+    trigger3DPulse('click');
+    set3DStageTheme(num);
+    const colors = { 1: '#38bdf8', 2: '#c084fc', 3: '#fb7185' };
+    document.documentElement.style.setProperty('--accent', colors[num]);
+    document.querySelectorAll('.stage-tab').forEach(b => {
+      b.classList.toggle('active', Number(b.dataset.stage) === num);
+    });
+    updateStageTabLocks();
+    const topBanner = document.getElementById('topMissionBanner');
+    if (num === 1) topBanner.classList.remove('visible', 's3-theme', 'boss-theme');
+    const bf = document.getElementById('boardFrame');
+    if (bf) bf.classList.toggle('wide-mode', num === 2 || num === 3);
+    if (num === 1) startStage1();
+    if (num === 2) startStage2();
+    if (num === 3) startFinalShowdown();
+    requestAnimationFrame(resizeCanvas);
+  }
+
+  function buildRadarSVG() {
+    const cx = 140, cy = 125, R = 82;
+    const n = SKILLS.length;
+    const pts = SKILLS.map((sk, i) => {
+      const st = state.skillStats[sk];
+      const tot = st.ok + st.err;
+      const ratio = tot === 0 ? 0.35 : Math.max(0.2, st.ok / tot);
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return {
+        x: cx + Math.cos(ang) * R * ratio,
+        y: cy + Math.sin(ang) * R * ratio,
+        lx: cx + Math.cos(ang) * (R + 28),
+        ly: cy + Math.sin(ang) * (R + 18),
+        label: sk.slice(0, 4),
+        pct: tot === 0 ? '待測' : `${Math.round((st.ok / tot) * 100)}%`
+      };
+    });
+    const gridPolys = [0.33, 0.66, 1].map(f => {
+      const p = SKILLS.map((_, i) => {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        return `${cx + Math.cos(ang) * R * f},${cy + Math.sin(ang) * R * f}`;
+      }).join(' ');
+      return `<polygon points="${p}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>`;
+    }).join('');
+    const dataPoly = pts.map(p => `${p.x},${p.y}`).join(' ');
+    const labels = pts.map(p =>
+      `<text x="${p.lx}" y="${p.ly}" fill="#cbd5e1" font-size="10" font-weight="700" text-anchor="middle">${p.label}(${p.pct})</text>`
+    ).join('');
+    return `<svg viewBox="0 0 280 250" width="280" height="250">${gridPolys}<polygon points="${dataPoly}" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/>${labels}</svg>`;
+  }
+
+  function openPokedexModal(view = 'stage') {
+    const card = document.getElementById('modalCard');
+    const stageSummary = [
+      { name: 'Stage 1 等值連連看', total: 35, prefix: ['1.2.1','3.2.2','6.2','7.1.2','7.2','8.1.2','8.2','9.1.3','9.2.2','10.1.2','10.2.2','11.1.2','11.2.2','11.2.3','12.1.3','12.2','12.3','13.3.2','14.1.3','14.2.1','16.3.2','16.3.3','16.4','18.2.1','18.3','20.3'] },
+      { name: 'Stage 2 概念與化簡滾動消除', total: 54, prefix: ['1.1','1.2.2','2.','3.1','3.2.1','4.','5.','6.1','7.1.1','8.1.1','9.1.1','9.1.2','9.2.1','10.1.1','10.2.1','11.1.1','11.2.1','12.1.1','12.1.2','13.1','13.2','13.3.1','14.1.1','14.1.2','14.2.2','16.1','16.2','16.3.1','18.1','18.2.2','20.1','20.2'] },
+      { name: 'S2 決戰時刻（逐層剝殼）', total: 27, prefix: ['15.','17.','19.','21.','22.'] }
+    ];
+
+    let bodyHtml = '';
+    if (view === 'stage') {
+      bodyHtml = `<div class="dex-grid" style="grid-template-columns:repeat(auto-fill,minmax(145px,1fr));">` +
+        stageSummary.map((st, i) => {
+          const hit = Array.from(state.mastered).filter(id => st.prefix.some(p => id === p || id.startsWith(p))).length;
+          return `<div class="dex-item ${hit > 0 ? 'done' : ''}">
+            <strong>${st.name}</strong>
+            <span style="color:#94a3b8">已攻克 ${hit} / ${st.total} 步</span>
+          </div>`;
+        }).join('') + `</div>`;
+    } else {
+      bodyHtml = `<div class="dex-grid" style="grid-template-columns:repeat(auto-fill,minmax(145px,1fr));">` + SKILLS.map(sk => {
+        const st = state.skillStats[sk];
+        const tot = st.ok + st.err;
+        const pct = tot === 0 ? '尚未練習' : `正確率 ${Math.round((st.ok / tot) * 100)}%（${st.ok}/${tot}）`;
+        return `<div class="dex-item ${st.ok > 0 ? 'done' : ''}">
+          <strong>${sk}</strong>
+          <span style="color:#94a3b8">${pct}</span>
+        </div>`;
+      }).join('') + `</div>`;
+    }
+
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3 class="modal-title">📘 116 原子題全圖鑑（已攻克 ${state.mastered.size} / 116）</h3>
+        <button class="icon-btn" id="closeModalBtn">✕ 關閉</button>
+      </div>
+      <div class="view-switch">
+        <button class="icon-btn" id="viewStageBtn" style="${view==='stage'?'border-color:#38bdf8;color:#38bdf8':''}">按 3 關卡檢視</button>
+        <button class="icon-btn" id="viewExamBtn" style="${view==='exam'?'border-color:#38bdf8;color:#38bdf8':''}">按 7 大技能檢視</button>
+        <button class="icon-btn" id="resetDexBtn" style="margin-left:auto;color:#fda4af">清除紀錄</button>
+      </div>
+      ${bodyHtml}
+      <div class="radar-wrap">
+        <div style="font-size:13px;font-weight:700;color:#cbd5e1">七大技能維度即時雷達</div>
+        ${buildRadarSVG()}
+      </div>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('viewStageBtn').addEventListener('click', () => openPokedexModal('stage'));
+    document.getElementById('viewExamBtn').addEventListener('click', () => openPokedexModal('exam'));
+    document.getElementById('resetDexBtn').addEventListener('click', () => {
+      state.mastered.clear();
+      SKILLS.forEach(s => state.skillStats[s] = { ok: 0, err: 0 });
+      saveProgress();
+      updateHUD();
+      openPokedexModal(view);
+    });
+  }
+
+  function getAnnivChallenger() {
+    try {
+      const c = JSON.parse(localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+      if (c && c.classID && (c.displayName || c.name)) return c;
+    } catch (e) {}
+    return null;
+  }
+
+  function openSummaryModal(isTimeout = false) {
+    state.sessionOver = true;
+    if (state.sessionTimerId) { clearInterval(state.sessionTimerId); state.sessionTimerId = null; }
+    const m = computeCompositeMetrics();
+    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    let bonus1204Html = '';
+    if (!isDemo) {
+      try {
+        const c = getAnnivChallenger();
+        if (window.GameBridge) {
+          const stu = c
+            ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName || c.name }
+            : window.GameBridge.getCurrentStudent();
+          const rep = window.GameBridge.report({
+            gameId: 'drill3-4cd',
+            score: m.compositeScore,
+            win: !isTimeout && m.compositeScore > 0,
+            durationMs: Math.max(1000, m.elapsedSec * 1000),
+            student: c ? stu : undefined,
+            skipDurationRecord: window.parent !== window,
+          });
+          const b1204 = rep && rep.bonus1204;
+          if (b1204 && b1204.game) {
+            bonus1204Html = `<div class="sb-row"><span>🎁 1204 小測遊戲加分</span><strong style="color:#fbbf24">已獲 +${b1204.game.bonusEarned} 分（再拿 ${b1204.game.remainingForNext} 分再+1）</strong></div>`;
+          }
+        }
+      } catch (e) {}
+    } else if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: 'anniversary29_demo_game_end', gameId: 'drill3-4cd' }, '*'); } catch (e) {}
+    }
+    const card = document.getElementById('modalCard');
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3 class="modal-title">${isTimeout ? '⏱ 10 分鐘挑戰時間到！綜合評定戰報' : '🏆 全部通關！綜合評定戰報'}</h3>
+        <button class="icon-btn" id="closeModalBtn">✕ 關閉</button>
+      </div>
+      <div class="score-breakdown">
+        <div class="sb-row"><span>✅ 正確點擊率</span><strong>${Math.round(m.accRate * 100)}%（${state.hits} 次）</strong></div>
+        <div class="sb-row"><span>❌ 錯誤率</span><strong>${Math.round(m.errRate * 100)}%（${state.misses} 次）</strong></div>
+        <div class="sb-row"><span>⏱ 實際用時</span><strong>${formatMMSS(m.elapsedSec)} / 10:00</strong></div>
+        <div class="sb-row"><span>⚡ 時間效率倍率</span><strong>×${m.timeFactor.toFixed(2)}（剩餘獎勵 +${m.timeBonus}）</strong></div>
+        <div class="sb-row"><span>🎯 精準係數</span><strong>×${m.accFactor.toFixed(2)}</strong></div>
+        <div class="sb-row"><span>💡 使用提示扣分</span><strong style="color:#fda4af">-${state.hintPenalty} 分（${state.hintCount} 次）</strong></div>
+        <div class="sb-row"><span>🚧 越級跳關扣分</span><strong style="color:#fb7185">-${state.skipPenalty} 分</strong></div>
+        <div class="sb-row"><span>🏅 綜合評等</span><strong style="color:#38bdf8">${m.grade}</strong></div>
+        ${bonus1204Html}
+        <div class="sb-total"><span>⭐ 綜合評定總積分</span><span>${m.compositeScore} 分</span></div>
+      </div>
+      <div class="radar-wrap">${buildRadarSVG()}</div>
+      <button class="ctrl-btn primary" id="replayAllBtn">🔄 開啟新一局 10 分鐘挑戰（從 S1 開始）</button>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('replayAllBtn').addEventListener('click', () => { closeModal(); resetFullSession(); });
+  }
+
+  function closeModal() {
+    document.getElementById('modalBackdrop').classList.remove('open');
+  }
+
+  /* =========================================================================
+     11. GLOBAL EVENT BINDINGS & INIT
+     ========================================================================= */
+  document.getElementById('stageTabs').addEventListener('click', e => {
+    const btn = e.target.closest('.stage-tab');
+    if (btn) switchStage(Number(btn.dataset.stage));
+  });
+  document.getElementById('dexBtn').addEventListener('click', () => { SFX.click(); openPokedexModal('stage'); });
+  document.getElementById('muteBtn').addEventListener('click', () => {
+    muted = !muted;
+    document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+  });
+  document.getElementById('modalBackdrop').addEventListener('click', e => {
+    if (e.target.id === 'modalBackdrop') closeModal();
+  });
+
+  window.addEventListener('keydown', e => {
+    if (document.getElementById('modalBackdrop').classList.contains('open')) {
+      if (e.key === 'Escape') closeModal();
+      return;
+    }
+    if (e.code === 'Space' && state.stage === 2) {
+      e.preventDefault();
+      triggerS2Pause5s();
+    } else if (state.stage === 3 && ['1','2','3','4','5','6'].includes(e.key)) {
+      const idx = Number(e.key) - 1;
+      if (s3.items[idx]) onFinalCardClick(s3.items[idx]);
+    }
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+  let lastPtrX = window.innerWidth / 2, lastPtrY = window.innerHeight / 2;
+  document.addEventListener('pointerdown', e => {
+    lastPtrX = e.clientX; lastPtrY = e.clientY;
+    recordUserAction(); trigger3DPulse('click');
+  });
+  document.addEventListener('keydown', () => recordUserAction());
+
+  window.addEventListener('load', () => {
+    initThreeScene();
+    resizeCanvas();
+    startSessionTimer();
+    updateHUD();
+    switchStage(1, true);
+    requestAnimationFrame(fxLoop);
+  });
+})();
+</script>
+<script src="../core/config.js"></script>
+<script src="../core/bonus.js"></script>
+</body>
+</html>

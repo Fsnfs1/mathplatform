@@ -15,7 +15,7 @@ export const ZONES = {
     target: new THREE.Vector3(0, 1.55, 5.2),
   },
   arcade: {
-    pos: new THREE.Vector3(0, 2.25, -4.8),
+    pos: new THREE.Vector3(0, 2.45, -2.2),
     target: new THREE.Vector3(0, 1.8, -10.4),
   },
 };

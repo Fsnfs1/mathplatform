@@ -46,6 +46,22 @@
       script: 'js/bank_5bc1102.js',
       classes: ['5B', '5C', '高階數學建模'],
     },
+    {
+      id: '4cd_1204',
+      title: '高一 1204 大測三強化訓練題庫（116題）',
+      globalVar: 'BANK_4CD_1204',
+      script: 'js/bank_4cd_1204.js',
+      classes: ['4C', '4D', '高階數學建模'],
+      is1204: true,
+    },
+    {
+      id: '5bc_1204',
+      title: '高二文 1204 大測三強化訓練題庫（125題）',
+      globalVar: 'BANK_5BC_1204',
+      script: 'js/bank_5bc_1204.js',
+      classes: ['5B', '5C', '高階數學建模'],
+      is1204: true,
+    },
   ];
 
   const DEFAULT_EXAMS = [
@@ -126,6 +142,26 @@
       adaptive: true,
       guard: { macau: true, tabSwitchLimit: 3, photoCheck: true },
     },
+    {
+      id: 'drill_4cd_1204',
+      title: '4CD 1204 大測三強化自適應刷題（116題）',
+      bankId: '4cd_1204',
+      mode: 'drill',
+      classes: ['4C', '4D', '高階數學建模'],
+      timeLimitMin: 0,
+      feedbackMode: 'immediate',
+      adaptive1204: true,
+    },
+    {
+      id: 'drill_5bc_1204',
+      title: '5BC 1204 大測三強化自適應刷題（125題）',
+      bankId: '5bc_1204',
+      mode: 'drill',
+      classes: ['5B', '5C', '高階數學建模'],
+      timeLimitMin: 0,
+      feedbackMode: 'immediate',
+      adaptive1204: true,
+    },
   ];
 
   const DEFAULT_SCORE_PACKS = [
@@ -172,6 +208,14 @@
       classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
       adapter: 'sheet_live',
     },
+    {
+      id: 'quiz_1204',
+      title: '1204 隨堂小測（大測三強化）',
+      classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
+      adapter: 'sheet_live',
+      bonusMode: 'dynamic_1204',
+      capScore: 60,
+    },
   ];
 
   const DEFAULT_BONUS_RULES = [
@@ -209,6 +253,22 @@
       classes: ['5B', '5C', '高階數學建模'],
       threshold: 80,
       perPoint: 1,
+      capScore: 60,
+    },
+    {
+      id: 'bonus_1204_4cd',
+      targetScorePackId: 'quiz_1204',
+      sourceExamId: 'drill_4cd_1204',
+      classes: ['4C', '4D', '高階數學建模'],
+      bonusMode: 'dynamic_1204',
+      capScore: 60,
+    },
+    {
+      id: 'bonus_1204_5bc',
+      targetScorePackId: 'quiz_1204',
+      sourceExamId: 'drill_5bc_1204',
+      classes: ['5B', '5C', '高階數學建模'],
+      bonusMode: 'dynamic_1204',
       capScore: 60,
     },
   ];
@@ -512,6 +572,12 @@
     });
   }
 
+  function getGamesForClass(classID) {
+    return registry.games.filter(function (g) {
+      return matchesClass(g.classes, classID);
+    });
+  }
+
   function getBankById(bankIdOrGlobalVar) {
     if (!bankIdOrGlobalVar) return null;
     return (
@@ -617,6 +683,7 @@
   registry.getExamsForClass = getExamsForClass;
   registry.getScorePacksForClass = getScorePacksForClass;
   registry.getBonusRulesForClass = getBonusRulesForClass;
+  registry.getGamesForClass = getGamesForClass;
   registry.getBankById = getBankById;
   registry.resolveBankGlobalData = resolveBankGlobalData;
   registry.exportRegistrySnippet = exportRegistrySnippet;

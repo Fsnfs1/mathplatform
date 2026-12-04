@@ -1,0 +1,2300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>數列排陣 5B：高二文數學三關能量修復</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg: #0b1020;
+    --bg-panel: #131b31;
+    --bg-card: #1b2644;
+    --bg-card-hover: #24335c;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --s1: #38bdf8;
+    --s2: #c084fc;
+    --s3: #fb7185;
+    --gold: #fbbf24;
+    --danger: #f43f5e;
+    --accent: var(--s1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+    background: #060916;
+    color: var(--text);
+    font-family: "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  }
+
+  #threeBgCanvas {
+    position: fixed; inset: 0; width: 100vw; height: 100dvh;
+    z-index: 0; pointer-events: none; display: block;
+  }
+
+  #screenFeedback {
+    position: fixed; inset: 0; z-index: 30; pointer-events: none;
+    opacity: 0; transition: opacity 0.28s ease;
+  }
+  #screenFeedback.fb-pos {
+    opacity: 1;
+    box-shadow: inset 0 0 90px rgba(56, 189, 248, 0.52), inset 0 0 28px rgba(251, 191, 36, 0.42);
+  }
+  #screenFeedback.fb-neg {
+    opacity: 1;
+    box-shadow: inset 0 0 110px rgba(244, 63, 94, 0.68), inset 0 0 32px rgba(244, 63, 94, 0.55);
+  }
+  #screenFeedback.fb-idle {
+    opacity: 1;
+    box-shadow: inset 0 0 85px rgba(251, 191, 36, 0.36);
+    animation: idlePulse 2.2s ease-in-out infinite;
+  }
+
+  #fxCallout {
+    position: fixed; top: 74px; left: 50%; transform: translate(-50%, -14px) scale(0.92);
+    z-index: 35; pointer-events: none; opacity: 0;
+    padding: 6px 16px; border-radius: 999px; font-weight: 800; font-size: 13.5px;
+    letter-spacing: 0.4px; white-space: nowrap; max-width: 90vw; overflow: hidden; text-overflow: ellipsis;
+    backdrop-filter: blur(12px);
+    transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  #fxCallout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #fxCallout.pos {
+    background: linear-gradient(90deg, rgba(14, 165, 233, 0.9), rgba(168, 85, 247, 0.9));
+    border: 1.5px solid rgba(253, 224, 71, 0.85); color: #fff;
+    box-shadow: 0 8px 26px rgba(56, 189, 248, 0.45);
+  }
+  #fxCallout.neg {
+    background: linear-gradient(90deg, rgba(225, 29, 72, 0.92), rgba(234, 88, 12, 0.9));
+    border: 1.5px solid rgba(254, 205, 211, 0.75); color: #fff;
+    box-shadow: 0 8px 26px rgba(244, 63, 94, 0.48);
+  }
+  #fxCallout.idle {
+    background: linear-gradient(90deg, rgba(217, 119, 6, 0.92), rgba(245, 158, 11, 0.9));
+    border: 1.5px solid rgba(254, 240, 138, 0.85); color: #fffbeb;
+    box-shadow: 0 8px 22px rgba(245, 158, 11, 0.42);
+  }
+
+  .app-shell {
+    position: relative; z-index: 2;
+    display: flex; flex-direction: column;
+    width: 100%; max-width: 940px; height: 100dvh;
+    margin: 0 auto; padding: 8px 10px; gap: 8px;
+  }
+  .app-shell.shell-recoil { animation: shellRecoil 0.28s ease; }
+
+  /* 1. TOP HUD */
+  .top-hud {
+    flex: 0 0 auto; min-height: 60px;
+    background: rgba(12, 19, 38, 0.76);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.1);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 12px; display: flex; flex-direction: column; gap: 6px;
+    backdrop-filter: blur(8px);
+  }
+  .hud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+  .stage-tabs { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; }
+  .stage-tabs::-webkit-scrollbar { display: none; }
+  .stage-tab {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    color: var(--muted); border-radius: 9px; padding: 5px 10px;
+    font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: all 0.18s ease;
+  }
+  .stage-tab:hover { color: var(--text); background: rgba(255,255,255,0.09); }
+  .stage-tab.active {
+    color: #08101f; border-color: transparent;
+    background: var(--accent); box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  .hud-metrics { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .metric-pill {
+    background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .metric-pill.combo { border-color: rgba(251, 191, 36, 0.5); color: var(--gold); }
+  .metric-pill.timer { border-color: rgba(56, 189, 248, 0.5); color: #bae6fd; font-variant-numeric: tabular-nums; }
+  .metric-pill.timer.warn { border-color: rgba(251, 191, 36, 0.75); color: #fde047; }
+  .metric-pill.timer.danger { border-color: rgba(244, 63, 94, 0.85); color: #fda4af; animation: pulseGold 0.9s infinite; }
+
+  .icon-btn {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.06);
+    color: var(--text); border-radius: 9px; padding: 4px 8px;
+    font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    transition: transform 0.12s, background 0.15s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.14); }
+  .icon-btn:active { transform: scale(0.95); }
+
+  .hud-progress-wrap { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+  .bar-track { flex: 1; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .bar-fill {
+    height: 100%; border-radius: 999px; width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    transition: width 0.25s ease;
+  }
+  .combo-track { width: 84px; flex: 0 0 84px; }
+  .combo-fill { background: linear-gradient(90deg, #f59e0b, #fde047); transition: width 0.1s linear; }
+
+  /* 2. CENTER BOARD */
+  .board-stage {
+    flex: 1 1 0; min-height: 0; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: linear-gradient(180deg, rgba(10, 17, 38, 0.52) 0%, rgba(7, 11, 26, 0.64) 100%);
+    backdrop-filter: blur(9px);
+    border: 1.5px solid color-mix(in srgb, var(--accent) 42%, rgba(255,255,255,0.12));
+    border-radius: 20px;
+    box-shadow: 0 0 36px color-mix(in srgb, var(--accent) 20%, transparent), 0 18px 48px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.18);
+    padding: 12px; overflow: hidden;
+    transition: border-color 0.35s ease, box-shadow 0.35s ease;
+  }
+  .board-stage::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px, transparent 1px, transparent 4px);
+  }
+  .board-stage::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; border-radius: 20px;
+    background:
+      linear-gradient(to right, var(--accent) 2px, transparent 2px) 8px 8px / 18px 18px no-repeat,
+      linear-gradient(to bottom, var(--accent) 2px, transparent 2px) 8px 8px / 18px 18px no-repeat,
+      linear-gradient(to left, var(--accent) 2px, transparent 2px) calc(100% - 8px) 8px / 18px 18px no-repeat,
+      linear-gradient(to bottom, var(--accent) 2px, transparent 2px) calc(100% - 8px) 8px / 18px 18px no-repeat,
+      linear-gradient(to right, var(--accent) 2px, transparent 2px) 8px calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to top, var(--accent) 2px, transparent 2px) 8px calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to left, var(--accent) 2px, transparent 2px) calc(100% - 8px) calc(100% - 8px) / 18px 18px no-repeat,
+      linear-gradient(to top, var(--accent) 2px, transparent 2px) calc(100% - 8px) calc(100% - 8px) / 18px 18px no-repeat;
+    opacity: 0.72;
+  }
+
+  .float-score {
+    position: fixed; z-index: 38; pointer-events: none;
+    font-weight: 900; font-size: 20px; color: #fde047;
+    text-shadow: 0 0 14px rgba(251, 191, 36, 0.9), 0 2px 6px rgba(0,0,0,0.8);
+    animation: floatUpScore 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .top-mission-banner {
+    display: none; flex: 0 0 auto;
+    padding: 6px 16px; border-radius: 999px;
+    background: linear-gradient(135deg, rgba(192, 132, 252, 0.24), rgba(56, 189, 248, 0.16));
+    border: 1.5px solid rgba(192, 132, 252, 0.72);
+    box-shadow: 0 0 18px rgba(192, 132, 252, 0.24);
+    color: #faf5ff; font-size: clamp(14px, 2.2vw, 16px); font-weight: 800;
+    line-height: 1.3; letter-spacing: 0.3px; z-index: 2;
+  }
+  .top-mission-banner.boss-theme {
+    background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(245, 158, 11, 0.18));
+    border-color: rgba(251, 113, 133, 0.85);
+    box-shadow: 0 0 22px rgba(251, 113, 133, 0.32);
+    color: #fff1f2;
+  }
+  .top-mission-banner.visible { display: inline-flex; align-items: center; gap: 6px; animation: popIn 0.2s ease; }
+  .top-mission-banner math { font-size: 1.08em; margin: 0 2px; color: #fde047; }
+
+  .board-frame {
+    position: relative; flex: 1 1 0; min-height: 0;
+    height: 100%; max-width: 100%; max-height: 540px;
+    aspect-ratio: 1 / 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .board-frame.wide-mode {
+    width: 100%; max-width: 100%; max-height: 100%;
+    aspect-ratio: auto;
+  }
+  .grid-board {
+    width: 100%; height: 100%;
+    display: grid; gap: 8px; position: relative; z-index: 2;
+  }
+  .grid-4x4 { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); }
+
+  #fxCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    z-index: 5; pointer-events: none;
+  }
+
+  /* S1 Tiles */
+  .tile {
+    position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(35, 51, 94, 0.82) 0%, rgba(18, 27, 52, 0.9) 100%);
+    border: 1.5px solid rgba(148, 163, 184, 0.32);
+    border-radius: 14px; padding: 4px; cursor: pointer;
+    color: var(--text); font-weight: 700; font-size: clamp(13px, 2.3vw, 18px);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.16);
+    transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, opacity 0.22s ease;
+    overflow: hidden;
+  }
+  .tile.compact-math { font-size: clamp(10.5px, 1.55vw, 13.5px); }
+  .tile:hover {
+    background: linear-gradient(160deg, rgba(48, 72, 130, 0.9) 0%, rgba(24, 36, 70, 0.95) 100%);
+    border-color: var(--accent);
+    box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 rgba(255,255,255,0.28);
+    transform: translateY(-2px) scale(1.015);
+  }
+  .tile:active { transform: scale(0.95); }
+  .tile.selected {
+    border-color: var(--s1); background: rgba(56, 189, 248, 0.22);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.5); transform: scale(1.03);
+  }
+  .tile.matched { opacity: 0; transform: scale(0.45); pointer-events: none; }
+  .tile.wrong-shake, .s3-card.wrong-shake, .final-choice-card.wrong-shake {
+    animation: shakeRed 0.4s ease;
+    border-color: var(--danger) !important;
+    background: rgba(244, 63, 94, 0.28) !important;
+  }
+  .tile.hint-glow, .s3-card.hint-glow, .final-choice-card.hint-glow, .ctrl-btn.hint-glow {
+    border-color: var(--gold) !important;
+    box-shadow: 0 0 18px rgba(251, 191, 36, 0.6);
+    animation: pulseGold 1.1s infinite;
+  }
+  .tile .tile-tag {
+    position: absolute; top: 3px; right: 5px;
+    font-size: 9px; font-weight: 700; color: var(--muted); opacity: 0.75;
+  }
+  .tile .tile-val-badge {
+    position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; padding: 1px 6px; border-radius: 5px;
+    background: rgba(244, 63, 94, 0.92); color: #fff; white-space: nowrap;
+  }
+
+  /* S2 Conveyor & S3 Arena */
+  .s3-arena {
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    position: relative; z-index: 2;
+  }
+  .s3-lanes {
+    flex: 1 1 0; min-height: 0;
+    display: flex; flex-direction: column; justify-content: space-evenly; gap: 10px;
+  }
+  .s3-lane {
+    position: relative; width: 100%; height: 46%; min-height: 70px;
+    background: rgba(15, 23, 42, 0.58);
+    border: 1px dashed rgba(192, 132, 252, 0.28);
+    border-radius: 14px; overflow: hidden;
+  }
+  .s3-lane-dir {
+    position: absolute; top: 4px; left: 8px; font-size: 10px; font-weight: 700;
+    color: rgba(192, 132, 252, 0.45); pointer-events: none; z-index: 1;
+  }
+  .s3-card {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    height: 76%; min-width: 126px; max-width: 230px; padding: 6px 14px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(40, 48, 92, 0.88), rgba(18, 24, 52, 0.95));
+    border: 1.5px solid rgba(192, 132, 252, 0.4);
+    box-shadow: 0 6px 18px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.18);
+    border-radius: 12px; color: var(--text); font-weight: 700;
+    font-size: clamp(13px, 1.9vw, 15.5px); cursor: pointer; z-index: 2;
+    transition: border-color 0.14s, background 0.14s, opacity 0.2s;
+    white-space: nowrap;
+  }
+  .s3-card:hover {
+    background: var(--bg-card-hover); border-color: #c084fc;
+    box-shadow: 0 0 14px rgba(192, 132, 252, 0.4);
+  }
+  .s3-card.hit-gone { opacity: 0; pointer-events: none; }
+
+  .s3-dock-wrap { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding-top: 2px; }
+  .s3-anchor-card {
+    position: relative; min-width: 220px; max-width: 440px; padding: 8px 18px;
+    background: radial-gradient(circle at 50% 30%, rgba(192, 132, 252, 0.3), rgba(24, 20, 52, 0.96));
+    border: 2.5px solid #c084fc; border-radius: 16px;
+    box-shadow: 0 0 24px rgba(192, 132, 252, 0.45), inset 0 0 14px rgba(251, 191, 36, 0.15);
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+  }
+  .s3-anchor-card.boss-anchor {
+    background: radial-gradient(circle at 50% 30%, rgba(251, 113, 133, 0.34), rgba(38, 14, 34, 0.96));
+    border-color: #fb7185;
+    box-shadow: 0 0 28px rgba(251, 113, 133, 0.48), inset 0 0 16px rgba(251, 191, 36, 0.18);
+    min-width: min(92%, 440px); max-width: 96%;
+  }
+  .s3-anchor-label { font-size: 11px; font-weight: 800; color: #e9d5ff; letter-spacing: 0.4px; }
+  .s3-anchor-card.boss-anchor .s3-anchor-label { color: #fecdd3; }
+  .s3-anchor-math { font-size: clamp(17px, 2.8vw, 23px); font-weight: 800; color: #fde047; text-align: center; }
+  .s3-pips { display: flex; gap: 6px; align-items: center; }
+  .s3-pip {
+    width: 22px; height: 7px; border-radius: 999px;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(192,132,252,0.45);
+    transition: all 0.25s;
+  }
+  .s3-pip.filled {
+    background: linear-gradient(90deg, #c084fc, #fde047);
+    border-color: #fde047; box-shadow: 0 0 10px rgba(253, 224, 71, 0.65);
+  }
+  .s3-anchor-card.boss-anchor .s3-pip.filled { background: linear-gradient(90deg, #fb7185, #fde047); }
+  .s3-anchor-card.chain-pop { animation: popMerge 0.35s ease; }
+
+  .final-choices-grid {
+    flex: 1 1 0; min-height: 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr);
+    gap: 10px; width: 100%;
+  }
+  .final-choice-card {
+    position: relative; display: flex; align-items: center; justify-content: center; text-align: center;
+    background: linear-gradient(160deg, rgba(56, 30, 58, 0.86), rgba(22, 16, 38, 0.94));
+    border: 1.5px solid rgba(251, 113, 133, 0.45);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.16);
+    border-radius: 13px; padding: 10px 8px; cursor: pointer;
+    color: var(--text); font-weight: 700; font-size: clamp(13px, 1.9vw, 16px);
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+  }
+  .final-choice-card:hover {
+    background: rgba(251, 113, 133, 0.18); border-color: #fb7185;
+    transform: translateY(-2px); box-shadow: 0 0 14px rgba(251, 113, 133, 0.32);
+  }
+  .final-choice-card:active { transform: scale(0.96); }
+  .final-choice-card.hit-gone { opacity: 0.25; pointer-events: none; }
+  .final-key-tag {
+    position: absolute; top: 5px; left: 6px;
+    width: 19px; height: 19px; border-radius: 6px;
+    background: rgba(251, 113, 133, 0.22); border: 1px solid rgba(251, 113, 133, 0.55);
+    font-size: 11px; line-height: 17px; text-align: center; color: #fecdd3;
+  }
+  @media (max-width: 560px) {
+    .final-choices-grid { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); gap: 7px; }
+  }
+
+  /* 3. BOTTOM BAR */
+  .bottom-bar {
+    flex: 0 0 auto; min-height: 88px;
+    background: rgba(12, 19, 38, 0.8); backdrop-filter: blur(12px);
+    box-shadow: 0 -4px 28px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.08);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+  }
+  .mission-strip { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
+  .mission-text {
+    font-size: clamp(13px, 2vw, 14.5px); font-weight: 700; color: var(--text);
+    display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .diag-toast {
+    display: none; font-size: 12.5px; font-weight: 800; color: #fff;
+    background: linear-gradient(90deg, #e11d48, #f97316);
+    padding: 3px 10px; border-radius: 8px; animation: popIn 0.2s ease; white-space: nowrap;
+  }
+  .diag-toast.show { display: inline-flex; align-items: center; gap: 4px; }
+  .diag-toast.good { background: linear-gradient(90deg, #059669, #10b981); }
+
+  .controls-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ctrl-btn {
+    border: 1.5px solid var(--border); background: rgba(255,255,255,0.06);
+    color: var(--text); border-radius: 11px; padding: 8px 6px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    transition: all 0.14s ease;
+  }
+  .ctrl-btn:hover { background: rgba(255,255,255,0.14); border-color: var(--accent); }
+  .ctrl-btn:active { transform: scale(0.96); }
+  .ctrl-btn.primary {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--accent); color: #fff;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(4, 8, 20, 0.78);
+    backdrop-filter: blur(6px); z-index: 40;
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    width: 100%; max-width: 660px; max-height: 86dvh; overflow-y: auto;
+    background: #131c36; border: 1px solid rgba(148,163,184,0.3);
+    border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+  }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .modal-title { font-size: 17px; font-weight: 800; margin: 0; }
+  .view-switch { display: flex; gap: 6px; }
+  .dex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 8px; }
+  .dex-item {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px; font-size: 12px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .dex-item.done { background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.5); }
+  .radar-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .score-breakdown {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px; font-size: 13px;
+  }
+  .sb-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .sb-total {
+    grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 8px; margin-top: 4px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 16px; font-weight: 900; color: #fde047;
+  }
+
+  math {
+    font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Sans Math", "Times New Roman", serif;
+    font-size: 1.08em; line-height: 1.2; vertical-align: middle;
+  }
+  .mission-text math, .diag-toast math { font-size: 1.04em; margin: 0 2px; }
+
+  @keyframes shakeRed { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+  @keyframes pulseGold { 0%,100% { box-shadow: 0 0 8px rgba(251,191,36,0.4); } 50% { box-shadow: 0 0 22px rgba(251,191,36,0.85); } }
+  @keyframes popMerge { 0% { transform: scale(0.82); } 55% { transform: scale(1.08); } 100% { transform: scale(1); } }
+  @keyframes idlePulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 0.95; } }
+  @keyframes shellRecoil { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(-4px, 2px); } 50% { transform: translate(4px, -2px); } 75% { transform: translate(-2px, 1px); } }
+  @keyframes floatUpScore { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); } 30% { opacity: 1; transform: translate(-50%, -22px) scale(1.18); } 100% { opacity: 0; transform: translate(-50%, -62px) scale(0.95); } }
+  @keyframes popIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+  @media (max-width: 560px) {
+    .app-shell { padding: 6px; gap: 6px; }
+    .top-hud { padding: 6px 8px; }
+    .stage-tab { padding: 4px 7px; font-size: 11px; }
+    .metric-pill { padding: 3px 7px; font-size: 11px; }
+    .board-stage { padding: 6px; }
+    .grid-board { gap: 5px; }
+    .ctrl-btn { padding: 7px 4px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="threeBgCanvas"></canvas>
+<div id="screenFeedback"></div>
+<div id="fxCallout"></div>
+
+<div class="app-shell" id="appShell">
+  <!-- 1. TOP HUD -->
+  <header class="top-hud">
+    <div class="hud-row">
+      <div class="stage-tabs" id="stageTabs">
+        <button class="stage-tab active" data-stage="1">S1 連連看</button>
+        <button class="stage-tab" data-stage="2">S2 滾動消除</button>
+        <button class="stage-tab" data-stage="3">🔥 S3 決戰剝殼</button>
+      </div>
+      <div class="hud-metrics">
+        <div class="metric-pill timer" id="timerPill">⏱ 10:00</div>
+        <div class="metric-pill combo" id="comboPill">🔥 x1.0</div>
+        <div class="metric-pill" id="scorePill">⭐ 0</div>
+        <button class="icon-btn" id="dexBtn">📘 <span id="dexCount">0</span>/29</button>
+        <button class="icon-btn" id="muteBtn" title="音效開關">🔊</button>
+      </div>
+    </div>
+    <div class="hud-progress-wrap">
+      <span id="stageProgressLabel">S1 0/8</span>
+      <div class="bar-track"><div class="bar-fill" id="stageProgressBar"></div></div>
+      <span style="font-size:10px;">連擊</span>
+      <div class="bar-track combo-track"><div class="bar-fill combo-fill" id="comboBar" style="width:0%"></div></div>
+    </div>
+  </header>
+
+  <!-- 2. CENTER BOARD -->
+  <main class="board-stage">
+    <div class="top-mission-banner" id="topMissionBanner"></div>
+    <div class="board-frame" id="boardFrame">
+      <div class="grid-board grid-4x4" id="gridBoard"></div>
+      <canvas id="fxCanvas"></canvas>
+    </div>
+  </main>
+
+  <!-- 3. BOTTOM CONTROLS -->
+  <footer class="bottom-bar">
+    <div class="mission-strip">
+      <div class="mission-text" id="missionText">⚡ 點兩個等值方塊消除</div>
+      <div class="diag-toast" id="diagToast"></div>
+    </div>
+    <div class="controls-grid" id="controlsGrid"></div>
+  </footer>
+</div>
+
+<div class="modal-backdrop" id="modalBackdrop">
+  <div class="modal-card" id="modalCard"></div>
+</div>
+
+<script>
+(() => {
+  /* =========================================================================
+     0. AUDIO SYNTH (Web Audio API)
+     ========================================================================= */
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playTone(freq, type = 'sine', dur = 0.12, gainVal = 0.12, slideTo = null) {
+    if (muted) return;
+    initAudio();
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
+  const SFX = {
+    click: () => playTone(540, 'triangle', 0.055, 0.075, 620),
+    match: (combo = 1) => {
+      const b = Math.min(1.45, 1 + combo * 0.045);
+      playTone(587 * b, 'sine', 0.12, 0.13, 880 * b);
+      setTimeout(() => playTone(880 * b, 'triangle', 0.16, 0.11, 1175 * b), 65);
+    },
+    merge: (combo = 1) => {
+      const b = Math.min(1.45, 1 + combo * 0.045);
+      playTone(466 * b, 'triangle', 0.11, 0.13, 698 * b);
+      setTimeout(() => playTone(698 * b, 'sine', 0.18, 0.12, 1046 * b), 75);
+    },
+    shield: (combo = 1) => {
+      const b = Math.min(1.35, 1 + combo * 0.04);
+      playTone(150, 'sawtooth', 0.14, 0.12, 70);
+      setTimeout(() => playTone(523 * b, 'triangle', 0.14, 0.12, 1046 * b), 60);
+      setTimeout(() => playTone(784 * b, 'sine', 0.18, 0.1, 1318 * b), 120);
+    },
+    wrong: () => {
+      playTone(195, 'sawtooth', 0.16, 0.12, 125);
+      setTimeout(() => playTone(140, 'square', 0.18, 0.08, 98), 85);
+    },
+    nudge: () => {
+      playTone(440, 'sine', 0.12, 0.06, 523);
+      setTimeout(() => playTone(523, 'sine', 0.16, 0.05), 100);
+    },
+    win: () => [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.22, 0.12), i * 80))
+  };
+
+  /* =========================================================================
+     0.5 THREE.JS 3D RAY-TRACED SHADER + PARTICLE BACKDROP
+     ========================================================================= */
+  const threeFX = {
+    active: false, pulse: 0, errFlash: 0, warp: 0,
+    targetColor: [0.22, 0.74, 0.97], curColor: [0.22, 0.74, 0.97]
+  };
+  function trigger3DPulse(kind = 'pos') {
+    if (kind === 'pos') { threeFX.pulse = 1.0; threeFX.warp = Math.min(2.6, threeFX.warp + 0.95); }
+    else if (kind === 'neg') { threeFX.errFlash = 1.0; }
+    else if (kind === 'click') { threeFX.pulse = Math.max(threeFX.pulse, 0.35); }
+  }
+  function set3DStageTheme(stageNum) {
+    const map = { 1: [0.22, 0.74, 0.97], 2: [0.75, 0.52, 0.99], 3: [0.98, 0.44, 0.52] };
+    threeFX.targetColor = map[stageNum] || map[1];
+  }
+  function initThreeScene() {
+    if (!window.THREE) return;
+    try {
+      const canvas = document.getElementById('threeBgCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.z = 26;
+
+      const rayUniforms = {
+        uTime: { value: 0 },
+        uRes: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+        uAccent: { value: new THREE.Vector3(0.22, 0.74, 0.97) },
+        uPulse: { value: 0 },
+        uErr: { value: 0 }
+      };
+      const rayMat = new THREE.ShaderMaterial({
+        uniforms: rayUniforms,
+        depthWrite: false,
+        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.999, 1.0); }`,
+        fragmentShader: `
+          precision mediump float;
+          uniform float uTime, uPulse, uErr;
+          uniform vec2 uRes;
+          uniform vec3 uAccent;
+          varying vec2 vUv;
+          float sdSphere(vec3 p, float r){ return length(p) - r; }
+          float sdTorus(vec3 p, vec2 t){ vec2 q = vec2(length(p.xz) - t.x, p.y); return length(q) - t.y; }
+          mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }
+          float mapScene(vec3 p){
+            vec3 q = p; q.xz *= rot(uTime * 0.25); q.xy *= rot(uTime * 0.18);
+            float sphere = sdSphere(q, 1.05 + 0.12 * sin(uTime * 2.0) + uPulse * 0.28);
+            float torus1 = sdTorus(q, vec2(1.95, 0.08 + uPulse * 0.04));
+            vec3 q2 = q; q2.yz *= rot(1.57);
+            float torus2 = sdTorus(q2, vec2(2.35, 0.06));
+            return min(sphere, min(torus1, torus2));
+          }
+          vec3 calcNormal(vec3 p){
+            vec2 e = vec2(0.005, -0.005);
+            return normalize(e.xyy*mapScene(p+e.xyy)+e.yyx*mapScene(p+e.yyx)+e.yxy*mapScene(p+e.yxy)+e.xxx*mapScene(p+e.xxx));
+          }
+          void main(){
+            vec2 uv = (gl_FragCoord.xy - 0.5 * uRes.xy) / min(uRes.x, uRes.y);
+            vec3 ro = vec3(0.0, 0.0, 5.4);
+            vec3 rd = normalize(vec3(uv, -1.35));
+            vec3 col = mix(vec3(0.02, 0.03, 0.09), vec3(0.05, 0.08, 0.18), 0.5 + 0.5 * uv.y);
+            col += uAccent * exp(-length(uv) * 2.1) * (0.22 + uPulse * 0.32);
+            float t = 0.0, glowAccum = 0.0;
+            bool hit = false;
+            for (int i = 0; i < 36; i++) {
+              vec3 p = ro + rd * t;
+              float d = mapScene(p);
+              glowAccum += 0.014 / (abs(d) + 0.08);
+              if (d < 0.008) { hit = true; break; }
+              if (t > 12.0) break;
+              t += d * 0.85;
+            }
+            if (hit) {
+              vec3 p = ro + rd * t, n = calcNormal(p);
+              vec3 ld = normalize(vec3(2.5, 3.0, 4.0));
+              float diff = max(dot(n, ld), 0.0);
+              float spec = pow(max(dot(reflect(-ld, n), -rd), 0.0), 28.0);
+              float fres = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+              col += uAccent * (diff * 0.35 + fres * 0.85) + vec3(1.0, 0.95, 0.85) * spec * 0.7;
+            }
+            float ringDist = abs(length(uv) - (1.05 - uPulse) * 1.15);
+            float shockwave = exp(-ringDist * 26.0) * uPulse * 0.9;
+            vec3 chroma = vec3(uAccent.r + 0.25 * sin(uTime * 1.7), uAccent.g, uAccent.b + 0.2 * cos(uTime * 1.3));
+            col += chroma * glowAccum * (0.18 + uPulse * 0.24) + vec3(1.0, 0.9, 0.55) * shockwave;
+            col = mix(col, vec3(0.85, 0.08, 0.24), uErr * 0.42);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), rayMat);
+      bgQuad.frustumCulled = false;
+      scene.add(bgQuad);
+
+      const pCount = 1400;
+      const pGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array(pCount * 3);
+      const colors = new Float32Array(pCount * 3);
+      for (let i = 0; i < pCount; i++) {
+        const radius = 6 + Math.random() * 34;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = (Math.random() - 0.5) * Math.PI;
+        positions[i * 3] = radius * Math.cos(theta) * Math.cos(phi);
+        positions[i * 3 + 1] = radius * Math.sin(phi) * 0.7;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 48;
+        const tint = Math.random();
+        colors[i * 3] = tint > 0.5 ? 0.45 : 0.85;
+        colors[i * 3 + 1] = tint > 0.5 ? 0.82 : 0.65;
+        colors[i * 3 + 2] = 1.0;
+      }
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      pGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const starField = new THREE.Points(pGeo, new THREE.PointsMaterial({
+        size: 0.24, vertexColors: true, transparent: true, opacity: 0.82,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      scene.add(starField);
+
+      const icoMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.14 });
+      const icoMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(7.2, 1), icoMat);
+      scene.add(icoMesh);
+
+      const gridFloor = new THREE.GridHelper(110, 36, 0x38bdf8, 0x1e3a8a);
+      gridFloor.position.y = -11.5; gridFloor.material.transparent = true; gridFloor.material.opacity = 0.28;
+      scene.add(gridFloor);
+
+      const gridCeil = new THREE.GridHelper(110, 36, 0xc084fc, 0x3b0764);
+      gridCeil.position.y = 11.5; gridCeil.material.transparent = true; gridCeil.material.opacity = 0.16;
+      scene.add(gridCeil);
+
+      let mouseX = 0, mouseY = 0;
+      window.addEventListener('pointermove', e => {
+        mouseX = (e.clientX / window.innerWidth - 0.5) * 2;
+        mouseY = (e.clientY / window.innerHeight - 0.5) * 2;
+      });
+
+      threeFX.active = true;
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        rayUniforms.uRes.value.set(window.innerWidth, window.innerHeight);
+      });
+
+      const clock = new THREE.Clock();
+      function animate3D() {
+        const dt = Math.min(0.05, clock.getDelta());
+        rayUniforms.uTime.value += dt * (1 + threeFX.warp * 0.65);
+        threeFX.pulse = Math.max(0, threeFX.pulse - dt * 2.2);
+        threeFX.errFlash = Math.max(0, threeFX.errFlash - dt * 2.5);
+        threeFX.warp = Math.max(0, threeFX.warp - dt * 1.6);
+        for (let k = 0; k < 3; k++) threeFX.curColor[k] += (threeFX.targetColor[k] - threeFX.curColor[k]) * 0.06;
+        rayUniforms.uAccent.value.set(...threeFX.curColor);
+        rayUniforms.uPulse.value = threeFX.pulse;
+        rayUniforms.uErr.value = threeFX.errFlash;
+
+        const posAttr = pGeo.attributes.position;
+        const speedZ = 3.2 + threeFX.warp * 18.0;
+        for (let i = 0; i < pCount; i++) {
+          let z = posAttr.getZ(i) + speedZ * dt;
+          if (z > 24) z = -24;
+          posAttr.setZ(i, z);
+        }
+        posAttr.needsUpdate = true;
+        starField.rotation.z += dt * (0.04 + threeFX.warp * 0.12);
+        icoMesh.rotation.x += dt * (0.12 + threeFX.warp * 0.35);
+        icoMesh.rotation.y += dt * (0.18 + threeFX.warp * 0.45);
+        icoMat.color.setRGB(...threeFX.curColor);
+        icoMat.opacity = 0.16 + threeFX.pulse * 0.28;
+
+        const gridStep = (rayUniforms.uTime.value * 2.4) % (110 / 36);
+        gridFloor.position.z = gridStep;
+        gridCeil.position.z = gridStep;
+        camera.position.x += (mouseX * 2.4 - camera.position.x) * 0.045;
+        camera.position.y += (-mouseY * 1.6 - camera.position.y) * 0.045;
+        camera.lookAt(0, 0, 0);
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate3D);
+      }
+      animate3D();
+    } catch (e) {}
+  }
+
+  /* =========================================================================
+     0.6 ULTRA-CONCISE FEEDBACK ENGINE
+     ========================================================================= */
+  const PRAISE = ['⚡ 漂亮！', '🔥 秒殺！', '💎 精準！', '🌟 滿分！'];
+  const ENCOURAGE = ['💪 再試一次', '🧭 換個角度', '🌱 差一點！'];
+
+  let calloutTimer = null;
+  let feedbackTimer = null;
+  let lastActionTime = performance.now();
+  let idleStage = 0;
+
+  function recordUserAction() {
+    lastActionTime = performance.now();
+    if (idleStage > 0) {
+      idleStage = 0;
+      const sf = document.getElementById('screenFeedback');
+      if (sf && sf.classList.contains('fb-idle')) sf.className = '';
+    }
+  }
+  function showCallout(text, kind = 'pos', duration = 1400) {
+    const el = document.getElementById('fxCallout');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `show ${kind}`;
+    clearTimeout(calloutTimer);
+    calloutTimer = setTimeout(() => el.classList.remove('show'), duration);
+  }
+  function flashScreen(kind = 'pos', duration = 380) {
+    const sf = document.getElementById('screenFeedback');
+    if (!sf) return;
+    sf.className = `fb-${kind}`;
+    clearTimeout(feedbackTimer);
+    if (kind !== 'idle') feedbackTimer = setTimeout(() => { sf.className = ''; }, duration);
+  }
+  function triggerPositiveFeedback(pts) {
+    recordUserAction();
+    trigger3DPulse('pos');
+    flashScreen('pos', 340);
+    const mult = getComboMult();
+    const msg = state.combo >= 6 ? `👑 連擊 x${mult.toFixed(1)} (+${pts})`
+      : state.combo >= 3 ? `🔥 連擊 x${mult.toFixed(1)} (+${pts})`
+      : `${PRAISE[Math.floor(Math.random() * PRAISE.length)]} +${pts}`;
+    showCallout(msg, 'pos', 1400);
+    const pop = document.createElement('div');
+    pop.className = 'float-score';
+    pop.textContent = `+${pts}` + (mult > 1 ? ` x${mult.toFixed(1)}` : '');
+    pop.style.left = `${lastPtrX}px`;
+    pop.style.top = `${Math.max(80, lastPtrY - 16)}px`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 860);
+  }
+  function triggerNegativeFeedback() {
+    recordUserAction();
+    trigger3DPulse('neg');
+    flashScreen('neg', 480);
+    const shell = document.getElementById('appShell');
+    if (shell) {
+      shell.classList.remove('shell-recoil');
+      void shell.offsetWidth;
+      shell.classList.add('shell-recoil');
+    }
+    showCallout(ENCOURAGE[Math.floor(Math.random() * ENCOURAGE.length)], 'neg', 1600);
+  }
+
+  setInterval(() => {
+    if (state.sessionOver || document.getElementById('modalBackdrop').classList.contains('open')) return;
+    const elapsed = (performance.now() - lastActionTime) / 1000;
+    if (elapsed >= 8 && idleStage === 0) {
+      idleStage = 1;
+      SFX.nudge();
+      flashScreen('idle');
+      showCallout('⏱ 思考中？可點「提示」', 'idle', 2200);
+    } else if (elapsed >= 16 && idleStage === 1) {
+      idleStage = 2;
+      SFX.nudge();
+      showCallout('💡 已自動亮起正解！', 'idle', 2400);
+      if (state.stage === 1) s1Hint(true);
+      else if (state.stage === 2) s2Highlight(true);
+      else if (state.stage === 3) finalHighlight(true);
+    }
+  }, 1000);
+
+  /* =========================================================================
+     1. NATIVE W3C MATHML RENDERER
+     ========================================================================= */
+  function escXml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function tokenizeLatex(src) {
+    const tokens = [];
+    let i = 0;
+    while (i < src.length) {
+      const ch = src[i];
+      if (/\s/.test(ch)) { i++; continue; }
+      if (ch === '\\') {
+        if (i + 1 < src.length && /[;,:! ]/.test(src[i + 1])) { tokens.push({ type: 'space', val: src[i + 1] }); i += 2; continue; }
+        let j = i + 1;
+        while (j < src.length && /[a-zA-Z]/.test(src[j])) j++;
+        const cmd = src.slice(i + 1, j);
+        if (cmd === 'text') {
+          while (j < src.length && /\s/.test(src[j])) j++;
+          if (src[j] === '{') {
+            let depth = 0, k = j;
+            while (k < src.length) {
+              if (src[k] === '{') depth++;
+              else if (src[k] === '}') { depth--; if (depth === 0) break; }
+              k++;
+            }
+            tokens.push({ type: 'text', val: src.slice(j + 1, k) });
+            i = k + 1; continue;
+          }
+        }
+        tokens.push({ type: 'cmd', val: cmd });
+        i = j; continue;
+      }
+      if ('{}[]^_'.includes(ch)) { tokens.push({ type: 'sym', val: ch }); i++; continue; }
+      if (/[0-9]/.test(ch)) {
+        let j = i;
+        while (j < src.length && /[0-9.]/.test(src[j])) j++;
+        tokens.push({ type: 'num', val: src.slice(i, j) });
+        i = j; continue;
+      }
+      if (/[a-zA-Z]/.test(ch)) { tokens.push({ type: 'id', val: ch }); i++; continue; }
+      tokens.push({ type: 'op', val: ch }); i++;
+    }
+    return tokens;
+  }
+  function parseMathML(tokens) {
+    let pos = 0;
+    function parseGroup() {
+      if (pos >= tokens.length) return '<mrow></mrow>';
+      if (tokens[pos].type === 'sym' && tokens[pos].val === '{') {
+        pos++;
+        const parts = [];
+        while (pos < tokens.length && !(tokens[pos].type === 'sym' && tokens[pos].val === '}')) parts.push(parseItem());
+        if (pos < tokens.length && tokens[pos].val === '}') pos++;
+        return parts.length === 1 ? parts[0] : `<mrow>${parts.join('')}</mrow>`;
+      }
+      return parseAtom();
+    }
+    function parseBracketOpt() {
+      if (pos < tokens.length && tokens[pos].type === 'sym' && tokens[pos].val === '[') {
+        pos++;
+        const parts = [];
+        while (pos < tokens.length && !(tokens[pos].type === 'sym' && tokens[pos].val === ']')) parts.push(parseItem());
+        if (pos < tokens.length && tokens[pos].val === ']') pos++;
+        return parts.length === 1 ? parts[0] : `<mrow>${parts.join('')}</mrow>`;
+      }
+      return null;
+    }
+    function openIsInterval(ch) { return ch === ')' || ch === ']'; }
+    function isCloseDelim(tok, closeCh) {
+      if (!tok) return false;
+      if ((tok.type === 'op' || tok.type === 'sym') && (tok.val === closeCh || (openIsInterval(closeCh) && (tok.val === ']' || tok.val === ')')))) return true;
+      if (tok.type === 'cmd' && (tok.val === 'right' || tok.val === 'big') && pos + 1 < tokens.length && tokens[pos + 1].val === closeCh) return true;
+      return false;
+    }
+    function parseDelimited(openCh, closeCh) {
+      const inner = [];
+      let actualClose = closeCh;
+      while (pos < tokens.length && !isCloseDelim(tokens[pos], closeCh)) inner.push(parseItem());
+      if (pos < tokens.length) {
+        if (tokens[pos].type === 'cmd' && (tokens[pos].val === 'right' || tokens[pos].val === 'big')) {
+          actualClose = tokens[pos + 1].val; pos += 2;
+        } else { actualClose = tokens[pos].val; pos += 1; }
+      }
+      return `<mrow><mo stretchy="true">${escXml(openCh)}</mo>${inner.join('')}<mo stretchy="true">${escXml(actualClose)}</mo></mrow>`;
+    }
+    function parseAtom() {
+      if (pos >= tokens.length) return '';
+      const t = tokens[pos++];
+      if (t.type === 'space') return '<mspace width="0.28em"/>';
+      if (t.type === 'text') return `<mtext>${escXml(t.val)}</mtext>`;
+      if (t.type === 'num') return `<mn>${escXml(t.val)}</mn>`;
+      if (t.type === 'id') return `<mi>${escXml(t.val)}</mi>`;
+      if (t.type === 'op') return t.val === '(' ? parseDelimited('(', ')') : `<mo>${escXml(t.val)}</mo>`;
+      if (t.type === 'sym') {
+        if (t.val === '{') { pos--; return parseGroup(); }
+        if (t.val === '[') return parseDelimited('[', ']');
+        return `<mo>${escXml(t.val)}</mo>`;
+      }
+      if (t.type === 'cmd') {
+        const c = t.val;
+        if (c === 'frac') { const num = parseGroup(), den = parseGroup(); return `<mfrac>${num}${den}</mfrac>`; }
+        if (c === 'sqrt') { const opt = parseBracketOpt(), body = parseGroup(); return opt ? `<mroot>${body}${opt}</mroot>` : `<msqrt>${body}</msqrt>`; }
+        if (c === 'left') {
+          if (pos < tokens.length) {
+            const openCh = tokens[pos++].val, inner = [];
+            let closeCh = openCh === '(' ? ')' : (openCh === '[' ? ']' : openCh);
+            while (pos < tokens.length) {
+              if (tokens[pos].type === 'cmd' && tokens[pos].val === 'right') { pos++; if (pos < tokens.length) closeCh = tokens[pos++].val; break; }
+              inner.push(parseItem());
+            }
+            return `<mrow><mo stretchy="true">${escXml(openCh)}</mo>${inner.join('')}<mo stretchy="true">${escXml(closeCh)}</mo></mrow>`;
+          }
+          return '';
+        }
+        if (c === 'right') return pos < tokens.length ? `<mo stretchy="true">${escXml(tokens[pos++].val)}</mo>` : '';
+        const symMap = {
+          cdot: '<mo>·</mo>', times: '<mo>×</mo>', pm: '<mo>±</mo>',
+          ge: '<mo>≥</mo>', le: '<mo>≤</mo>', neq: '<mo>≠</mo>',
+          cdots: '<mo>⋯</mo>', Rightarrow: '<mo>⇒</mo>'
+        };
+        if (symMap[c]) return symMap[c];
+        return `<mi>${escXml(c)}</mi>`;
+      }
+      return '';
+    }
+    function parseItem() {
+      let base = parseAtom(), sub = null, sup = null;
+      while (pos < tokens.length && tokens[pos].type === 'sym' && (tokens[pos].val === '^' || tokens[pos].val === '_')) {
+        const kind = tokens[pos++].val, arg = parseGroup();
+        if (kind === '_') sub = arg; else sup = arg;
+      }
+      if (sub && sup) return `<msubsup>${base}${sub}${sup}</msubsup>`;
+      if (sub) return `<msub>${base}${sub}</msub>`;
+      if (sup) return `<msup>${base}${sup}</msup>`;
+      return base;
+    }
+    const out = [];
+    while (pos < tokens.length) out.push(parseItem());
+    return out.join('');
+  }
+  function renderMath(latex) {
+    return `<math xmlns="http://www.w3.org/1998/Math/MathML" display="inline"><mrow>${parseMathML(tokenizeLatex(latex))}</mrow></math>`;
+  }
+  function renderInlineText(str) {
+    return String(str).replace(/\$([^$]+)\$/g, (_, tex) => renderMath(tex));
+  }
+
+  /* =========================================================================
+     2. GRADE 11 LIBERAL ARTS (5B) QUESTION POOLS — ULTRA-SHORT PROMPTS
+     ========================================================================= */
+  const SKILLS = [
+    '等差數列', '等比數列', '加法原理',
+    '乘法原理', '排列公式', '捆綁插空', '數學歸納'
+  ];
+
+  // S1: 等值連連看 (16 pairs grounded in 5B.md, all expressions unique)
+  const S1_PAIRS = [
+    { ids: ['Q1'], val: 'a4+a8', a: 'a_4+a_8', b: 'a_2+a_{10}', skill: '等差數列' },
+    { ids: ['Q2', 'Q7'], val: '12', a: '2+5\\times 2', b: '4\\times 3', skill: '等差數列' },
+    { ids: ['Q3'], val: '±6', a: '\\text{中項}(4,9)', b: '\\pm 6', skill: '等比數列' },
+    { ids: ['Q4', 'Q22'], val: '31', a: '2^5-1', b: '6+10+15', skill: '等比數列' },
+    { ids: ['Q5'], val: '9', a: '5+4', b: '9', skill: '加法原理' },
+    { ids: ['Q6', 'Q16'], val: '24', a: '3\\times 2\\times 4', b: 'A_4^3', skill: '乘法原理' },
+    { ids: ['Q8', 'Q24'], val: '20', a: 'A_5^2', b: '5\\times 4', skill: '排列公式' },
+    { ids: ['Q8'], val: '1', a: '0!', b: '1', skill: '排列公式' },
+    { ids: ['Q9'], val: '72', a: '3\\cdot A_4^4', b: '72', skill: '乘法原理' },
+    { ids: ['Q10'], val: '48', a: 'A_4^4\\cdot A_2^2', b: '48', skill: '捆綁插空' },
+    { ids: ['Q12'], val: '45', a: '3(2^4-1)', b: '45', skill: '等比數列' },
+    { ids: ['Q13'], val: '243', a: '3^5', b: '243', skill: '乘法原理' },
+    { ids: ['Q15'], val: '16', a: '4\\times 4', b: '16', skill: '乘法原理' },
+    { ids: ['Q16'], val: '56', a: '\\frac{A_8^8}{A_6^6}', b: '8\\times 7', skill: '排列公式' },
+    { ids: ['Q19', 'Q28'], val: '6', a: 'A_3^3', b: '3!', skill: '排列公式' },
+    { ids: ['Q24'], val: '80', a: 'A_5^2+A_5^3', b: '80', skill: '排列公式' }
+  ];
+
+  // S2: 滾動消除 (8 concept/method anchors, ultra-short tags)
+  const S2_ANCHORS = [
+    {
+      category: '計數', skill: '加法原理',
+      anchorTex: '\\text{分類加法}',
+      tip: '找 3 個：分類加法',
+      targets: [
+        { id: 'Q5', tex: '\\text{任取 1 本書}', okMsg: '單取 1 本用加法' },
+        { id: 'Q22', tex: '\\text{任選 1 種早餐}', okMsg: '三類相加' },
+        { id: 'Q14', tex: '\\text{經乙或直達丙}', okMsg: '兩類路線相加' }
+      ],
+      decoys: [
+        { tex: '\\text{上下各取 1 本}', errMsg: '兩步用乘法' },
+        { tex: '\\text{各選 1 種早餐}', errMsg: '三步用乘法' },
+        { tex: '\\text{進一門出另門}', errMsg: '進出分兩步' },
+        { tex: '\\text{5人報3小組}', errMsg: '分 5 步相乘' },
+        { tex: '\\text{括號展開項數}', errMsg: '各選 1 項相乘' }
+      ]
+    },
+    {
+      category: '計數', skill: '乘法原理',
+      anchorTex: '\\text{分步乘法}',
+      tip: '找 3 個：分步乘法',
+      targets: [
+        { id: 'Q5', tex: '\\text{上下各取 1 本}', okMsg: '兩步相乘' },
+        { id: 'Q7', tex: '\\text{進一門出另門}', okMsg: '$4\\times 3=12$' },
+        { id: 'Q6', tex: '\\text{三括號展開項}', okMsg: '$3\\times 2\\times 4$' }
+      ],
+      decoys: [
+        { tex: '\\text{任取 1 本書}', errMsg: '分類用加法' },
+        { tex: '\\text{任選 1 種早餐}', errMsg: '分類用加法' },
+        { tex: 'a_4+a_8=16', errMsg: '等差性質' },
+        { tex: 'G^2=ab', errMsg: '等比中項' },
+        { tex: '\\text{兩類路線合計}', errMsg: '分類用加法' }
+      ]
+    },
+    {
+      category: '數列', skill: '等差數列',
+      anchorTex: '\\text{等差公式}',
+      tip: '找 3 個：等差公式',
+      targets: [
+        { id: 'Q21', tex: 'a_n=a_1+(n-1)d', okMsg: '等差通項' },
+        { id: 'Q11', tex: 'a_7-a_3=4d', okMsg: '下標差＝公差倍數' },
+        { id: 'Q2', tex: 'S_n=na_1+\\frac{n(n-1)}{2}d', okMsg: '等差前 $n$ 項和' }
+      ],
+      decoys: [
+        { tex: 'a_n=a_1q^{n-1}', errMsg: '這是等比通項' },
+        { tex: 'G^2=ab', errMsg: '這是等比中項' },
+        { tex: 'a_6=a_1+6d', errMsg: '應為 $a_1+5d$' },
+        { tex: 'S_n=\\frac{a_1(q^n-1)}{q-1}', errMsg: '這是等比求和' },
+        { tex: 'a_m\\cdot a_n=a_p\\cdot a_q', errMsg: '等差是相加相等' }
+      ]
+    },
+    {
+      category: '數列', skill: '等比數列',
+      anchorTex: '\\text{等比性質}',
+      tip: '找 3 個：等比性質',
+      targets: [
+        { id: 'Q3', tex: 'G^2=ab', okMsg: '等比中項' },
+        { id: 'Q12', tex: 'a_4=a_1q^3', okMsg: '等比通項' },
+        { id: 'Q20', tex: '\\text{只描點不連線}', okMsg: '定義域為正整數' }
+      ],
+      decoys: [
+        { tex: 'G=\\frac{a+b}{2}', errMsg: '這是等差中項' },
+        { tex: 'a_4=a_1q^4', errMsg: '應為 $q^{4-1}=q^3$' },
+        { tex: '\\text{平滑曲線相連}', errMsg: '數列為孤立點' },
+        { tex: '4\\text{與}9\\text{中項僅}6', errMsg: '漏了 $-6$' },
+        { tex: 'a_4=a_1+3d', errMsg: '這是等差通項' }
+      ]
+    },
+    {
+      category: '排列', skill: '排列公式',
+      anchorTex: '\\text{正確排列式}',
+      tip: '找 3 個：正確排列式',
+      targets: [
+        { id: 'Q8', tex: 'A_5^2=20', okMsg: '$5\\times 4=20$' },
+        { id: 'Q8', tex: '0!=1', okMsg: '階乘規定' },
+        { id: 'Q8', tex: 'A_6^6=6!', okMsg: '全排列定義' }
+      ],
+      decoys: [
+        { tex: 'A_8^3=8\\times 7\\times 6\\times 5', errMsg: '多乘了 $5$' },
+        { tex: '0!=0', errMsg: '規定 $0!=1$' },
+        { tex: 'A_4^3=4\\times 3', errMsg: '少乘了 $2$' },
+        { tex: 'A_n^2=n^2', errMsg: '應為 $n(n-1)$' },
+        { tex: '\\frac{8!}{6!}=\\frac{8}{6}', errMsg: '應為 $8\\times 7=56$' }
+      ]
+    },
+    {
+      category: '排列', skill: '捆綁插空',
+      anchorTex: '\\text{排隊策略}',
+      tip: '找 3 個：正確策略',
+      targets: [
+        { id: 'Q10', tex: '\\text{相鄰用捆綁法}', okMsg: '捆綁再鬆綁' },
+        { id: 'Q18', tex: '\\text{不相鄰用插空}', okMsg: '先排無限制項' },
+        { id: 'Q9', tex: '\\text{奇數先排個位}', okMsg: '特殊位優先' }
+      ],
+      decoys: [
+        { tex: '\\text{相鄰用插空法}', errMsg: '相鄰用捆綁' },
+        { tex: '\\text{不相鄰用捆綁}', errMsg: '不相鄰用插空' },
+        { tex: '\\text{奇數先排萬位}', errMsg: '應先排個位' },
+        { tex: '\\text{捆綁免排內部}', errMsg: '須乘內部排列' },
+        { tex: '4\\text{女僅}4\\text{空位}', errMsg: '含兩端共 $5$ 空位' }
+      ]
+    },
+    {
+      category: '速算', skill: '乘法原理',
+      anchorTex: '24',
+      tip: '找 3 個：等於 $24$',
+      targets: [
+        { id: 'Q6', tex: '3\\times 2\\times 4', okMsg: '積為 $24$' },
+        { id: 'Q12', tex: '3\\times 2^3', okMsg: '$3\\times 8=24$' },
+        { id: 'Q17', tex: 'A_4^4', okMsg: '$4!=24$' }
+      ],
+      decoys: [
+        { tex: 'A_5^2', errMsg: '等於 $20$' },
+        { tex: '4\\times 3', errMsg: '等於 $12$' },
+        { tex: '4\\times 4', errMsg: '等於 $16$' },
+        { tex: '3\\times 2^4', errMsg: '等於 $48$' },
+        { tex: '4+3+2+1', errMsg: '等於 $10$' }
+      ]
+    },
+    {
+      category: '數列', skill: '等差數列',
+      anchorTex: 'd = 2',
+      tip: '找 3 個：公差 $d = 2$',
+      targets: [
+        { id: 'Q2', tex: '6+3d=12', okMsg: '$3d=6 \\Rightarrow d=2$' },
+        { id: 'Q11', tex: 'a_7-a_3=8', okMsg: '$4d=8 \\Rightarrow d=2$' },
+        { id: 'Q21', tex: '-21+3d=-15', okMsg: '$3d=6 \\Rightarrow d=2$' }
+      ],
+      decoys: [
+        { tex: '2d=1', errMsg: '$d=\\frac{1}{2}$' },
+        { tex: '6+2d=0', errMsg: '$d=-3$' },
+        { tex: '4d=4', errMsg: '$d=1$' },
+        { tex: '3d=9', errMsg: '$d=3$' },
+        { tex: 'a_4-a_2=2', errMsg: '$2d=2 \\Rightarrow d=1$' }
+      ]
+    }
+  ];
+
+  // S3: 決戰剝殼 (4 Multi-Step Bosses from 5B.md, ultra-short cues)
+  const S3_BOSSES = [
+    {
+      name: '決戰 1 · 數學歸納法', skill: '數學歸納',
+      steps: [
+        {
+          id: 'Q23', eq: '1+5+\\cdots+(4n-3)=n(2n-1)',
+          q: '奠基：檢驗 $n=1$',
+          ok: { tex: '\\text{左}=1,\\;\\text{右}=1', msg: '$n=1$ 成立' },
+          decoys: [
+            { tex: '\\text{左}=1,\\;\\text{右}=3', msg: '$1(2-1)=1$' },
+            { tex: '\\text{左}=5,\\;\\text{右}=1', msg: '首項為 $1$' },
+            { tex: '\\text{左}=4,\\;\\text{右}=2', msg: '$4(1)-3=1$' },
+            { tex: '\\text{不成立}', msg: '左右均為 $1$' },
+            { tex: '\\text{左}=1,\\;\\text{右}=0', msg: '$2(1)-1=1$' }
+          ]
+        },
+        {
+          id: 'Q23', eq: 'n=k+1\\text{ 末項：}4(k+1)-3',
+          q: '化簡新增末項',
+          ok: { tex: '4k+1', msg: '$4k+4-3=4k+1$' },
+          decoys: [
+            { tex: '4k-2', msg: '$4-3=+1$' },
+            { tex: '4k+3', msg: '$4-3=1$' },
+            { tex: '4k-1', msg: '$4-3=+1$' },
+            { tex: '4k+4', msg: '忘了減 $3$' },
+            { tex: 'k+1', msg: '係數是 $4$' }
+          ]
+        },
+        {
+          id: 'Q23', eq: 'k(2k-1)+(4k+1)',
+          q: '展開並合併',
+          ok: { tex: '2k^2+3k+1', msg: '$-k+4k=3k$' },
+          decoys: [
+            { tex: '2k^2+5k+1', msg: '$-k+4k=3k$' },
+            { tex: '2k^2+3k-1', msg: '常數項 $+1$' },
+            { tex: '2k^2-3k+1', msg: '應為 $+3k$' },
+            { tex: 'k^2+3k+1', msg: '係數是 $2k^2$' },
+            { tex: '2k^2+4k+1', msg: '漏了 $-k$' }
+          ]
+        },
+        {
+          id: 'Q23', eq: '2k^2+3k+1',
+          q: '配湊 $n=k+1$ 右式',
+          ok: { tex: '(k+1)[2(k+1)-1]', msg: '歸納過渡得證！' },
+          decoys: [
+            { tex: '(k+1)(2k+3)', msg: '常數項不合' },
+            { tex: '(k+2)(2k+1)', msg: '一次項係數不合' },
+            { tex: '(k+1)[2(k+1)+1]', msg: '應為 $-1$' },
+            { tex: 'k(2k+3)+1', msg: '未因式分解' },
+            { tex: '(k-1)(2k-1)', msg: '全正號' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 2 · 排列方程', skill: '排列公式',
+      steps: [
+        {
+          id: 'Q25', eq: 'A_n^2 = 30',
+          q: '展開排列數',
+          ok: { tex: 'n(n-1)=30', msg: '連乘 2 項' },
+          decoys: [
+            { tex: 'n^2=30', msg: '應為 $n(n-1)$' },
+            { tex: 'n(n+1)=30', msg: '往下遞減' },
+            { tex: 'n(n-1)(n-2)=30', msg: '只需乘 2 項' },
+            { tex: '2n=30', msg: '非乘法' },
+            { tex: 'n!=30', msg: '非全排列' }
+          ]
+        },
+        {
+          id: 'Q25', eq: '(n-6)(n+5)=0,\\; n\\ge 2',
+          q: '捨根求 $n$',
+          ok: { tex: 'n=6', msg: '捨去 $-5$' },
+          decoys: [
+            { tex: 'n=6\\text{ 或 }-5', msg: '須滿足 $n\\ge 2$' },
+            { tex: 'n=5', msg: '$5\\times 4=20$' },
+            { tex: 'n=-5', msg: '須為正整數' },
+            { tex: 'n=7', msg: '$7\\times 6=42$' },
+            { tex: 'n=15', msg: '$6\\times 5=30$' }
+          ]
+        },
+        {
+          id: 'Q25', eq: 'A_{2n}^3 = 10A_n^3\\;(n\\ge 3)',
+          q: '展開約去 $2n(n-1)$',
+          ok: { tex: '2(2n-1)=5(n-2)', msg: '約分成功' },
+          decoys: [
+            { tex: '2n-1=5(n-2)', msg: '左邊剩係數 $2$' },
+            { tex: '4(2n-1)=10(n-1)', msg: '右邊剩 $n-2$' },
+            { tex: '2(2n-1)=10(n-2)', msg: '右邊也除 $2$' },
+            { tex: '2n-1=10(n-2)', msg: '兩邊同除 $2$' },
+            { tex: '2(2n-2)=5(n-2)', msg: '已約去 $n-1$' }
+          ]
+        },
+        {
+          id: 'Q25', eq: '4n-2 = 5n-10',
+          q: '解出 $n$',
+          ok: { tex: 'n=8', msg: '滿足 $n\\ge 3$！' },
+          decoys: [
+            { tex: 'n=6', msg: '$10-2=8$' },
+            { tex: 'n=12', msg: '移項變號' },
+            { tex: 'n=-8', msg: '正整數 $8$' },
+            { tex: 'n=4', msg: '$n=8$' },
+            { tex: 'n=2', msg: '須 $n\\ge 3$' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 3 · 等比求和', skill: '等比數列',
+      steps: [
+        {
+          id: 'Q26', eq: 'a_1=1,\\; S_3=\\frac{3}{4}',
+          q: '整理 $1+q+q^2=\\frac{3}{4}$',
+          ok: { tex: 'q^2+q+\\frac{1}{4}=0', msg: '$1-\\frac{3}{4}=\\frac{1}{4}$' },
+          decoys: [
+            { tex: 'q^2+q-\\frac{1}{4}=0', msg: '$1-\\frac{3}{4}=+\\frac{1}{4}$' },
+            { tex: 'q^2+q+\\frac{3}{4}=0', msg: '移項須相減' },
+            { tex: 'q^2+q-\\frac{3}{4}=0', msg: '漏了首項 $1$' },
+            { tex: 'q^2+\\frac{1}{4}=0', msg: '漏了 $+q$' },
+            { tex: '1+3q=\\frac{3}{4}', msg: '等比非等差' }
+          ]
+        },
+        {
+          id: 'Q26', eq: '\\left(q+\\frac{1}{2}\\right)^2=0',
+          q: '求出公比 $q$',
+          ok: { tex: 'q=-\\frac{1}{2}', msg: '完全平方根' },
+          decoys: [
+            { tex: 'q=\\frac{1}{2}', msg: '移項變負' },
+            { tex: 'q=-\\frac{1}{4}', msg: '是 $-\\frac{1}{2}$' },
+            { tex: 'q=\\pm\\frac{1}{2}', msg: '只有重根 $-\\frac{1}{2}$' },
+            { tex: 'q=-1', msg: '是 $-\\frac{1}{2}$' },
+            { tex: 'q=0', msg: '公比不為 $0$' }
+          ]
+        },
+        {
+          id: 'Q26', eq: 'a_4 = 1\\cdot\\left(-\\frac{1}{2}\\right)^3',
+          q: '計算 $a_4$',
+          ok: { tex: '-\\frac{1}{8}', msg: '奇次冪為負' },
+          decoys: [
+            { tex: '\\frac{1}{8}', msg: '負數三次方為負' },
+            { tex: '-\\frac{1}{4}', msg: '$2^3=8$' },
+            { tex: '-\\frac{1}{6}', msg: '$2^3=8$' },
+            { tex: '-\\frac{1}{16}', msg: '是三次方' },
+            { tex: '\\frac{1}{4}', msg: '負且分母為 $8$' }
+          ]
+        },
+        {
+          id: 'Q26', eq: 'S_4 = S_3 + a_4 = \\frac{3}{4} - \\frac{1}{8}',
+          q: '通分求 $S_4$',
+          ok: { tex: '\\frac{5}{8}', msg: '$\\frac{6}{8}-\\frac{1}{8}=\\frac{5}{8}$！' },
+          decoys: [
+            { tex: '\\frac{7}{8}', msg: '是減 $\\frac{1}{8}$' },
+            { tex: '\\frac{1}{2}', msg: '$\\frac{6-1}{8}=\\frac{5}{8}$' },
+            { tex: '\\frac{3}{8}', msg: '$\\frac{3}{4}=\\frac{6}{8}$' },
+            { tex: '\\frac{2}{4}', msg: '分母須通分為 $8$' },
+            { tex: '\\frac{5}{4}', msg: '分母是 $8$' }
+          ]
+        }
+      ]
+    },
+    {
+      name: '決戰 4 · 插空與捆綁', skill: '捆綁插空',
+      steps: [
+        {
+          id: 'Q18', eq: '4\\text{ 女 }3\\text{ 男，男不連排}',
+          q: '先排 4 女＋算空位',
+          ok: { tex: 'A_4^4=24,\\; 5\\text{ 空位}', msg: '含兩端共 $5$ 空位' },
+          decoys: [
+            { tex: 'A_4^4=24,\\; 3\\text{ 空位}', msg: '漏了兩端' },
+            { tex: 'A_4^4=24,\\; 4\\text{ 空位}', msg: '$4+1=5$ 空位' },
+            { tex: 'A_3^3=6,\\; 4\\text{ 空位}', msg: '應先排女孩' },
+            { tex: 'A_7^7', msg: '未限制不相鄰' },
+            { tex: 'A_4^3=24,\\; 5\\text{ 空位}', msg: '全排列是 $A_4^4$' }
+          ]
+        },
+        {
+          id: 'Q18', eq: '24 \\times A_5^3',
+          q: '計算總排列數',
+          ok: { tex: '1440', msg: '$24\\times 60=1440$' },
+          decoys: [
+            { tex: '84', msg: '用乘法非加法' },
+            { tex: '480', msg: '$A_5^3=60$ 非 $20$' },
+            { tex: '720', msg: '$24\\times 60=1440$' },
+            { tex: '144', msg: '少一個 $0$' },
+            { tex: '2880', msg: '$24\\times 60=1440$' }
+          ]
+        },
+        {
+          id: 'Q28', eq: '3\\text{ 個三口之家各坐一起}',
+          q: '整體 × 各家內部',
+          ok: { tex: 'A_3^3 \\times (A_3^3)^3', msg: '$6\\times 6^3$' },
+          decoys: [
+            { tex: 'A_3^3 \\times 3', msg: '每家內部 $6$ 種' },
+            { tex: 'A_3^3 + 6^3', msg: '分步用乘法' },
+            { tex: '3 \\times 6^3', msg: '整體排法 $3!=6$' },
+            { tex: 'A_9^9', msg: '未捆綁家庭' },
+            { tex: '6 \\times 18', msg: '內部是 $6^3=216$' }
+          ]
+        },
+        {
+          id: 'Q28', eq: '6 \\times 216',
+          q: '計算總坐法數',
+          ok: { tex: '1296', msg: '全部決戰通關！' },
+          decoys: [
+            { tex: '222', msg: '用乘法非加法' },
+            { tex: '648', msg: '$6\\times 216=1296$' },
+            { tex: '1260', msg: '$6\\times 6=36$' },
+            { tex: '1080', msg: '$6\\times 216=1296$' },
+            { tex: '216', msg: '忘了乘整體 $6$' }
+          ]
+        }
+      ]
+    }
+  ];
+
+  /* =========================================================================
+     3. GLOBAL STATE & PERSISTENCE
+     ========================================================================= */
+  const STORAGE_KEY = 'math_5b_arcade_v1';
+  const SESSION_LIMIT_SEC = 600;
+  const SKIP_PENALTY_A = 100; // 越級扣分基數：跳S2扣A(100)，跳S3扣A×5(500)
+  const state = {
+    stage: 1, score: 0, rawScore: 0, bonusScore: 0, penaltyScore: 0, hintCount: 0,
+    hits: 0, misses: 0,
+    timeLeftSec: SESSION_LIMIT_SEC, sessionOver: false, sessionTimerId: null,
+    combo: 0, comboTimer: 0, comboMaxTime: 12000,
+    mastered: new Set(),
+    skillStats: Object.fromEntries(SKILLS.map(s => [s, { ok: 0, err: 0 }])),
+    stageCleared: { 1: false, 2: false, 3: false }
+  };
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.mastered)) parsed.mastered.forEach(id => state.mastered.add(id));
+        if (parsed.skillStats) for (const k of SKILLS) if (parsed.skillStats[k]) state.skillStats[k] = parsed.skillStats[k];
+      }
+    } catch (_) {}
+  }
+  function saveProgress() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ mastered: Array.from(state.mastered), skillStats: state.skillStats })); } catch (_) {}
+  }
+  loadProgress();
+
+  function markMastered(ids, skill) {
+    (Array.isArray(ids) ? ids : [ids]).forEach(id => state.mastered.add(id));
+    if (skill && state.skillStats[skill]) state.skillStats[skill].ok++;
+    saveProgress();
+    document.getElementById('dexCount').textContent = state.mastered.size;
+  }
+  function markError(skill) {
+    if (skill && state.skillStats[skill]) state.skillStats[skill].err++;
+    saveProgress();
+  }
+  function getComboMult() {
+    if (state.combo >= 10) return 2.0;
+    if (state.combo >= 6) return 1.5;
+    if (state.combo >= 3) return 1.2;
+    return 1.0;
+  }
+  function computeCompositeMetrics() {
+    const totalClicks = state.hits + state.misses;
+    const accRate = totalClicks === 0 ? 1 : state.hits / totalClicks;
+    const errRate = totalClicks === 0 ? 0 : state.misses / totalClicks;
+    const elapsedSec = SESSION_LIMIT_SEC - state.timeLeftSec;
+    const timeFactor = Math.max(0.85, 1.25 - (elapsedSec / SESSION_LIMIT_SEC) * 0.4);
+    const accFactor = Math.max(0.40, 0.50 + accRate * 0.70 - errRate * 0.40);
+    const timeBonus = state.hits > 0 ? Math.round(state.timeLeftSec * 1.5 * accRate) : 0;
+    const netAdj = state.bonusScore - state.penaltyScore;
+    const compositeScore = Math.max(0, Math.round(state.rawScore * accFactor * timeFactor) + timeBonus + netAdj);
+    let grade = 'C 達標';
+    if (accRate >= 0.9 && compositeScore >= 4500) grade = 'S 傳奇大師';
+    else if (accRate >= 0.8 && compositeScore >= 3000) grade = 'A 優秀尖兵';
+    else if (accRate >= 0.65 && compositeScore >= 1600) grade = 'B 穩健表現';
+    return { totalClicks, accRate, errRate, elapsedSec, timeFactor, accFactor, timeBonus, netAdj, compositeScore, grade };
+  }
+  function applyScoreAdjustment(delta, label) {
+    if (state.sessionOver) return;
+    if (delta >= 0) state.bonusScore += delta;
+    else state.penaltyScore += Math.abs(delta);
+    state.score = computeCompositeMetrics().compositeScore;
+    updateHUD();
+    const pop = document.createElement('div');
+    pop.className = 'float-score';
+    pop.style.color = delta >= 0 ? '#4ade80' : '#fb7185';
+    pop.textContent = (delta >= 0 ? `+${delta}` : `${delta}`) + (label ? ` ${label}` : '');
+    pop.style.left = `${lastPtrX}px`;
+    pop.style.top = `${Math.max(80, lastPtrY - 16)}px`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 860);
+  }
+  function addScore(base) {
+    if (state.sessionOver) return;
+    state.hits++;
+    state.combo++;
+    state.comboTimer = state.comboMaxTime;
+    state.rawScore += Math.round(base * getComboMult());
+    const prevScore = state.score;
+    state.score = computeCompositeMetrics().compositeScore;
+    const delta = Math.max(10, state.score - prevScore);
+    updateHUD();
+    triggerPositiveFeedback(delta);
+  }
+  function resetCombo() {
+    if (state.sessionOver) return;
+    state.misses++;
+    state.combo = 0;
+    state.comboTimer = 0;
+    state.score = computeCompositeMetrics().compositeScore;
+    updateHUD();
+    triggerNegativeFeedback();
+  }
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  }
+  function updateTimerHUD() {
+    const pill = document.getElementById('timerPill');
+    if (!pill) return;
+    pill.textContent = `⏱ ${formatMMSS(state.timeLeftSec)}`;
+    pill.className = 'metric-pill timer' + (state.timeLeftSec <= 60 ? ' danger' : (state.timeLeftSec <= 120 ? ' warn' : ''));
+  }
+  function startSessionTimer() {
+    if (state.sessionTimerId) clearInterval(state.sessionTimerId);
+    state.sessionOver = false;
+    updateTimerHUD();
+    state.sessionTimerId = setInterval(() => {
+      if (state.sessionOver) return;
+      state.timeLeftSec = Math.max(0, state.timeLeftSec - 1);
+      updateTimerHUD();
+      if (state.timeLeftSec === 0) {
+        state.sessionOver = true;
+        clearInterval(state.sessionTimerId);
+        state.sessionTimerId = null;
+        clearTimers();
+        SFX.wrong();
+        openSummaryModal(true);
+      }
+    }, 1000);
+  }
+  function resetFullSession() {
+    state.score = 0; state.rawScore = 0; state.bonusScore = 0; state.penaltyScore = 0; state.hintCount = 0; state.hits = 0; state.misses = 0;
+    state.combo = 0; state.comboTimer = 0; state.timeLeftSec = SESSION_LIMIT_SEC;
+    state.stageCleared = { 1: false, 2: false, 3: false };
+    startSessionTimer();
+    updateHUD();
+    switchStage(1, true);
+  }
+
+  /* =========================================================================
+     4. CANVAS FX LAYER
+     ========================================================================= */
+  const fxCanvas = document.getElementById('fxCanvas');
+  const fxCtx = fxCanvas.getContext('2d');
+  const particles = [], bolts = [], rings = [];
+
+  function fitTileContents() {
+    document.querySelectorAll('#gridBoard .tile > span:not(.tile-tag):not(.tile-val-badge), #finalChoicesGrid .final-choice-card > span:not(.final-key-tag)').forEach(span => {
+      span.style.transform = '';
+      span.style.display = 'inline-block';
+      span.style.whiteSpace = 'nowrap';
+      const parent = span.parentElement;
+      if (!parent) return;
+      const availW = Math.max(24, parent.clientWidth - 14);
+      const availH = Math.max(24, parent.clientHeight - 16);
+      const w = span.scrollWidth;
+      const h = span.scrollHeight;
+      if (w > 0 && h > 0 && (w > availW || h > availH)) {
+        const scale = Math.min(availW / w, availH / h, 1);
+        span.style.transform = `scale(${scale.toFixed(3)})`;
+        span.style.transformOrigin = 'center center';
+      }
+    });
+  }
+
+  function resizeCanvas() {
+    const rect = document.getElementById('boardFrame').getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    fxCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    fxCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitTileContents();
+  }
+  function getTileCenter(el) {
+    const f = document.getElementById('boardFrame').getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    return { x: r.left - f.left + r.width / 2, y: r.top - f.top + r.height / 2 };
+  }
+  function spawnBurst(x, y, color = '#38bdf8', count = 18) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 1.6 + Math.random() * 4.2;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color, r: 2 + Math.random() * 3 });
+    }
+    rings.push({ x, y, r: 8, maxR: 54, life: 1, color });
+  }
+  function spawnLightning(p1, p2, color = '#38bdf8') {
+    const pts = [p1];
+    for (let i = 1; i < 6; i++) {
+      const t = i / 6;
+      pts.push({ x: p1.x + (p2.x - p1.x) * t + (Math.random() - 0.5) * 22, y: p1.y + (p2.y - p1.y) * t + (Math.random() - 0.5) * 22 });
+    }
+    pts.push(p2);
+    bolts.push({ pts, life: 1, color });
+    spawnBurst(p1.x, p1.y, color, 12);
+    spawnBurst(p2.x, p2.y, color, 12);
+  }
+
+  let lastFrame = performance.now();
+  function fxLoop(now) {
+    const dt = Math.min(50, now - lastFrame);
+    lastFrame = now;
+    if (state.comboTimer > 0) {
+      state.comboTimer = Math.max(0, state.comboTimer - dt);
+      if (state.comboTimer === 0) { state.combo = 0; updateHUD(); }
+      document.getElementById('comboBar').style.width = `${(state.comboTimer / state.comboMaxTime) * 100}%`;
+    }
+    const rect = document.getElementById('boardFrame').getBoundingClientRect();
+    fxCtx.clearRect(0, 0, rect.width, rect.height);
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i]; b.life -= dt / 340;
+      if (b.life <= 0) { bolts.splice(i, 1); continue; }
+      fxCtx.save(); fxCtx.globalAlpha = b.life; fxCtx.strokeStyle = b.color; fxCtx.lineWidth = 4;
+      fxCtx.shadowColor = b.color; fxCtx.shadowBlur = 14;
+      fxCtx.beginPath();
+      b.pts.forEach((p, idx) => idx === 0 ? fxCtx.moveTo(p.x, p.y) : fxCtx.lineTo(p.x, p.y));
+      fxCtx.stroke(); fxCtx.strokeStyle = '#fff'; fxCtx.lineWidth = 1.6; fxCtx.stroke(); fxCtx.restore();
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const rg = rings[i]; rg.life -= dt / 360; rg.r += (rg.maxR - rg.r) * 0.14;
+      if (rg.life <= 0) { rings.splice(i, 1); continue; }
+      fxCtx.save(); fxCtx.globalAlpha = rg.life * 0.7; fxCtx.strokeStyle = rg.color; fxCtx.lineWidth = 2.5;
+      fxCtx.beginPath(); fxCtx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); fxCtx.stroke(); fxCtx.restore();
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.life -= dt / 460; p.x += p.vx; p.y += p.vy; p.vy += 0.08;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      fxCtx.save(); fxCtx.globalAlpha = p.life; fxCtx.fillStyle = p.color;
+      fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2); fxCtx.fill(); fxCtx.restore();
+    }
+    requestAnimationFrame(fxLoop);
+  }
+
+  /* =========================================================================
+     5. HUD HELPERS
+     ========================================================================= */
+  let toastTimer = null;
+  function showDiag(msg, isGood = false) {
+    const el = document.getElementById('diagToast');
+    el.innerHTML = renderInlineText(msg);
+    el.className = 'diag-toast show' + (isGood ? ' good' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+  function setMission(htmlStr) { document.getElementById('missionText').innerHTML = renderInlineText(htmlStr); }
+  function setProgress(label, current, total) {
+    document.getElementById('stageProgressLabel').textContent = `${label} ${current}/${total}`;
+    document.getElementById('stageProgressBar').style.width = `${total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0}%`;
+  }
+  function updateHUD() {
+    document.getElementById('comboPill').textContent = `🔥 x${getComboMult().toFixed(1)}`;
+    document.getElementById('scorePill').textContent = `⭐ ${state.score}`;
+    document.getElementById('dexCount').textContent = state.mastered.size;
+  }
+  function setControls(btns) {
+    const grid = document.getElementById('controlsGrid');
+    grid.innerHTML = '';
+    btns.forEach(b => {
+      const el = document.createElement('button');
+      el.className = 'ctrl-btn' + (b.primary ? ' primary' : '');
+      el.innerHTML = b.label;
+      el.addEventListener('click', b.onClick);
+      grid.appendChild(el);
+    });
+  }
+
+  /* =========================================================================
+     6. STAGE 1: 等值連連看
+     ========================================================================= */
+  const s1 = { tiles: [], selectedIdx: null, matchedPairs: 0, totalPairs: 8 };
+
+  function startStage1() {
+    clearTimers();
+    const shuffled = [...S1_PAIRS].sort(() => Math.random() - 0.5);
+    const valCounts = {}, chosen = [];
+    for (const p of shuffled) {
+      if (chosen.length >= 8) break;
+      valCounts[p.val] = (valCounts[p.val] || 0) + 1;
+      if (valCounts[p.val] <= 2) chosen.push(p);
+    }
+    s1.totalPairs = chosen.length;
+    s1.matchedPairs = 0;
+    s1.selectedIdx = null;
+
+    const rawTiles = [];
+    chosen.forEach((p, pairIdx) => {
+      rawTiles.push({ uid: `${pairIdx}a`, val: p.val, tex: p.a, ids: p.ids, skill: p.skill, matched: false });
+      rawTiles.push({ uid: `${pairIdx}b`, val: p.val, tex: p.b, ids: p.ids, skill: p.skill, matched: false });
+    });
+    s1.tiles = rawTiles.sort(() => Math.random() - 0.5);
+
+    setMission('⚡ 點兩個等值方塊消除');
+    setProgress('S1', 0, s1.totalPairs);
+    setControls([
+      { label: '💡 提示 (-50)', onClick: () => s1Hint(false) },
+      { label: '🔀 洗牌', onClick: () => { SFX.click(); s1.tiles.sort(() => Math.random() - 0.5); s1.selectedIdx = null; renderStage1(); } },
+      { label: '🔄 重開', onClick: () => { SFX.click(); startStage1(); } },
+      { label: state.stageCleared[1] ? 'S2 滾動 ▶' : `🔒 跳S2 (-${SKIP_PENALTY_A})`, primary: true, onClick: () => switchStage(2) }
+    ]);
+    renderStage1();
+  }
+
+  function renderStage1() {
+    const board = document.getElementById('gridBoard');
+    board.className = 'grid-board grid-4x4';
+    board.innerHTML = '';
+    s1.tiles.forEach((t, idx) => {
+      const div = document.createElement('button');
+      div.className = 'tile' + (t.matched ? ' matched' : '') + (s1.selectedIdx === idx ? ' selected' : '') + (t.tex.length > 15 ? ' compact-math' : '');
+      div.dataset.idx = idx;
+      div.innerHTML = `<span class="tile-tag">${idx + 1}</span><span>${renderMath(t.tex)}</span>`;
+      if (!t.matched) div.addEventListener('click', () => onS1Click(idx));
+      board.appendChild(div);
+    });
+    requestAnimationFrame(fitTileContents);
+  }
+
+  function onS1Click(idx) {
+    if (state.sessionOver) return;
+    SFX.click();
+    if (s1.selectedIdx === null) { s1.selectedIdx = idx; renderStage1(); return; }
+    if (s1.selectedIdx === idx) { s1.selectedIdx = null; renderStage1(); return; }
+
+    const prevIdx = s1.selectedIdx;
+    const t1 = s1.tiles[prevIdx], t2 = s1.tiles[idx];
+    const board = document.getElementById('gridBoard');
+    const el1 = board.children[prevIdx], el2 = board.children[idx];
+
+    if (t1.val === t2.val) {
+      SFX.match(state.combo + 1);
+      spawnLightning(getTileCenter(el1), getTileCenter(el2), '#38bdf8');
+      t1.matched = true; t2.matched = true;
+      s1.selectedIdx = null;
+      s1.matchedPairs++;
+      addScore(120);
+      markMastered([...t1.ids, ...t2.ids], t1.skill);
+      showDiag(`✓ 等值消除`, true);
+      setProgress('S1', s1.matchedPairs, s1.totalPairs);
+      renderStage1();
+      if (s1.matchedPairs >= s1.totalPairs) {
+        state.stageCleared[1] = true;
+        SFX.win();
+        showDiag('🎉 S1 通關！', true);
+        updateStageTabsUI(); setTimeout(() => { if (state.stage === 1) switchStage(2, true); }, 1100);
+      }
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(t1.skill);
+      s1.selectedIdx = null;
+      el1.classList.remove('selected');
+      el1.classList.add('wrong-shake');
+      el2.classList.add('wrong-shake');
+      el1.insertAdjacentHTML('beforeend', `<span class="tile-val-badge">= ${t1.val}</span>`);
+      el2.insertAdjacentHTML('beforeend', `<span class="tile-val-badge">= ${t2.val}</span>`);
+      showDiag(`✗ ${t1.val} ≠ ${t2.val}`);
+      setTimeout(() => { if (state.stage === 1) renderStage1(); }, 820);
+    }
+  }
+
+  function s1Hint(silent = false) {
+    if (!silent) {
+      SFX.click();
+      state.hintCount++;
+      applyScoreAdjustment(-50, '提示');
+    }
+    const board = document.getElementById('gridBoard');
+    for (let i = 0; i < s1.tiles.length; i++) {
+      if (s1.tiles[i].matched) continue;
+      for (let j = i + 1; j < s1.tiles.length; j++) {
+        if (!s1.tiles[j].matched && s1.tiles[i].val === s1.tiles[j].val) {
+          board.children[i].classList.add('hint-glow');
+          board.children[j].classList.add('hint-glow');
+          showDiag(silent ? `💡 已亮起一對` : `💡 提示 -50 分`, true);
+          return;
+        }
+      }
+    }
+  }
+
+  /* =========================================================================
+     7. STAGE 2: 滾動傳送帶消除
+     ========================================================================= */
+  const s2 = {
+    anchorIdx: 0, hitsOnAnchor: 0, doneSteps: 0, totalSteps: 0,
+    paused: false, pauseLeftMs: 0, speedMult: 1.0,
+    items: [], rafId: null, lastTs: 0
+  };
+
+  function startStage2() {
+    clearTimers();
+    s2.anchorIdx = 0; s2.hitsOnAnchor = 0; s2.doneSteps = 0;
+    s2.totalSteps = S2_ANCHORS.reduce((acc, a) => acc + a.targets.length, 0);
+    s2.paused = false;
+    s2.pauseLeftMs = 0;
+    s2.speedMult = 1.0;
+    loadS2Anchor();
+    renderS2Controls();
+  }
+
+  function triggerS2Pause() {
+    if (state.sessionOver) return;
+    if (s2.paused) {
+      SFX.click();
+      s2.paused = false;
+      s2.pauseLeftMs = 0;
+      renderS2Controls();
+      showDiag('▶ 已恢復滾動', true);
+      return;
+    }
+    SFX.click();
+    s2.paused = true;
+    s2.pauseLeftMs = 5000;
+    applyScoreAdjustment(-40, '暫停');
+    renderS2Controls();
+    showDiag('⏸ 暫停 5 秒（-40 分）');
+  }
+
+  function adjustS2Speed(delta) {
+    if (state.sessionOver) return;
+    const next = Math.round((s2.speedMult + delta) * 10) / 10;
+    if (delta > 0) {
+      if (next > 3.5) { showDiag('⚡ 已達最高 3.5× 速'); return; }
+      s2.speedMult = next;
+      SFX.match(state.combo + 1);
+      trigger3DPulse('pos');
+      applyScoreAdjustment(30, `${s2.speedMult.toFixed(1)}×`);
+      showDiag(`⏩ 加速至 ${s2.speedMult.toFixed(1)}×（+30 分）`, true);
+    } else {
+      if (next < 0.5) { showDiag('🐢 已達最低 0.5× 速'); return; }
+      s2.speedMult = next;
+      SFX.click();
+      applyScoreAdjustment(-30, `${s2.speedMult.toFixed(1)}×`);
+      showDiag(`⏪ 減速至 ${s2.speedMult.toFixed(1)}×（-30 分）`);
+    }
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    setMission(`第 ${s2.anchorIdx + 1}/${S2_ANCHORS.length} 組 · ${grp.category} · ${s2.speedMult.toFixed(1)}×速`);
+    renderS2Controls();
+  }
+
+  function renderS2Controls() {
+    const pauseLbl = s2.paused ? `⏸ ${(s2.pauseLeftMs / 1000).toFixed(1)}s` : '⏸ 暫停5s (-40)';
+    setControls([
+      { label: pauseLbl, onClick: triggerS2Pause },
+      { label: `⏪ 減速 (-30)`, onClick: () => adjustS2Speed(-0.5) },
+      { label: `⏩ 加速${s2.speedMult.toFixed(1)}× (+30)`, primary: true, onClick: () => adjustS2Speed(0.5) },
+      { label: '💡 提示 (-50)', onClick: () => s2Highlight(false) }
+    ]);
+  }
+
+  function loadS2Anchor() {
+    if (s2.rafId) { cancelAnimationFrame(s2.rafId); s2.rafId = null; }
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    s2.hitsOnAnchor = 0;
+
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`🎯 ${grp.tip}`);
+    banner.className = 'top-mission-banner visible';
+    setMission(`第 ${s2.anchorIdx + 1}/${S2_ANCHORS.length} 組 · ${grp.category} · ${s2.speedMult.toFixed(1)}×速`);
+    setProgress('S2', s2.doneSteps, s2.totalSteps);
+
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="s3-lanes">
+        <div class="s3-lane" id="s2Lane0"><span class="s3-lane-dir">➔ ➔</span></div>
+        <div class="s3-lane" id="s2Lane1"><span class="s3-lane-dir">➔ ➔</span></div>
+      </div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card" id="s2AnchorCard">
+          <div class="s3-anchor-label">🎯 鎖定目標 <span id="s2HitText">0/3</span></div>
+          <div class="s3-anchor-math">${renderMath(grp.anchorTex)}</div>
+          <div class="s3-pips" id="s2Pips">
+            <span class="s3-pip"></span><span class="s3-pip"></span><span class="s3-pip"></span>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const mixed = [
+      ...grp.targets.map(t => ({ ...t, isTarget: true, gone: false })),
+      ...grp.decoys.map(d => ({ ...d, isTarget: false, gone: false }))
+    ].sort(() => Math.random() - 0.5);
+
+    s2.items = [];
+    const laneEls = [document.getElementById('s2Lane0'), document.getElementById('s2Lane1')];
+    const spacing = 242, laneCounts = [0, 0];
+
+    mixed.forEach((item, idx) => {
+      const laneIdx = idx % 2;
+      const slotInLane = laneCounts[laneIdx]++;
+      const el = document.createElement('button');
+      el.className = 's3-card';
+      el.innerHTML = renderMath(item.tex);
+      const startX = -160 + slotInLane * spacing + (laneIdx === 1 ? 105 : 0);
+      const obj = { ...item, lane: laneIdx, el, x: startX, speed: laneIdx === 0 ? 42 : 34 };
+      el.style.left = `${obj.x}px`;
+      el.addEventListener('click', () => onS2CardClick(obj));
+      laneEls[laneIdx].appendChild(el);
+      s2.items.push(obj);
+    });
+
+    resizeCanvas();
+    s2.lastTs = performance.now();
+    s2.rafId = requestAnimationFrame(tickS2Conveyor);
+  }
+
+  function tickS2Conveyor(now) {
+    if (state.stage !== 2) { s2.rafId = null; return; }
+    const dtMs = Math.min(50, now - s2.lastTs);
+    const dt = dtMs / 1000;
+    s2.lastTs = now;
+    if (s2.paused) {
+      s2.pauseLeftMs = Math.max(0, s2.pauseLeftMs - dtMs);
+      const firstBtn = document.querySelector('#controlsGrid .ctrl-btn');
+      if (firstBtn) firstBtn.textContent = `⏸ ${(s2.pauseLeftMs / 1000).toFixed(1)}s`;
+      if (s2.pauseLeftMs <= 0) {
+        s2.paused = false;
+        renderS2Controls();
+        showDiag('▶ 5 秒暫停結束', true);
+      }
+    } else {
+      const lane0 = document.getElementById('s2Lane0');
+      const laneW = lane0 ? lane0.clientWidth : 520;
+      const wrapSpan = Math.max(laneW + 240, 4 * 242);
+      for (const it of s2.items) {
+        if (it.gone) continue;
+        it.x += it.speed * s2.speedMult * dt;
+        if (it.x > laneW + 24) it.x -= wrapSpan;
+        it.el.style.left = `${it.x}px`;
+      }
+    }
+    s2.rafId = requestAnimationFrame(tickS2Conveyor);
+  }
+
+  function onS2CardClick(obj) {
+    if (obj.gone || state.stage !== 2 || state.sessionOver) return;
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    const anchorEl = document.getElementById('s2AnchorCard');
+
+    if (obj.isTarget) {
+      SFX.merge(state.combo + 1);
+      obj.gone = true;
+      obj.el.classList.add('hit-gone');
+      if (anchorEl) {
+        spawnLightning(getTileCenter(obj.el), getTileCenter(anchorEl), '#c084fc');
+        anchorEl.classList.remove('chain-pop'); void anchorEl.offsetWidth; anchorEl.classList.add('chain-pop');
+      }
+      addScore(Math.round(160 * Math.max(1, s2.speedMult)));
+      markMastered(obj.id, grp.skill);
+      s2.hitsOnAnchor++;
+      s2.doneSteps++;
+      setProgress('S2', s2.doneSteps, s2.totalSteps);
+
+      const hitText = document.getElementById('s2HitText');
+      if (hitText) hitText.textContent = `${s2.hitsOnAnchor}/3`;
+      document.querySelectorAll('#s2Pips .s3-pip').forEach((p, i) => p.classList.toggle('filled', i < s2.hitsOnAnchor));
+      showDiag(`✓ ${obj.okMsg}`, true);
+
+      if (s2.hitsOnAnchor >= grp.targets.length) {
+        setTimeout(() => {
+          if (state.stage !== 2) return;
+          s2.anchorIdx++;
+          if (s2.anchorIdx >= S2_ANCHORS.length) {
+            state.stageCleared[2] = true;
+            SFX.win();
+            showDiag('🎉 S2 通關！', true);
+            updateStageTabsUI(); setTimeout(() => { if (state.stage === 2) switchStage(3, true); }, 1100);
+          } else { loadS2Anchor(); }
+        }, 620);
+      }
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(grp.skill);
+      obj.el.classList.remove('wrong-shake'); void obj.el.offsetWidth; obj.el.classList.add('wrong-shake');
+      showDiag(`✗ ${obj.errMsg}`);
+    }
+  }
+
+  function s2Highlight(silent = false) {
+    if (!silent) {
+      SFX.click();
+      state.hintCount++;
+      applyScoreAdjustment(-50, '提示');
+    }
+    const candidate = s2.items.find(it => it.isTarget && !it.gone);
+    if (candidate) {
+      candidate.el.classList.add('hint-glow');
+      showDiag(silent ? '💡 已亮起正解' : '💡 提示 -50 分', true);
+    }
+  }
+
+  /* =========================================================================
+     8. STAGE 3: 決戰剝殼
+     ========================================================================= */
+  const s3 = { bossIdx: 0, stepIdx: 0, doneSteps: 0, totalSteps: 0, items: [], locked: false };
+
+  function startFinalShowdown() {
+    clearTimers();
+    s3.bossIdx = 0; s3.stepIdx = 0; s3.doneSteps = 0;
+    s3.totalSteps = S3_BOSSES.reduce((acc, b) => acc + b.steps.length, 0);
+    s3.locked = false;
+    loadFinalStep();
+    renderFinalControls();
+  }
+
+  function renderFinalControls() {
+    setControls([
+      { label: '💡 提示 (-50)', primary: true, onClick: () => finalHighlight(false) },
+      { label: '⏭ 換題', onClick: () => { SFX.click(); s3.bossIdx = (s3.bossIdx + 1) % S3_BOSSES.length; s3.stepIdx = 0; loadFinalStep(); } },
+      { label: '🔄 重開', onClick: () => { SFX.click(); startFinalShowdown(); } },
+      { label: '◀ 回 S2', onClick: () => switchStage(2) }
+    ]);
+  }
+
+  function loadFinalStep() {
+    s3.locked = false;
+    const boss = S3_BOSSES[s3.bossIdx];
+    const step = boss.steps[s3.stepIdx];
+
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`🔥 ${step.q}`);
+    banner.className = 'top-mission-banner visible boss-theme';
+    setMission(`👾 ${boss.name} · 按 1–6`);
+    setProgress('S3', s3.doneSteps, s3.totalSteps);
+
+    const pipsHtml = boss.steps.map((_, i) => `<span class="s3-pip ${i < s3.stepIdx ? 'filled' : ''}"></span>`).join('');
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="final-choices-grid" id="finalChoicesGrid"></div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card boss-anchor" id="fAnchorCard">
+          <div class="s3-anchor-label">👾 步驟 ${s3.stepIdx + 1}/${boss.steps.length}</div>
+          <div class="s3-anchor-math">${renderMath(step.eq)}</div>
+          <div class="s3-pips">${pipsHtml}</div>
+        </div>
+      </div>
+    `;
+
+    const mixed = [{ ...step.ok, isTarget: true }, ...step.decoys.map(d => ({ ...d, isTarget: false }))].sort(() => Math.random() - 0.5);
+    const gridEl = document.getElementById('finalChoicesGrid');
+    s3.items = [];
+    mixed.forEach((item, idx) => {
+      const el = document.createElement('button');
+      el.className = 'final-choice-card';
+      el.innerHTML = `<span class="final-key-tag">${idx + 1}</span><span>${renderMath(item.tex)}</span>`;
+      const obj = { ...item, el, idx };
+      el.addEventListener('click', () => onFinalCardClick(obj));
+      gridEl.appendChild(el);
+      s3.items.push(obj);
+    });
+    resizeCanvas();
+    requestAnimationFrame(fitTileContents);
+  }
+
+  function onFinalCardClick(obj) {
+    if (s3.locked || state.stage !== 3 || state.sessionOver) return;
+    const boss = S3_BOSSES[s3.bossIdx];
+    const step = boss.steps[s3.stepIdx];
+    const anchorEl = document.getElementById('fAnchorCard');
+
+    if (obj.isTarget) {
+      s3.locked = true;
+      SFX.shield(state.combo + 1);
+      obj.el.classList.add('hit-gone');
+      if (anchorEl) {
+        spawnLightning(getTileCenter(obj.el), getTileCenter(anchorEl), '#fb7185');
+        anchorEl.classList.remove('chain-pop'); void anchorEl.offsetWidth; anchorEl.classList.add('chain-pop');
+      }
+      addScore(200);
+      markMastered(step.id, boss.skill);
+      s3.doneSteps++;
+      setProgress('S3', s3.doneSteps, s3.totalSteps);
+      showDiag(`💥 ${obj.msg}`, true);
+
+      setTimeout(() => {
+        if (state.stage !== 3) return;
+        s3.stepIdx++;
+        if (s3.stepIdx >= boss.steps.length) { s3.bossIdx++; s3.stepIdx = 0; }
+        if (s3.bossIdx >= S3_BOSSES.length) {
+          state.stageCleared[3] = true;
+          SFX.win();
+          openSummaryModal(false);
+        } else { loadFinalStep(); }
+      }, 420);
+    } else {
+      SFX.wrong();
+      resetCombo();
+      markError(boss.skill);
+      obj.el.classList.remove('wrong-shake'); void obj.el.offsetWidth; obj.el.classList.add('wrong-shake');
+      showDiag(`✗ ${obj.msg}`);
+    }
+  }
+
+  function finalHighlight(silent = false) {
+    if (!silent) {
+      SFX.click();
+      state.hintCount++;
+      applyScoreAdjustment(-50, '提示');
+    }
+    const candidate = s3.items.find(it => it.isTarget);
+    if (candidate) {
+      candidate.el.classList.add('hint-glow');
+      showDiag(silent ? '💡 已亮起下一步' : '💡 提示 -50 分', true);
+    }
+  }
+
+  /* =========================================================================
+     9. STAGE SWITCHER & MODALS
+     ========================================================================= */
+  function clearTimers() { if (s2.rafId) { cancelAnimationFrame(s2.rafId); s2.rafId = null; } }
+
+  function updateStageTabsUI() {
+    const t1 = document.querySelector('.stage-tab[data-stage="1"]');
+    const t2 = document.querySelector('.stage-tab[data-stage="2"]');
+    const t3 = document.querySelector('.stage-tab[data-stage="3"]');
+    if (t1) t1.textContent = state.stageCleared[1] ? '✓ S1 連連看' : 'S1 連連看';
+    if (t2) t2.textContent = state.stageCleared[2] ? '✓ S2 滾動' : (state.stageCleared[1] ? 'S2 滾動消除' : `🔒 S2 (-${SKIP_PENALTY_A})`);
+    if (t3) t3.textContent = state.stageCleared[3] ? '✓ S3 決戰' : ((state.stageCleared[1] && state.stageCleared[2]) ? '🔥 S3 決戰剝殼' : `🔒 S3 (-${SKIP_PENALTY_A * 5})`);
+  }
+
+  function switchStage(num, autoAdvance = false) {
+    initAudio();
+    if (!autoAdvance && num !== state.stage && !state.sessionOver) {
+      let skipCost = 0;
+      if (num === 2 && !state.stageCleared[1]) skipCost = SKIP_PENALTY_A;
+      else if (num === 3 && (!state.stageCleared[1] || !state.stageCleared[2])) skipCost = SKIP_PENALTY_A * 5;
+      if (skipCost > 0) {
+        SFX.wrong();
+        trigger3DPulse('neg');
+        flashScreen('neg', 420);
+        applyScoreAdjustment(-skipCost, `越級S${num}`);
+        showCallout(`⚠ 未通前關越級 S${num}（-${skipCost} 分）`, 'neg', 2000);
+        showDiag(`⚠ 越級扣 ${skipCost} 分`);
+      } else {
+        SFX.click();
+      }
+    } else {
+      SFX.click();
+    }
+    state.stage = num;
+    recordUserAction();
+    trigger3DPulse('click');
+    set3DStageTheme(num);
+    const colors = { 1: '#38bdf8', 2: '#c084fc', 3: '#fb7185' };
+    document.documentElement.style.setProperty('--accent', colors[num]);
+    updateStageTabsUI();
+    document.querySelectorAll('.stage-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.stage) === num));
+    if (num === 1) document.getElementById('topMissionBanner').className = 'top-mission-banner';
+    const bf = document.getElementById('boardFrame');
+    if (bf) bf.classList.toggle('wide-mode', num === 2 || num === 3);
+    if (num === 1) startStage1();
+    if (num === 2) startStage2();
+    if (num === 3) startFinalShowdown();
+    requestAnimationFrame(resizeCanvas);
+  }
+
+  function buildRadarSVG() {
+    const cx = 140, cy = 125, R = 82, n = SKILLS.length;
+    const pts = SKILLS.map((sk, i) => {
+      const st = state.skillStats[sk], tot = st.ok + st.err;
+      const ratio = tot === 0 ? 0.35 : Math.max(0.2, st.ok / tot);
+      const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return {
+        x: cx + Math.cos(ang) * R * ratio, y: cy + Math.sin(ang) * R * ratio,
+        lx: cx + Math.cos(ang) * (R + 28), ly: cy + Math.sin(ang) * (R + 18),
+        label: sk, pct: tot === 0 ? '待測' : `${Math.round((st.ok / tot) * 100)}%`
+      };
+    });
+    const gridPolys = [0.33, 0.66, 1].map(f => {
+      const p = SKILLS.map((_, i) => {
+        const ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+        return `${cx + Math.cos(ang) * R * f},${cy + Math.sin(ang) * R * f}`;
+      }).join(' ');
+      return `<polygon points="${p}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="1"/>`;
+    }).join('');
+    const dataPoly = pts.map(p => `${p.x},${p.y}`).join(' ');
+    const labels = pts.map(p => `<text x="${p.lx}" y="${p.ly}" fill="#cbd5e1" font-size="10" font-weight="700" text-anchor="middle">${p.label}(${p.pct})</text>`).join('');
+    return `<svg viewBox="0 0 280 250" width="280" height="250">${gridPolys}<polygon points="${dataPoly}" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/>${labels}</svg>`;
+  }
+
+  function openPokedexModal(view = 'stage') {
+    const card = document.getElementById('modalCard');
+    const stageSummary = [
+      { name: 'S1 等值連連看', total: 16, ids: ['Q1','Q2','Q3','Q4','Q5','Q6','Q7','Q8','Q9','Q10','Q12','Q13','Q15','Q16','Q19','Q22','Q24','Q28'] },
+      { name: 'S2 滾動消除', total: 8, ids: ['Q2','Q3','Q5','Q6','Q7','Q8','Q9','Q10','Q11','Q12','Q14','Q17','Q18','Q20','Q21','Q22'] },
+      { name: 'S3 決戰剝殼', total: 4, ids: ['Q18','Q23','Q25','Q26','Q28'] }
+    ];
+    let bodyHtml = '';
+    if (view === 'stage') {
+      bodyHtml = `<div class="dex-grid">` + stageSummary.map(st => {
+        const hit = st.ids.filter(id => state.mastered.has(id)).length;
+        return `<div class="dex-item ${hit > 0 ? 'done' : ''}"><strong>${st.name}</strong><span style="color:#94a3b8">已破 ${hit} / ${st.ids.length} 題</span></div>`;
+      }).join('') + `</div>`;
+    } else {
+      bodyHtml = `<div class="dex-grid">` + SKILLS.map(sk => {
+        const st = state.skillStats[sk], tot = st.ok + st.err;
+        const pct = tot === 0 ? '未測' : `${Math.round((st.ok / tot) * 100)}% (${st.ok}/${tot})`;
+        return `<div class="dex-item ${st.ok > 0 ? 'done' : ''}"><strong>${sk}</strong><span style="color:#94a3b8">${pct}</span></div>`;
+      }).join('') + `</div>`;
+    }
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3 class="modal-title">📘 高二文 5B 圖鑑（${state.mastered.size} / 29 題）</h3>
+        <button class="icon-btn" id="closeModalBtn">✕ 關閉</button>
+      </div>
+      <div class="view-switch">
+        <button class="icon-btn" id="viewStageBtn" style="${view==='stage'?'border-color:#38bdf8;color:#38bdf8':''}">3 關卡</button>
+        <button class="icon-btn" id="viewExamBtn" style="${view==='exam'?'border-color:#38bdf8;color:#38bdf8':''}">7 技能</button>
+        <button class="icon-btn" id="resetDexBtn" style="margin-left:auto;color:#fda4af">清除</button>
+      </div>
+      ${bodyHtml}
+      <div class="radar-wrap">${buildRadarSVG()}</div>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('viewStageBtn').addEventListener('click', () => openPokedexModal('stage'));
+    document.getElementById('viewExamBtn').addEventListener('click', () => openPokedexModal('exam'));
+    document.getElementById('resetDexBtn').addEventListener('click', () => {
+      state.mastered.clear();
+      SKILLS.forEach(s => state.skillStats[s] = { ok: 0, err: 0 });
+      saveProgress(); updateHUD(); openPokedexModal(view);
+    });
+  }
+
+  function getAnnivChallenger() {
+    try {
+      const c = JSON.parse(localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+      if (c && c.classID && (c.displayName || c.name)) return c;
+    } catch (e) {}
+    return null;
+  }
+
+  function openSummaryModal(isTimeout = false) {
+    state.sessionOver = true;
+    if (state.sessionTimerId) { clearInterval(state.sessionTimerId); state.sessionTimerId = null; }
+    const m = computeCompositeMetrics();
+    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    let bonus1204Html = '';
+    if (!isDemo) {
+      try {
+        const c = getAnnivChallenger();
+        if (window.GameBridge) {
+          const stu = c
+            ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName || c.name }
+            : window.GameBridge.getCurrentStudent();
+          const rep = window.GameBridge.report({
+            gameId: 'drill3-5bc',
+            score: m.compositeScore,
+            win: !isTimeout && m.compositeScore > 0,
+            durationMs: Math.max(1000, m.elapsedSec * 1000),
+            student: c ? stu : undefined,
+            skipDurationRecord: window.parent !== window,
+          });
+          const b1204 = rep && rep.bonus1204;
+          if (b1204 && b1204.game) {
+            bonus1204Html = `<div class="sb-row"><span>🎁 1204 小測遊戲加分</span><strong style="color:#fbbf24">已獲 +${b1204.game.bonusEarned} 分（再拿 ${b1204.game.remainingForNext} 分再+1）</strong></div>`;
+          }
+        }
+      } catch (e) {}
+    } else if (window.parent && window.parent !== window) {
+      try { window.parent.postMessage({ type: 'anniversary29_demo_game_end', gameId: 'drill3-5bc' }, '*'); } catch (e) {}
+    }
+    const card = document.getElementById('modalCard');
+    card.innerHTML = `
+      <div class="modal-header">
+        <h3 class="modal-title">${isTimeout ? '⏱ 時間到！戰報' : '🏆 高二文三關通關！戰報'}</h3>
+        <button class="icon-btn" id="closeModalBtn">✕ 關閉</button>
+      </div>
+      <div class="score-breakdown">
+        <div class="sb-row"><span>✅ 正確率</span><strong>${Math.round(m.accRate * 100)}%（${state.hits} 次）</strong></div>
+        <div class="sb-row"><span>❌ 錯誤率</span><strong>${Math.round(m.errRate * 100)}%（${state.misses} 次）</strong></div>
+        <div class="sb-row"><span>⏱ 用時</span><strong>${formatMMSS(m.elapsedSec)} / 10:00（×${m.timeFactor.toFixed(2)}）</strong></div>
+        <div class="sb-row"><span>🎯 精準係數</span><strong>×${m.accFactor.toFixed(2)}（時間獎 +${m.timeBonus}）</strong></div>
+        <div class="sb-row"><span>⚡ 加速／提示／暫停／越級</span><strong>${m.netAdj >= 0 ? '+' + m.netAdj : m.netAdj} 分</strong></div>
+        <div class="sb-row"><span>🏅 評等</span><strong style="color:#38bdf8">${m.grade}</strong></div>
+        ${bonus1204Html}
+        <div class="sb-total"><span>⭐ 綜合總分</span><span>${m.compositeScore} 分</span></div>
+      </div>
+      <div class="radar-wrap">${buildRadarSVG()}</div>
+      <button class="ctrl-btn primary" id="replayAllBtn">🔄 再戰一局</button>
+    `;
+    document.getElementById('modalBackdrop').classList.add('open');
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('replayAllBtn').addEventListener('click', () => { closeModal(); resetFullSession(); });
+  }
+
+  function closeModal() { document.getElementById('modalBackdrop').classList.remove('open'); }
+
+  /* =========================================================================
+     10. GLOBAL BINDINGS & INIT
+     ========================================================================= */
+  document.getElementById('stageTabs').addEventListener('click', e => {
+    const btn = e.target.closest('.stage-tab');
+    if (btn) switchStage(Number(btn.dataset.stage));
+  });
+  document.getElementById('dexBtn').addEventListener('click', () => { SFX.click(); openPokedexModal('stage'); });
+  document.getElementById('muteBtn').addEventListener('click', () => {
+    muted = !muted;
+    document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+  });
+  document.getElementById('modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+
+  window.addEventListener('keydown', e => {
+    if (document.getElementById('modalBackdrop').classList.contains('open')) {
+      if (e.key === 'Escape') closeModal();
+      return;
+    }
+    if (e.code === 'Space' && state.stage === 2) {
+      e.preventDefault(); triggerS2Pause();
+    } else if (state.stage === 3 && ['1','2','3','4','5','6'].includes(e.key)) {
+      const idx = Number(e.key) - 1;
+      if (s3.items[idx]) onFinalCardClick(s3.items[idx]);
+    }
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+  let lastPtrX = window.innerWidth / 2, lastPtrY = window.innerHeight / 2;
+  document.addEventListener('pointerdown', e => {
+    lastPtrX = e.clientX; lastPtrY = e.clientY;
+    recordUserAction(); trigger3DPulse('click');
+  });
+  document.addEventListener('keydown', () => recordUserAction());
+
+  window.addEventListener('load', () => {
+    initThreeScene();
+    resizeCanvas();
+    startSessionTimer();
+    updateHUD();
+    switchStage(1, true);
+    requestAnimationFrame(fxLoop);
+  });
+})();
+</script>
+<script src="../core/config.js"></script>
+<script src="../core/bonus.js"></script>
+</body>
+</html>
