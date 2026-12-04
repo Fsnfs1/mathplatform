@@ -3213,7 +3213,7 @@ window.ADMIN_STUDENT_PASSWORDS = {
 
   /**
    * Serialize 128-d descriptor into compact comma-separated string (4 decimal places)
-   * Suitable for Google Form entry.1972335137
+   * Suitable for Google Form entry.1143025062
    * @param {Float32Array|Array<number>} descriptor 
    * @returns {string}
    */
@@ -12567,7 +12567,7 @@ window.ADMIN_STUDENT_PASSWORDS = {
  * High School Mobile Math Practice & Anti-Cheating Quiz Platform
  * 
  * Channels:
- * 1. Image Channel: Google Apps Script Web App POST uploader for Google Drive (Folder ID: 1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY).
+ * 1. Image Channel: Google Apps Script Web App POST uploader for Google Drive (Folder ID: 1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J).
  * 2. Data Channel: Google Form no-cors POST submission (classID, studentID, dateID/vector, score/tag).
  * 3. OfflineSyncManager: LocalStorage FIFO queue, exponential backoff with jitter retry, online/offline listeners, UI badge indicator.
  */
@@ -12612,18 +12612,18 @@ window.ADMIN_STUDENT_PASSWORDS = {
   // Global configuration
   const PERSISTENCE_CONFIG = {
     // Google Form formResponse endpoint
-    googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse",
+    googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse",
     // Field mappings for Google Form
     formFields: {
-      classID: "entry.543502435",
-      studentID: "entry.1745113091",
-      dateID: "entry.1972335137",
-      score: "entry.2095507383"
+      classID: "entry.36224366",
+      studentID: "entry.600557645",
+      dateID: "entry.1143025062",
+      score: "entry.330929545"
     },
-    // Google Apps Script Drive Uploader Web App URL (Target folder: 1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY)
-    gasDriveUploaderUrl: "https://script.google.com/macros/s/AKfycbxjkXzqp4WOghvi__SF8qoVBGAcXcSKv96JoRsKN3hLU6xHwLjK4rHyaXODIv_fE9Ak/exec",
+    // Google Apps Script Drive Uploader Web App URL (Target folder: 1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J)
+    gasDriveUploaderUrl: "https://script.google.com/macros/s/AKfycbxHiDywZdukQyqlvKbNzs-1eFSR7I8cXLSJwbai184WUPhJhL0fUWNM_dIXLNKXQSTL/exec",
     // Google Apps Script Sheet Data Reader Web App URL
-    gasSheetReaderUrl: "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec",
+    gasSheetReaderUrl: "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec",
     // LocalStorage keys
     queueStorageKey: "MATH_OFFLINE_QUEUE_V1",
     profilePrefix: "math_student_profile_"
@@ -13454,7 +13454,7 @@ window.ADMIN_STUDENT_PASSWORDS = {
       studentName: String(uploadData.studentName || "").trim(),
       imageBase64: uploadData.imageBase64,
       tag: String(uploadData.tag || "REGISTRATION").trim().toUpperCase(),
-      folderId: uploadData.folderId || "1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY"
+      folderId: uploadData.folderId || "1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J"
     };
     if (uploadData.timestamp || uploadData.updatedAt) {
       payload.timestamp = uploadData.timestamp || uploadData.updatedAt;
@@ -16314,7 +16314,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
 })(typeof globalThis !== 'undefined' ? globalThis : typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const DEFAULT_GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec";
+  const DEFAULT_GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec";
   // Cloud endpoint query parameters: ?classID=&studentID=&dateID=
   const POLL_INTERVAL_SECONDS = 600; // 10 minutes
   const CACHE_STORAGE_KEY = "MATH_LEADERBOARD_CACHE";
@@ -16858,7 +16858,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
     isPasswordOnlyLogin: false,
     draftUploaded: false,
     draftFileName: '',
-    draftFolderId: '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY',
+    draftFolderId: '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J',
     
     // Quiz Engine State
     exam: null,
@@ -18244,7 +18244,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
 
         const ts = Date.now();
         const fileName = generateDraftFileName(u.classID, u.studentID, u.name, ts);
-        const folderId = '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY';
+        const folderId = '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J';
 
         btnSubmit.disabled = true;
         btnSubmit.innerHTML = '<span>⏳ 草稿上傳至 Google Drive 中...</span>';
@@ -18314,7 +18314,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
         isPasswordOnlyLogin: !!AppState.isPasswordOnlyLogin,
         draftUploaded: !!AppState.draftUploaded,
         draftFileName: AppState.draftFileName || '',
-        draftFolderId: AppState.draftFolderId || '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY',
+        draftFolderId: AppState.draftFolderId || '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J',
         // Top-level aliases for harness compatibility:
         currentIndex: AppState.exam.currentIndex,
         targetQuota: AppState.exam.targetQuota,
@@ -19330,7 +19330,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
     // 2. Cloud GAS query fallback
     try {
       const gasUrl = (typeof PERSISTENCE_CONFIG !== 'undefined' && PERSISTENCE_CONFIG.gasSheetReaderUrl)
-        || "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec";
+        || "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec";
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
       const resp = await fetch(gasUrl, { method: 'GET', mode: 'cors', signal: controller.signal });
@@ -19500,7 +19500,7 @@ window.BANK_4CD_1102_ADAPTIVE = [
           AppState.isPasswordOnlyLogin = !!snap.isPasswordOnlyLogin;
           AppState.draftUploaded = !!snap.draftUploaded;
           AppState.draftFileName = snap.draftFileName || '';
-          AppState.draftFolderId = snap.draftFolderId || '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY';
+          AppState.draftFolderId = snap.draftFolderId || '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J';
           AppState.practiceElapsedSeconds = snap.practiceElapsedSeconds || 0;
           AppState.antiCheatElapsedSeconds = snap.antiCheatElapsedSeconds || 0;
           AppState.wrongQuestions = snap.wrongQuestions || [];
@@ -20312,7 +20312,7 @@ async function flush1109PendingSubmissions() {
 
 // Background auto-sync for 1109 bonus data from GAS cloud reader
 async function sync1109BonusDataFromCloud() {
-  const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec";
+  const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec";
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);

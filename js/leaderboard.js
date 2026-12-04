@@ -21,7 +21,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const DEFAULT_GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec";
+  const DEFAULT_GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec";
   // Cloud endpoint query parameters: ?classID=&studentID=&dateID=
   const POLL_INTERVAL_SECONDS = 600; // 10 minutes
   const CACHE_STORAGE_KEY = "MATH_LEADERBOARD_CACHE";

@@ -2387,17 +2387,17 @@ const CONFIG = {
   MODE: (typeof window !== 'undefined' && window.location && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) ? 'mock' : 'production',
   MOCK_GAS_URL: 'http://localhost:3000/api/gas-upload',
   MOCK_FORM_URL: 'http://localhost:3000/api/form-submit',
-  PROD_GAS_URL: 'https://script.google.com/macros/s/AKfycbxjkXzqp4WOghvi__SF8qoVBGAcXcSKv96JoRsKN3hLU6xHwLjK4rHyaXODIv_fE9Ak/exec',
-  PROD_FORM_URL: 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse',
+  PROD_GAS_URL: 'https://script.google.com/macros/s/AKfycbxHiDywZdukQyqlvKbNzs-1eFSR7I8cXLSJwbai184WUPhJhL0fUWNM_dIXLNKXQSTL/exec',
+  PROD_FORM_URL: 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse',
   STORAGE_KEY: 'ADVANCE_MATH_EXAM_STATE',
   TOTAL_SECONDS: 3000,    // 50 分鐘總時長 (3000 秒)
   PHASE1_SECONDS: 2400,   // 40 分鐘第一階段 (2400 秒)
   BUFFER_SECONDS: 600,    // 10 分鐘緩衝時間 (600 秒)
   FORM_ENTRIES: {
-    classId: 'entry.543502435',
-    studentId: 'entry.1745113091',
-    dateID: 'entry.1972335137',
-    score: 'entry.2095507383'
+    classId: 'entry.36224366',
+    studentId: 'entry.600557645',
+    dateID: 'entry.1143025062',
+    score: 'entry.330929545'
   },
   get GAS_URL() { return this.MODE === 'production' ? this.PROD_GAS_URL : this.MOCK_GAS_URL; },
   get FORM_URL() { return this.MODE === 'production' ? this.PROD_FORM_URL : this.MOCK_FORM_URL; }

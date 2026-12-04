@@ -262,7 +262,7 @@
           </div>
           <div class="verify-item">
             <span class="verify-item-label">Drive 同步目標</span>
-            <span class="verify-item-value" style="font-size: 11px; color: #a7f3d0;">My Drive > WEB+ (ID: 1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY) [RE_REGISTER]</span>
+            <span class="verify-item-value" style="font-size: 11px; color: #a7f3d0;">My Drive > WEB+ (ID: 1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J) [RE_REGISTER]</span>
           </div>
           <div class="verify-item">
             <span class="verify-item-label">Form 向量管道</span>
@@ -312,7 +312,7 @@
         </div>
         <div class="audit-row">
           <span class="audit-label">Google Drive</span>
-          <span id="auditDriveStatus" class="audit-val" style="color: #34d399;">✓ 照片已送出至 WEB+ (1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY)</span>
+          <span id="auditDriveStatus" class="audit-val" style="color: #34d399;">✓ 照片已送出至 WEB+ (1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J)</span>
         </div>
         <div class="audit-row">
           <span class="audit-label">Google Form</span>
@@ -701,7 +701,7 @@
             tag: "RE_REGISTER",
             timestamp: timestamp,
             version: version,
-            folderId: "1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY"
+            folderId: "1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J"
           }).then(function (driveResult) {
             const auditDriveStatus = document.getElementById("auditDriveStatus");
             if (auditDriveStatus) {
@@ -709,7 +709,7 @@
                 auditDriveStatus.textContent = "✓ 照片已排入離線隊列 (連線時自動同步至 WEB+)";
                 auditDriveStatus.style.color = "#f59e0b";
               } else if (driveResult && driveResult.success) {
-                auditDriveStatus.textContent = "✓ 照片已送出至 WEB+ (1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY)";
+                auditDriveStatus.textContent = "✓ 照片已送出至 WEB+ (1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J)";
                 auditDriveStatus.style.color = "#34d399";
               } else {
                 auditDriveStatus.textContent = "✕ 照片上傳失敗 (請檢查網絡或重試)";
@@ -740,7 +740,7 @@
                 auditFormStatus.textContent = "✓ 向量已排入離線隊列 (連線時自動 POST)";
                 auditFormStatus.style.color = "#f59e0b";
               } else {
-                auditFormStatus.textContent = "✓ 特徵向量已提交至 Google Form (entry.1972335137)";
+                auditFormStatus.textContent = "✓ 特徵向量已提交至 Google Form (entry.1143025062)";
                 auditFormStatus.style.color = "#34d399";
               }
             }

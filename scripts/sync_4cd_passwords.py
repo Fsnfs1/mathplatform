@@ -5,16 +5,16 @@ sync_4cd_passwords.py
 Batch sync 4C/4D student credentials to Google Form.
 
 Google Form URL:
-  https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse
+  https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse
 
 Field Mapping:
-  entry.543502435  -> 班別 (Class, e.g. "4C", "4D")
-  entry.1745113091 -> 學號 (Student ID, e.g. "1", "2")
-  entry.1972335137 -> 姓名/標籤 (Name / Tag, e.g. "古永晴")
-  entry.2095507383 -> 口令密鑰 (Password Key, e.g. "4C01-X33C")
+  entry.36224366  -> 班別 (Class, e.g. "4C", "4D")
+  entry.600557645 -> 學號 (Student ID, e.g. "1", "2")
+  entry.1143025062 -> 姓名/標籤 (Name / Tag, e.g. "古永晴")
+  entry.330929545 -> 口令密鑰 (Password Key, e.g. "4C01-X33C")
 
 Existing GAS Reader Endpoint (Reused, No new GAS created):
-  https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec
+  https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec
 """
 
 import os
@@ -35,19 +35,19 @@ if sys.platform == "win32":
 
 FORM_RESPONSE_URL = (
     "https://docs.google.com/forms/u/0/d/e/"
-    "1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse"
+    "1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse"
 )
 
 GAS_ENDPOINT_URL = (
     "https://script.google.com/macros/s/"
-    "AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec"
+    "AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec"
 )
 
 ENTRY_MAP = {
-    "classID": "entry.543502435",
-    "studentID": "entry.1745113091",
-    "name": "entry.1972335137",
-    "password": "entry.2095507383",
+    "classID": "entry.36224366",
+    "studentID": "entry.600557645",
+    "name": "entry.1143025062",
+    "password": "entry.330929545",
 }
 
 DEFAULT_USER_AGENT = (

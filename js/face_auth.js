@@ -991,7 +991,7 @@
 
   /**
    * Serialize 128-d descriptor into compact comma-separated string (4 decimal places)
-   * Suitable for Google Form entry.1972335137
+   * Suitable for Google Form entry.1143025062
    * @param {Float32Array|Array<number>} descriptor 
    * @returns {string}
    */

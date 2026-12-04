@@ -704,7 +704,7 @@
       urls.forEach(u => window.open(u, '_blank'));
     }
 
-    const CLOUD_SHEET_API = 'https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec';
+    const CLOUD_SHEET_API = 'https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec';
 
     async function syncPapersFromCloud(isAuto) {
       const statusEl = document.getElementById('cloudSyncStatus');
@@ -1394,12 +1394,12 @@
 
         // ☁️ 同步送交至雲端 Google Form / Google Sheets，供學生跨設備二次登入即時查閱
         try {
-          const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse';
+          const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
           const formParams = new URLSearchParams();
-          formParams.append('entry.543502435', String(currentPaper.classID));
-          formParams.append('entry.1745113091', String(currentPaper.studentID));
-          formParams.append('entry.1972335137', 'ADVANCE_GRADED::' + JSON.stringify(snapshotData));
-          formParams.append('entry.2095507383', String(grandTotal));
+          formParams.append('entry.36224366', String(currentPaper.classID));
+          formParams.append('entry.600557645', String(currentPaper.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snapshotData));
+          formParams.append('entry.330929545', String(grandTotal));
 
           fetch(formUrl, {
             method: 'POST',
@@ -1421,7 +1421,7 @@
     // 本機批改快照自動/手動雲端補傳機制 (Auto Sync Local Graded Snapshots to Cloud)
     async function autoSyncAllLocalSnapshotsToCloud() {
       if (typeof localStorage === 'undefined') return;
-      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse';
+      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
       let pendingSnapshots = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -1440,10 +1440,10 @@
       for (const snap of pendingSnapshots) {
         try {
           const formParams = new URLSearchParams();
-          formParams.append('entry.543502435', String(snap.classID));
-          formParams.append('entry.1745113091', String(snap.studentID));
-          formParams.append('entry.1972335137', 'ADVANCE_GRADED::' + JSON.stringify(snap));
-          formParams.append('entry.2095507383', String(snap.totalScore));
+          formParams.append('entry.36224366', String(snap.classID));
+          formParams.append('entry.600557645', String(snap.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snap));
+          formParams.append('entry.330929545', String(snap.totalScore));
           fetch(formUrl, {
             method: 'POST',
             mode: 'no-cors',
@@ -1459,7 +1459,7 @@
         alert('此設備無本機快取');
         return;
       }
-      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse';
+      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
       let foundList = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -1485,10 +1485,10 @@
       for (const snap of foundList) {
         try {
           const formParams = new URLSearchParams();
-          formParams.append('entry.543502435', String(snap.classID));
-          formParams.append('entry.1745113091', String(snap.studentID));
-          formParams.append('entry.1972335137', 'ADVANCE_GRADED::' + JSON.stringify(snap));
-          formParams.append('entry.2095507383', String(snap.totalScore));
+          formParams.append('entry.36224366', String(snap.classID));
+          formParams.append('entry.600557645', String(snap.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snap));
+          formParams.append('entry.330929545', String(snap.totalScore));
           await fetch(formUrl, {
             method: 'POST',
             mode: 'no-cors',

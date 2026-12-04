@@ -3,7 +3,7 @@
  * High School Mobile Math Practice & Anti-Cheating Quiz Platform
  * 
  * Channels:
- * 1. Image Channel: Google Apps Script Web App POST uploader for Google Drive (Folder ID: 1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY).
+ * 1. Image Channel: Google Apps Script Web App POST uploader for Google Drive (Folder ID: 1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J).
  * 2. Data Channel: Google Form no-cors POST submission (classID, studentID, dateID/vector, score/tag).
  * 3. OfflineSyncManager: LocalStorage FIFO queue, exponential backoff with jitter retry, online/offline listeners, UI badge indicator.
  */
@@ -48,18 +48,18 @@
   // Global configuration
   const PERSISTENCE_CONFIG = {
     // Google Form formResponse endpoint
-    googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse",
+    googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse",
     // Field mappings for Google Form
     formFields: {
-      classID: "entry.543502435",
-      studentID: "entry.1745113091",
-      dateID: "entry.1972335137",
-      score: "entry.2095507383"
+      classID: "entry.36224366",
+      studentID: "entry.600557645",
+      dateID: "entry.1143025062",
+      score: "entry.330929545"
     },
-    // Google Apps Script Drive Uploader Web App URL (Target folder: 1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY)
-    gasDriveUploaderUrl: "https://script.google.com/macros/s/AKfycbxjkXzqp4WOghvi__SF8qoVBGAcXcSKv96JoRsKN3hLU6xHwLjK4rHyaXODIv_fE9Ak/exec",
+    // Google Apps Script Drive Uploader Web App URL (Target folder: 1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J)
+    gasDriveUploaderUrl: "https://script.google.com/macros/s/AKfycbxHiDywZdukQyqlvKbNzs-1eFSR7I8cXLSJwbai184WUPhJhL0fUWNM_dIXLNKXQSTL/exec",
     // Google Apps Script Sheet Data Reader Web App URL
-    gasSheetReaderUrl: "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec",
+    gasSheetReaderUrl: "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec",
     // LocalStorage keys
     queueStorageKey: "MATH_OFFLINE_QUEUE_V1",
     profilePrefix: "math_student_profile_"
@@ -1032,7 +1032,7 @@
       studentName: String(uploadData.studentName || "").trim(),
       imageBase64: uploadData.imageBase64,
       tag: String(uploadData.tag || "REGISTRATION").trim().toUpperCase(),
-      folderId: uploadData.folderId || "1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY"
+      folderId: uploadData.folderId || "1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J"
     };
     if (uploadData.timestamp || uploadData.updatedAt) {
       payload.timestamp = uploadData.timestamp || uploadData.updatedAt;

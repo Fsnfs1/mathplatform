@@ -41,10 +41,10 @@
     const FORM_FIELDS = (CONFIG &&
       CONFIG.endpoints &&
       CONFIG.endpoints.formFields) || {
-      classID: 'entry.543502435',
-      studentID: 'entry.1745113091',
-      dateID: 'entry.1972335137',
-      score: 'entry.2095507383',
+      classID: 'entry.36224366',
+      studentID: 'entry.600557645',
+      dateID: 'entry.1143025062',
+      score: 'entry.330929545',
     };
     const DRIVE_URL =
       (CONFIG && CONFIG.endpoints && CONFIG.endpoints.gasDriveUploaderUrl) || '';

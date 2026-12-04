@@ -20,7 +20,7 @@
     isPasswordOnlyLogin: false,
     draftUploaded: false,
     draftFileName: '',
-    draftFolderId: '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY',
+    draftFolderId: '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J',
     
     // Quiz Engine State
     exam: null,
@@ -1073,7 +1073,7 @@
 
         const ts = Date.now();
         const fileName = generateDraftFileName(u.classID, u.studentID, u.name, ts);
-        const folderId = '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY';
+        const folderId = '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J';
 
         btnSubmit.disabled = true;
         btnSubmit.innerHTML = '<span>⏳ 草稿上傳至 Google Drive 中...</span>';
@@ -1143,7 +1143,7 @@
         isPasswordOnlyLogin: !!AppState.isPasswordOnlyLogin,
         draftUploaded: !!AppState.draftUploaded,
         draftFileName: AppState.draftFileName || '',
-        draftFolderId: AppState.draftFolderId || '1oY52JyAqLLQQiETq8A-hre9jZ_goLHiY',
+        draftFolderId: AppState.draftFolderId || '1rfQ5Wib8lciLYFTGUkSRDWqKpOuPiY6J',
         // Top-level aliases for harness compatibility:
         currentIndex: AppState.exam.currentIndex,
         targetQuota: AppState.exam.targetQuota,

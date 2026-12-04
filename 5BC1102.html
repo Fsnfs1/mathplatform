@@ -2855,7 +2855,7 @@ function saveStudentPassword(classID, studentID, newPassword, passwordChanged) {
     }
   }
 
-  // Dual Persistence Channel: Google Form POST submission (entry.1972335137 dateID with PWD tag)
+  // Dual Persistence Channel: Google Form POST submission (entry.1143025062 dateID with PWD tag)
   if (window.submitFormRecord) {
     window.submitFormRecord({
       classID: cid,
@@ -4955,7 +4955,7 @@ function initAdminStudentsData() {
 
 // Quiet background sync with Google Apps Script to fetch live submissions
 async function syncAdminDataFromCloud() {
-  const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec";
+  const GAS_ENDPOINT = "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec";
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 6000);
@@ -5131,8 +5131,8 @@ function exportAdminCSV() {
 
 // ----------------- ONLINE 1v1 ARENA (網絡挑戰賽 Req 6 & Dim 7) -----------------
 const ARENA_CONFIG = {
-  gasEndpoint: "https://script.google.com/macros/s/AKfycbwNAQNxmNsNa8rWGp48qnYRrjA2WFLGIzKqSel2r8MilRp59s3ZfBJjeKXIrUfoS-Zp-g/exec",
-  googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse",
+  gasEndpoint: "https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec",
+  googleFormUrl: "https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse",
   pollIntervalMs: 1500
 };
 
@@ -5195,10 +5195,10 @@ async function submitArenaFormRecord(record) {
   }
   const formUrl = ARENA_CONFIG.googleFormUrl;
   const formData = new URLSearchParams();
-  formData.append('entry.543502435', record.classID || '5BC');
-  formData.append('entry.1745113091', String(record.id || 1));
-  formData.append('entry.1972335137', record.dateID || new Date().toISOString());
-  formData.append('entry.2095507383', String(record.score || 0));
+  formData.append('entry.36224366', record.classID || '5BC');
+  formData.append('entry.600557645', String(record.id || 1));
+  formData.append('entry.1143025062', record.dateID || new Date().toISOString());
+  formData.append('entry.330929545', String(record.score || 0));
   try {
     await fetch(formUrl, {
       method: 'POST',
