@@ -691,6 +691,7 @@
           score: finalScore,
         });
       }
+      Bonus1204Tracker.markGamePlayed(sid, gameId);
       let bonus1204Status = null;
       if (gameId === 'drill3-4cd' || gameId === 'drill3-5bc') {
         const minQual = (CONFIG && CONFIG.bonus1204 && CONFIG.bonus1204.gameMinQualifyingScore) || 500;
@@ -1040,14 +1041,16 @@
   // =========================================================================
   // 6. 1204 Dynamic Escalating-Threshold Bonus Tracker (Cap at 60 = 合格)
   // =========================================================================
-  const BONUS1204_CFG = (CONFIG && CONFIG.bonus1204) || {
+  const BONUS1204_CFG = Object.assign({
     capScore: 60,
     drillStepBase: 60,
     drillStepInc: 20,
     gameStepBase: 1500,
     gameStepInc: 500,
     gameMinQualifyingScore: 500,
-  };
+    drillMaxDailySessions: 2,
+    requireGameBetweenDrills: true,
+  }, (CONFIG && CONFIG.bonus1204) || {});
 
   const Bonus1204Tracker = {
     _key: function (sid) {
@@ -1079,7 +1082,84 @@
     },
 
     getRecord: function (sid) {
-      return getLocalJson(this._key(sid), { drillPoints: 0, gamePoints: 0, updatedAt: 0 });
+      const raw = getLocalJson(this._key(sid), null);
+      const base = {
+        drillPoints: 0,
+        gamePoints: 0,
+        updatedAt: 0,
+        dailyDrillCounts: {},
+        needGameBeforeNextDrill: false,
+        gamesSinceLastDrill: 0,
+        lastActivityType: null,
+        lastActivityDate: '',
+      };
+      if (!raw || typeof raw !== 'object') return base;
+      return Object.assign(base, raw, {
+        dailyDrillCounts: raw.dailyDrillCounts && typeof raw.dailyDrillCounts === 'object' ? raw.dailyDrillCounts : {},
+      });
+    },
+
+    getDrill1204GateStatus: function (sid, nowTs) {
+      const rec = this.getRecord(sid);
+      const today = getMacauDateParts(nowTs).dateStr;
+      const maxDaily = Math.max(1, Number(BONUS1204_CFG.drillMaxDailySessions || 2));
+      const todayCount = Number((rec.dailyDrillCounts && rec.dailyDrillCounts[today]) || 0);
+      const needGame = Boolean(
+        BONUS1204_CFG.requireGameBetweenDrills !== false &&
+        rec.needGameBeforeNextDrill &&
+        rec.lastActivityDate === today &&
+        todayCount >= 1
+      );
+      if (todayCount >= maxDaily) {
+        return {
+          allowed: false,
+          reason: 'daily_limit_reached',
+          todayCount: todayCount,
+          maxDaily: maxDaily,
+          remainingToday: 0,
+          needGameBeforeNextDrill: true,
+          gamesSinceLastDrill: Number(rec.gamesSinceLastDrill || 0),
+          dateStr: today,
+          message: '⚠️ 今日 1204 刷題加分已達上限（每天僅限 2 次）！今天仍可前往【A11 數學遊戲館】遊玩累積遊戲加分，明天再來刷題加分。',
+        };
+      }
+      if (needGame) {
+        return {
+          allowed: false,
+          reason: 'need_game_between_drills',
+          todayCount: todayCount,
+          maxDaily: maxDaily,
+          remainingToday: Math.max(0, maxDaily - todayCount),
+          needGameBeforeNextDrill: true,
+          gamesSinceLastDrill: Number(rec.gamesSinceLastDrill || 0),
+          dateStr: today,
+          message: '⚠️ 不能連續兩次進行 1204 刷題加分！請先前往【A11 數學遊戲館】完成至少 1 次遊戲（1 次或多次皆可），即可解鎖今日第 2 次 1204 刷題加分。',
+        };
+      }
+      return {
+        allowed: true,
+        reason: 'ok',
+        todayCount: todayCount,
+        maxDaily: maxDaily,
+        remainingToday: Math.max(0, maxDaily - todayCount),
+        needGameBeforeNextDrill: false,
+        gamesSinceLastDrill: Number(rec.gamesSinceLastDrill || 0),
+        dateStr: today,
+        message: '',
+      };
+    },
+
+    markGamePlayed: function (sid, gameId, nowTs) {
+      const rec = this.getRecord(sid);
+      const today = getMacauDateParts(nowTs).dateStr;
+      rec.needGameBeforeNextDrill = false;
+      rec.gamesSinceLastDrill = Number(rec.gamesSinceLastDrill || 0) + 1;
+      rec.lastActivityType = 'game';
+      rec.lastActivityDate = today;
+      rec.updatedAt = Date.now();
+      setLocalJson(this._key(sid), rec);
+      this.pushBonus1204(sid);
+      return this.getDrill1204GateStatus(sid, nowTs);
     },
 
     getStudentBonus1204: function (sid) {
@@ -1100,17 +1180,36 @@
         drill: drill,
         game: game,
         totalQuizBonus: drill.bonusEarned + game.bonusEarned,
+        drillGate: this.getDrill1204GateStatus(sid),
       };
     },
 
-    recordDrillPoints: function (sid, addedPts) {
+    recordDrillPoints: function (sid, addedPts, nowTs) {
+      const gate = this.getDrill1204GateStatus(sid, nowTs);
+      if (!gate.allowed) {
+        return Object.assign(this.getStudentBonus1204(sid), {
+          drillPointsRecorded: false,
+          skippedReason: gate.reason,
+          gate: gate,
+        });
+      }
       const pts = Math.max(0, Number(addedPts || 0));
       const rec = this.getRecord(sid);
+      const today = gate.dateStr;
       rec.drillPoints = Number(rec.drillPoints || 0) + pts;
+      rec.dailyDrillCounts[today] = gate.todayCount + 1;
+      rec.needGameBeforeNextDrill = true;
+      rec.gamesSinceLastDrill = 0;
+      rec.lastActivityType = 'drill';
+      rec.lastActivityDate = today;
       rec.updatedAt = Date.now();
       setLocalJson(this._key(sid), rec);
       this.pushBonus1204(sid);
-      return this.getStudentBonus1204(sid);
+      const nextGate = this.getDrill1204GateStatus(sid, nowTs);
+      return Object.assign(this.getStudentBonus1204(sid), {
+        drillPointsRecorded: true,
+        gate: nextGate,
+      });
     },
 
     recordGameScore: function (sid, gameId, score) {
@@ -1133,10 +1232,21 @@
         const idx = String(sid).lastIndexOf('_');
         if (idx <= 0) return;
         const rec = this.getRecord(sid);
+        const today = getMacauDateParts().dateStr;
+        const dc = Number((rec.dailyDrillCounts && rec.dailyDrillCounts[today]) || 0);
+        const ng = (rec.needGameBeforeNextDrill && rec.lastActivityDate === today && dc >= 1) ? 1 : 0;
         const body = new URLSearchParams();
         body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
         body.set(f.studentID, String(sid).slice(idx + 1));
-        body.set(f.dateID, 'BONUS1204|D:' + Math.round(rec.drillPoints || 0) + '|G:' + Math.round(rec.gamePoints || 0) + '|T:' + Date.now());
+        body.set(
+          f.dateID,
+          'BONUS1204|D:' + Math.round(rec.drillPoints || 0) +
+          '|G:' + Math.round(rec.gamePoints || 0) +
+          '|DC:' + dc +
+          '|DD:' + today +
+          '|NG:' + ng +
+          '|T:' + Date.now()
+        );
         body.set(f.score, 'BONUS_1204');
         fetch(formUrl, {
           method: 'POST', mode: 'no-cors', keepalive: true,
@@ -1153,7 +1263,8 @@
         if (idx <= 0) return self.getStudentBonus1204(sid);
         const cid = String(sid).slice(0, idx).toUpperCase();
         const stu = String(sid).slice(idx + 1);
-        let maxD = 0, maxG = 0;
+        const today = getMacauDateParts().dateStr;
+        let maxD = 0, maxG = 0, maxDC = 0, latestTodayTs = 0, latestTodayNG = null;
         rows.forEach(function (r) {
           const did = String((r && r.dateID) || '');
           if (did.indexOf('BONUS1204|') !== 0) return;
@@ -1161,12 +1272,35 @@
           const dm = did.match(/\|D:(\d+)/), gm = did.match(/\|G:(\d+)/);
           if (dm) maxD = Math.max(maxD, Number(dm[1]));
           if (gm) maxG = Math.max(maxG, Number(gm[1]));
+          const ddm = did.match(/\|DD:(\d{4}-\d{2}-\d{2})/), dcm = did.match(/\|DC:(\d+)/), ngm = did.match(/\|NG:([01])/);
+          const tm = did.match(/\|T:(\d+)/);
+          const rTs = tm ? Number(tm[1]) : 0;
+          if (ddm && ddm[1] === today) {
+            if (dcm) maxDC = Math.max(maxDC, Number(dcm[1]));
+            if (ngm && rTs >= latestTodayTs) {
+              latestTodayTs = rTs;
+              latestTodayNG = ngm[1] === '1';
+            }
+          }
         });
         const rec = self.getRecord(sid);
+        const curDC = Number((rec.dailyDrillCounts && rec.dailyDrillCounts[today]) || 0);
+        let changed = false;
         if (maxD > (rec.drillPoints || 0) || maxG > (rec.gamePoints || 0)) {
           rec.drillPoints = Math.max(rec.drillPoints || 0, maxD);
           rec.gamePoints = Math.max(rec.gamePoints || 0, maxG);
-          rec.updatedAt = Date.now();
+          changed = true;
+        }
+        if (maxDC > curDC) {
+          rec.dailyDrillCounts[today] = maxDC;
+          rec.lastActivityDate = today;
+          if (latestTodayNG !== null && latestTodayTs > (rec.updatedAt || 0)) {
+            rec.needGameBeforeNextDrill = latestTodayNG;
+          }
+          changed = true;
+        }
+        if (changed) {
+          rec.updatedAt = Math.max(rec.updatedAt || 0, Date.now());
           setLocalJson(self._key(sid), rec);
         }
         return self.getStudentBonus1204(sid);

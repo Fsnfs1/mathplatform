@@ -474,8 +474,9 @@
   <script src="core/content.js"></script>
   <script src="core/engine.js"></script>
   <script src="core/adaptive1204.js"></script>
-  <script src="core/bonus.js?v=20261204a"></script>
+  <script src="core/bonus.js?v=20261204b"></script>
   <script src="js/persistence.js"></script>
+  <script src="js/notices.js?v=20261204"></script>
 
   <script>
     const AppUI = (function () {
@@ -1811,17 +1812,30 @@
         if (!banner || !currentStudent || !window.MathCoreBonus || !MathCoreBonus.Drill1204TimeBridge) return;
         const tSt = MathCoreBonus.Drill1204TimeBridge.getPlaytimeStatus(sid);
         const b1204 = MathCoreBonus.Bonus1204Tracker ? MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(sid) : null;
+        const gate = (MathCoreBonus.Bonus1204Tracker && typeof MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus === 'function')
+          ? MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus(sid)
+          : { allowed: true, todayCount: 0, maxDaily: 2, reason: 'ok' };
         const remCls = tSt.locked ? 'bg-danger' : (tSt.warn ? 'bg-warning text-dark' : 'bg-success');
         const bonusInfo = b1204
           ? `1204 刷題已累計 <strong>${b1204.drill.totalPoints}</strong> 積分 → 已獲小測加分 <strong>+${b1204.drill.bonusEarned}</strong> 分（再得 <strong>${b1204.drill.remainingForNext}</strong> 分可再 +1 分，加分總上限 60 合格）`
           : '';
+        let gateBadgeHtml = `<span class="badge bg-info text-dark">📊 今日刷題加分：${gate.todayCount} / ${gate.maxDaily} 次</span>`;
+        let unlockBtnHtml = '';
+        if (gate.reason === 'need_game_between_drills') {
+          gateBadgeHtml += ' <span class="badge bg-warning text-dark">🎮 須先玩 1 次遊戲解鎖第 2 次</span>';
+          unlockBtnHtml = '<button class="btn btn-sm btn-warning fw-bold" onclick="AppUI.openGamesApp()">🎮 前往 A11 玩遊戲解鎖</button>';
+        } else if (gate.reason === 'daily_limit_reached') {
+          gateBadgeHtml += ' <span class="badge bg-danger">🔒 今日 2 次刷題加分已用完</span>';
+        }
         banner.innerHTML = `
           <div class="p-3 rounded border border-primary-subtle bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-              <div class="fw-bold text-primary">🎯 1204 大測三強化訓練規則（5 檔自適應 + 循環刷題 + 每日 30 分鐘封頂）</div>
-              <div class="small text-secondary">${bonusInfo}</div>
+              <div class="fw-bold text-primary">🎯 1204 大測三強化訓練規則（5 檔自適應 + 每日限 2 次刷題加分 · 須間隔至少 1 次遊戲 + 每日 30 分鐘封頂）</div>
+              <div class="small text-secondary mb-1">${bonusInfo}</div>
+              <div class="d-flex flex-wrap gap-1 align-items-center">${gateBadgeHtml}</div>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+              ${unlockBtnHtml}
               <span class="badge ${remCls} fs-6">⏱️ 今日 1204 剩餘：${formatPlaytime(tSt.remainingMs)}</span>
               <button class="btn btn-sm btn-outline-primary" onclick="AppUI.redeemDrill1204Time()">💎 20 積分換 +10 分鐘</button>
             </div>
@@ -2041,12 +2055,18 @@
         const sid = currentStudent ? (currentStudent.classID + '_' + currentStudent.studentID) : 'GUEST';
         const using1204 = is1204Bank(bankId) && mode !== 'exam' && window.MathAdaptive1204;
 
-        stopDrill1204Timer();
-        active1204Meta = null;
-        const summary1204Box = document.getElementById('quiz1204SummaryBox');
-        if (summary1204Box) { summary1204Box.classList.add('d-none'); summary1204Box.innerHTML = ''; }
-        const live1204Meta = document.getElementById('drill1204LiveMeta');
-        if (live1204Meta) { live1204Meta.classList.add('d-none'); live1204Meta.innerHTML = ''; }
+        if (using1204 && window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker && typeof MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus === 'function') {
+          const gate = MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus(sid);
+          if (!gate.allowed) {
+            alert(gate.message);
+            if (gate.reason === 'need_game_between_drills') {
+              openGamesApp();
+            } else {
+              openPracticeSelector('drill');
+            }
+            return;
+          }
+        }
 
         if (using1204 && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge) {
           const tSt = MathCoreBonus.Drill1204TimeBridge.getPlaytimeStatus(sid);
@@ -2056,6 +2076,13 @@
             return;
           }
         }
+
+        stopDrill1204Timer();
+        active1204Meta = null;
+        const summary1204Box = document.getElementById('quiz1204SummaryBox');
+        if (summary1204Box) { summary1204Box.classList.add('d-none'); summary1204Box.innerHTML = ''; }
+        const live1204Meta = document.getElementById('drill1204LiveMeta');
+        if (live1204Meta) { live1204Meta.classList.add('d-none'); live1204Meta.innerHTML = ''; }
 
         const teacherFeedbackCfg = localStorage.getItem('MP_V2_TEACHER_FEEDBACK_MODE') || (mode === 'exam' ? 'after_submit' : 'immediate');
         const timeLimitMin = mode === 'exam' ? ((examCfg && examCfg.timeLimitMin) || 15) : 0;
@@ -2099,6 +2126,19 @@
           seed: extraOpts.seed,
           isArena: Boolean(extraOpts.isArena)
         });
+
+        if (using1204 && window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker && typeof MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus === 'function') {
+          const gate = MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus(sid);
+          if (!gate.allowed) {
+            alert(gate.message);
+            if (gate.reason === 'need_game_between_drills') {
+              openGamesApp();
+            } else {
+              openPracticeSelector('drill');
+            }
+            return;
+          }
+        }
 
         if (using1204 && window.MathCoreBonus && MathCoreBonus.Drill1204TimeBridge) {
           drill1204LastTickTs = Date.now();
@@ -2445,6 +2485,18 @@
             if (!rows || rows.length === 0) return '<tr><td colspan="3" class="text-muted text-center">暫無記錄</td></tr>';
             return rows.map((r, i) => `<tr><td>#${i + 1}</td><td>${esc(r.classID)} ${esc(r.name)} (T${r.tier || 1})</td><td class="fw-bold">${Number(r[field] || 0)} 分</td></tr>`).join('');
           };
+          const gateAfter = (window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker && typeof MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus === 'function')
+            ? MathCoreBonus.Bonus1204Tracker.getDrill1204GateStatus(sid)
+            : { allowed: true, todayCount: 0, maxDaily: 2, reason: 'ok' };
+          let gateAlertHtml = '';
+          let primaryGameBtnHtml = '';
+          if (gateAfter.reason === 'need_game_between_drills') {
+            gateAlertHtml = '<div class="alert alert-warning py-2 px-3 small mb-3">🎮 <strong>今日已完成 1 / 2 次 1204 刷題加分！</strong>依規定不可連續兩次刷題，請先前往【A11 數學遊戲館】完成至少 1 次遊戲（1 次或多次皆可），再回來解鎖今日第 2 次刷題加分。</div>';
+            primaryGameBtnHtml = '<button class="btn btn-warning fw-bold" onclick="AppUI.openGamesApp()">🎮 前往 A11 玩遊戲解鎖第 2 次刷題</button>';
+          } else if (gateAfter.reason === 'daily_limit_reached') {
+            gateAlertHtml = '<div class="alert alert-info py-2 px-3 small mb-3">🔒 <strong>今日 2 / 2 次 1204 刷題加分已全部完成！</strong>歡迎前往【A11 數學遊戲館】繼續遊玩累積遊戲加分。</div>';
+            primaryGameBtnHtml = '<button class="btn btn-info text-dark fw-bold" onclick="AppUI.openGamesApp()">🎮 前往 A11 數學遊戲館</button>';
+          }
           const box = document.getElementById('quiz1204SummaryBox');
           if (box) {
             box.innerHTML = `
@@ -2460,6 +2512,7 @@
                   明細：題目基礎分×狀態×準確率(${evalRes.accMult.toFixed(2)}) = ${evalRes.scaledBase} · 完賽專注 +${evalRes.focusBonus} · 晉級躍升 +${evalRes.tierJumpBonus} · 超越自我 +${evalRes.improveBonus}
                   ${evalRes.hastyPenalized ? ' · <span class="text-danger fw-bold">⚠️ 觸發≥3次秒猜，已取消專注分與準確率加成</span>' : ''}
                 </div>
+                ${gateAlertHtml}
                 <div class="row g-3 mb-3">
                   <div class="col-md-6">
                     <h6 class="fw-bold mb-1">🏆 實力積分榜（Top 10）</h6>
@@ -2477,6 +2530,7 @@
                   </div>
                 </div>
                 <div class="d-flex flex-wrap gap-2">
+                  ${primaryGameBtnHtml}
                   <button class="btn btn-primary fw-bold" onclick="AppUI.restart1204Drill()">🔄 繼續下一輪 1204 循環刷題</button>
                   <button class="btn btn-outline-success" onclick="AppUI.openMeApp()">📊 查看 A6 1204 小測加分詳情</button>
                   <button class="btn btn-outline-secondary" onclick="AppUI.openPracticeSelector('drill')">返回題庫列表</button>
