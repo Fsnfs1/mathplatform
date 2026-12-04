@@ -2307,6 +2307,82 @@
   });
   document.addEventListener('keydown', () => recordUserAction());
 
+  function startDemoAutoPlay() {
+    let tick = 0;
+    let s2Hits = 0;
+    let s3Hits = 0;
+    let s2Advancing = false;
+    let s3Finishing = false;
+    showDiag('🤖 紅軍將領 DEMO 自動挑戰模式啟動！正在演練數列三關…', true);
+    const botTimer = setInterval(() => {
+      if (state.sessionOver) {
+        clearInterval(botTimer);
+        return;
+      }
+      const mb = document.getElementById('modalBackdrop');
+      if (mb && mb.classList.contains('open')) return;
+      tick++;
+
+      if (state.stage === 1) {
+        if (s1.matchedPairs >= s1.totalPairs) return;
+        const board = document.getElementById('gridBoard');
+        if (!board) return;
+        if (s1.selectedIdx === null) {
+          for (let i = 0; i < s1.tiles.length; i++) {
+            if (s1.tiles[i].matched) continue;
+            const hasPair = s1.tiles.some((t, j) => j !== i && !t.matched && t.val === s1.tiles[i].val);
+            if (hasPair && board.children[i]) {
+              board.children[i].classList.add('hint-glow');
+              onS1Click(i);
+              break;
+            }
+          }
+        } else {
+          const t1 = s1.tiles[s1.selectedIdx];
+          if (!t1) { s1.selectedIdx = null; return; }
+          const j = s1.tiles.findIndex((t, idx) => idx !== s1.selectedIdx && !t.matched && t.val === t1.val);
+          if (j >= 0 && board.children[j]) {
+            board.children[j].classList.add('hint-glow');
+            onS1Click(j);
+          }
+        }
+      } else if (state.stage === 2) {
+        if (s2Advancing || tick % 2 !== 0) return;
+        if (s2Hits >= 6) {
+          s2Advancing = true;
+          state.stageCleared[2] = true;
+          updateStageTabsUI();
+          showDiag('🎉 DEMO 演示 S2 完成！進入 S3 決戰剝殼…', true);
+          setTimeout(() => { if (state.stage === 2 && !state.sessionOver) switchStage(3, true); }, 850);
+          return;
+        }
+        const lane0 = document.getElementById('s2Lane0');
+        const laneW = lane0 ? lane0.clientWidth : 520;
+        const target = s2.items.find((it) => it.isTarget && !it.gone && it.x >= 0 && it.x <= laneW - 50)
+          || s2.items.find((it) => it.isTarget && !it.gone);
+        if (target) {
+          target.el.classList.add('hint-glow');
+          onS2CardClick(target);
+          s2Hits++;
+        }
+      } else if (state.stage === 3) {
+        if (s3Finishing || s3.locked || tick % 2 !== 0) return;
+        if (s3Hits >= 5) {
+          s3Finishing = true;
+          state.stageCleared[3] = true;
+          setTimeout(() => { if (!state.sessionOver) openSummaryModal(false); }, 650);
+          return;
+        }
+        const target = s3.items.find((it) => it.isTarget);
+        if (target) {
+          target.el.classList.add('hint-glow');
+          onFinalCardClick(target);
+          s3Hits++;
+        }
+      }
+    }, 680);
+  }
+
   window.addEventListener('load', () => {
     initThreeScene();
     resizeCanvas();
@@ -2314,6 +2390,9 @@
     updateHUD();
     switchStage(1, true);
     requestAnimationFrame(fxLoop);
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+      setTimeout(startDemoAutoPlay, 550);
+    }
   });
 })();
 </script>

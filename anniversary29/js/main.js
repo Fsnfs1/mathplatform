@@ -3,10 +3,10 @@ import { AWARD_GALLERY, BROCHURE_PAGES } from './manifest.js';
 import { createHallScene } from './scene.js';
 import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
-import { buildMathArcade } from './arcade.js';
+import { buildMathArcade, getAllowedGameIdsForHero } from './arcade.js?v=20261204c';
 import { setupControls } from './controls.js?v=20261204b';
-import { initHeroBoard } from './hero-board.js?v=20261204a';
-import { initAttractDemo } from './attract-demo.js?v=20261204b';
+import { initHeroBoard } from './hero-board.js?v=20261204c';
+import { initAttractDemo } from './attract-demo.js?v=20261204c';
 import { createFourSeasonsSystem } from './seasons.js?v=20261204a';
 
 const container = document.getElementById('webgl-container');
@@ -26,11 +26,13 @@ const gallery = buildHonorGallery(hall.scene, hall.goldMat, Math.min(8, maxAniso
 const brochure = buildBrochurePodium(hall.scene, hall.goldMat, hall.crimsonMat, Math.min(8, maxAniso));
 const arcade = buildMathArcade(hall.scene, hall.goldMat, hall.crimsonMat);
 
-const interactables = [
-  ...gallery.interactables,
-  ...brochure.interactables,
-  ...arcade.interactables,
-];
+function getInteractables() {
+  return [
+    ...gallery.interactables,
+    ...brochure.interactables,
+    ...arcade.getActiveInteractables(),
+  ];
+}
 
 const nav = setupControls(hall.camera, hall.renderer.domElement);
 
@@ -57,9 +59,23 @@ const gmNewTab = document.getElementById('gm-newtab');
 const helpModal = document.getElementById('help-modal');
 const heroModal = document.getElementById('hero-modal');
 
+let attract = null;
+function syncArcadeForHero(hero) {
+  if (attract && attract.isDemoActive()) {
+    return { count: arcade.getActiveInteractables().length, ids: arcade.getActiveInteractables().map((m) => m.userData.game.id) };
+  }
+  const allowed = getAllowedGameIdsForHero(hero);
+  const res = arcade.applyGameFilter(allowed);
+  const pill = document.querySelector('.nav-pill[data-zone="arcade"]');
+  if (pill) pill.textContent = `🎮 數學挑戰區 (${res.count}款)`;
+  return res;
+}
+
 const heroBoard = initHeroBoard({
-  onConfirm: () => {},
+  onConfirm: (saved) => syncArcadeForHero(saved),
+  onClose: (saved) => syncArcadeForHero(saved),
 });
+syncArcadeForHero(heroBoard?.getChallenger());
 
 const seasons = createFourSeasonsSystem(hall.scene, {
   keyLight: hall.keyLight,
@@ -240,7 +256,7 @@ canvasEl.addEventListener('pointermove', (e) => {
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(pointer, hall.camera);
-  const hits = raycaster.intersectObjects(interactables, false);
+  const hits = raycaster.intersectObjects(getInteractables(), false);
 
   if (hits.length > 0 && hits[0].distance < 26) {
     hoveredObj = hits[0].object;
@@ -269,7 +285,7 @@ canvasEl.addEventListener('pointerup', (e) => {
   pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
   pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   raycaster.setFromCamera(pointer, hall.camera);
-  const hits = raycaster.intersectObjects(interactables, false);
+  const hits = raycaster.intersectObjects(getInteractables(), false);
 
   if (hits.length === 0 || hits[0].distance >= 26) return;
   const obj = hits[0].object;
@@ -287,13 +303,22 @@ canvasEl.addEventListener('pointerup', (e) => {
 
 window.addEventListener('resize', () => hall.resize());
 
-const attract = initAttractDemo({
+attract = initAttractDemo({
   nav,
   heroBoard,
   arcade,
   openGameModal,
   closeGameModal,
   isManualGameOpen: () => gmModal.classList.contains('open') && !isDemoGameOpen,
+  onDemoStateChange: (isDemo) => {
+    if (isDemo) {
+      arcade.applyGameFilter(null);
+      const pill = document.querySelector('.nav-pill[data-zone="arcade"]');
+      if (pill) pill.textContent = '🎮 數學挑戰區 (5款)';
+    } else {
+      syncArcadeForHero(heroBoard?.getChallenger());
+    }
+  },
 });
 
 // Expose clean debug hooks for automated browser inspection
@@ -310,11 +335,14 @@ window.__HALL_APP = {
     return idx;
   },
   openGame: (idx) => {
-    const target = arcade.interactables[idx];
+    const active = arcade.getActiveInteractables();
+    const target = active[idx];
     if (target && target.userData && target.userData.game) {
       openGameModal(target.userData.game);
     }
   },
+  getVisibleGameIds: () => arcade.getActiveInteractables().map((m) => m.userData.game.id),
+  syncArcadeForHero,
   startDemo: () => attract.startDemo(),
   launchDemoGame: () => attract.launchDemoGame(),
   exitDemo: () => attract.exitDemoToLogin(),
@@ -328,7 +356,7 @@ window.__HALL_APP = {
   getCounts: () => ({
     awards: gallery.interactables.length,
     brochurePages: BROCHURE_PAGES.length,
-    games: arcade.interactables.length,
+    games: arcade.getActiveInteractables().length,
   }),
 };
 

@@ -525,9 +525,12 @@ export function initAttractDemo({
   openGameModal,
   closeGameModal,
   isManualGameOpen,
+  onDemoStateChange,
 }) {
   const banner = document.getElementById('demo-banner');
   const heroModal = document.getElementById('hero-modal');
+  const demoLbEl = document.getElementById('demo-leaderboards');
+  const demoQrEl = document.getElementById('demo-qr-card');
 
   let lastActivityAt = performance.now();
   let demoActive = false;
@@ -696,6 +699,11 @@ export function initAttractDemo({
         const iframe = document.querySelector('#game-modal iframe');
         const doc = iframe && (iframe.contentDocument || (iframe.contentWindow && iframe.contentWindow.document));
         if (!doc || !doc.body) return;
+        const mb = doc.getElementById('modalBackdrop');
+        if (mb && mb.classList.contains('open') && doc.getElementById('replayAllBtn')) {
+          scheduleReturnAfterGameEnd(2500);
+          return;
+        }
         if (doc.getElementById('game-over-screen')) {
           scheduleReturnAfterGameEnd(2500);
           return;
@@ -784,6 +792,76 @@ export function initAttractDemo({
   }
   window.addEventListener('message', onDemoGameMessage);
 
+  function escHtmlDemo(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[c]));
+  }
+
+  function renderDemoLeaderboards() {
+    if (!demoLbEl) return;
+    const data = heroBoard && typeof heroBoard.getLatestBoards === 'function'
+      ? heroBoard.getLatestBoards()
+      : null;
+    if (!data || !Array.isArray(data.cfg)) return;
+
+    demoLbEl.innerHTML = data.cfg.map((cfg) => {
+      const list = (data.boards && data.boards[cfg.id]) || [];
+      const rowsHtml = list.length > 0
+        ? list.map((row, idx) => {
+            const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}.`;
+            return `<li><span class="demo-lb-rank">${medal}</span><span class="demo-lb-who">${escHtmlDemo(row.displayName)}</span><span class="demo-lb-val">${escHtmlDemo(row.score)}</span></li>`;
+          }).join('')
+        : `<li class="demo-lb-empty">暫無達標（${escHtmlDemo(cfg.thresholdLabel.replace('達標門檻：', ''))}）</li>`;
+      return `
+        <div class="demo-lb-card">
+          <div class="demo-lb-head"><span>${escHtmlDemo(cfg.title)}</span><small>${escHtmlDemo(cfg.unit)}</small></div>
+          <ol class="demo-lb-list">${rowsHtml}</ol>
+        </div>
+      `;
+    }).join('');
+
+    demoLbEl.classList.remove('two-col');
+    document.body.classList.remove('demo-lb-twocol');
+    const overflows = demoLbEl.scrollHeight > demoLbEl.clientHeight + 2;
+    if (overflows) {
+      demoLbEl.classList.add('two-col');
+      document.body.classList.add('demo-lb-twocol');
+    }
+  }
+
+  if (heroBoard && typeof heroBoard.onBoardsUpdate === 'function') {
+    heroBoard.onBoardsUpdate(() => {
+      if (demoActive) renderDemoLeaderboards();
+    });
+  }
+  window.addEventListener('resize', () => {
+    if (demoActive) renderDemoLeaderboards();
+  });
+
+  function showDemoOverlays() {
+    document.body.classList.add('demo-active');
+    if (demoLbEl) demoLbEl.classList.remove('hidden');
+    if (demoQrEl) demoQrEl.classList.remove('hidden');
+    renderDemoLeaderboards();
+    if (heroBoard && typeof heroBoard.refresh === 'function') {
+      heroBoard.refresh().catch(() => {});
+    }
+  }
+
+  function hideDemoOverlays() {
+    document.body.classList.remove('demo-active', 'demo-lb-twocol');
+    if (demoLbEl) {
+      demoLbEl.classList.add('hidden');
+      demoLbEl.classList.remove('two-col');
+    }
+    if (demoQrEl) demoQrEl.classList.add('hidden');
+  }
+
   function startDemo() {
     if (demoActive) return;
     if (isManualGameOpen()) return;
@@ -791,6 +869,8 @@ export function initAttractDemo({
     inDemoGame = false;
     demoEnteredAt = performance.now();
     if (heroModal) heroModal.classList.remove('open');
+    if (typeof onDemoStateChange === 'function') onDemoStateChange(true);
+    showDemoOverlays();
     OnlineTrackPlayer.start();
     faceTracker.start();
     pickGeneralAndFace();
@@ -872,11 +952,13 @@ export function initAttractDemo({
     }
     faceTracker.stop();
     hideExitDemoButton();
+    hideDemoOverlays();
     OnlineTrackPlayer.stop();
     clearGamePollTimer();
     clearStepTimer();
     hideBanner();
     closeGameModal();
+    if (typeof onDemoStateChange === 'function') onDemoStateChange(false);
     lastActivityAt = performance.now();
     if (heroBoard) heroBoard.open();
   }
@@ -929,7 +1011,9 @@ export function initAttractDemo({
       clearStepTimer();
       clearTypeTimer();
       hideExitDemoButton();
+      hideDemoOverlays();
       OnlineTrackPlayer.stop();
+      if (typeof onDemoStateChange === 'function') onDemoStateChange(false);
     },
   };
 }

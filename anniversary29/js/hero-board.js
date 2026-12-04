@@ -214,6 +214,9 @@ export function initHeroBoard(opts = {}) {
   const statusEl = document.getElementById('hero-cloud-status');
 
   let draftHero = getSavedChallenger() || resolveWhitelistedHero(CLASS_LIST[0], SCHOOL_ROSTER[CLASS_LIST[0]][0].name, SCHOOL_ROSTER[CLASS_LIST[0]][0].id);
+  let latestBoards = { 'trig-ratio': [], 'bash-nim': [], 'ring-nim': [], 'drill3-4cd': [], 'drill3-5bc': [] };
+  let latestOnline = false;
+  const boardListeners = [];
 
   // Populate Class dropdown (23 classes from Excel)
   selClass.innerHTML = CLASS_LIST.map((c) => `<option value="${escHtml(c)}">${escHtml(c)} (${SCHOOL_ROSTER[c].length}人)</option>`).join('');
@@ -290,6 +293,7 @@ export function initHeroBoard(opts = {}) {
       updateHudChip();
     }
     modal.classList.remove('open');
+    if (typeof opts.onClose === 'function') opts.onClose(getSavedChallenger());
   });
 
   modal.addEventListener('click', (e) => {
@@ -304,6 +308,11 @@ export function initHeroBoard(opts = {}) {
     statusEl.textContent = '⏳ 正在連線雲端 Google 表單紀錄並以正課白名單核驗...';
     const { rows, online } = await fetchCloudSheetRows();
     const { boards, recentCloudHeroes } = buildWhitelistedLeaderboards(rows);
+    latestBoards = boards;
+    latestOnline = online;
+    boardListeners.forEach((fn) => {
+      try { fn({ boards: latestBoards, online: latestOnline, cfg: HERO_BOARDS_CFG }); } catch (_) {}
+    });
 
     statusEl.textContent = online
       ? '✅ 已同步雲端成績（僅顯示達標且符合正課名單／長征將領前 5 名）'
@@ -369,10 +378,13 @@ export function initHeroBoard(opts = {}) {
 
   syncDraftToDropdowns();
   updateHudChip();
+  refreshCloudAndRender().catch(() => {});
 
   return {
     open,
     refresh: refreshCloudAndRender,
     getChallenger: getSavedChallenger,
+    getLatestBoards: () => ({ boards: latestBoards, online: latestOnline, cfg: HERO_BOARDS_CFG }),
+    onBoardsUpdate: (fn) => { if (typeof fn === 'function') boardListeners.push(fn); },
   };
 }

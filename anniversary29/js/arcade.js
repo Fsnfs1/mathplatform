@@ -48,6 +48,25 @@ const CONSOLES = [
   },
 ];
 
+export const ALL_GAME_IDS = CONSOLES.map((c) => c.id);
+
+export function getAllowedGameIdsForHero(hero) {
+  if (!hero || hero.type === 'general' || hero.classID === '長征將領') {
+    return [...ALL_GAME_IDS];
+  }
+  const cls = String(hero.classID || '').trim();
+  if (/^(初一|初二)/.test(cls)) {
+    return ['bash-nim', 'ring-nim'];
+  }
+  if (/^初三/.test(cls)) {
+    return ['trig-ratio', 'bash-nim', 'ring-nim'];
+  }
+  if (/^高一/.test(cls)) {
+    return ['trig-ratio', 'bash-nim', 'ring-nim', 'drill3-4cd'];
+  }
+  return [...ALL_GAME_IDS];
+}
+
 function createScreenTexture(cfg) {
   const c = document.createElement('canvas');
   c.width = 640;
@@ -110,6 +129,7 @@ function createScreenTexture(cfg) {
 export function buildMathArcade(scene, goldMat, crimsonMat) {
   const arcadeGroup = new THREE.Group();
   const interactables = [];
+  const units = [];
 
   const bodyMat = new THREE.MeshStandardMaterial({
     color: '#0f1c36',
@@ -159,8 +179,37 @@ export function buildMathArcade(scene, goldMat, crimsonMat) {
 
     unit.add(plinth, cabinet, bezel, scrMesh, marquee);
     arcadeGroup.add(unit);
+    units.push({ cfg, unit, scrMesh });
   });
 
+  let activeInteractables = [...interactables];
+
+  function applyGameFilter(allowedIds) {
+    const allowedSet = Array.isArray(allowedIds) && allowedIds.length > 0
+      ? new Set(allowedIds)
+      : new Set(ALL_GAME_IDS);
+    const visUnits = [];
+    units.forEach((u) => {
+      const isVis = allowedSet.has(u.cfg.id);
+      u.unit.visible = isVis;
+      u.scrMesh.visible = isVis;
+      if (isVis) visUnits.push(u);
+    });
+    visUnits.forEach((u, visIdx) => {
+      u.unit.position.x = (visIdx - (visUnits.length - 1) / 2) * 3.4;
+    });
+    activeInteractables = visUnits.map((u) => u.scrMesh);
+    return {
+      count: visUnits.length,
+      ids: visUnits.map((u) => u.cfg.id),
+    };
+  }
+
   scene.add(arcadeGroup);
-  return { arcadeGroup, interactables };
+  return {
+    arcadeGroup,
+    interactables,
+    getActiveInteractables: () => activeInteractables,
+    applyGameFilter,
+  };
 }
