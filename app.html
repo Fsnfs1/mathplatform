@@ -39,6 +39,9 @@
     .mp-toast-error { background: #fee2e2; color: #7f1d1d; border-left-color: #ef4444; }
     .mp-toast-success { background: #dcfce7; color: #14532d; border-left-color: #22c55e; }
     .d-none { display: none !important; }
+    #gameIframeWrap.game-iframe-fullscreen:not(.d-none) { position: fixed; inset: 0; width: 100vw; height: 100dvh; z-index: 9999; margin: 0 !important; background: #0b1120; display: flex !important; flex-direction: column; }
+    #gameIframeWrap.game-iframe-fullscreen .game-iframe-topbar { border-radius: 0 !important; flex-shrink: 0; }
+    #gameIframeWrap.game-iframe-fullscreen #gameIframe { flex: 1 1 auto; width: 100%; height: 100% !important; border: 0 !important; border-radius: 0 !important; }
   </style>
 </head>
 <body>
@@ -339,16 +342,17 @@
       <div id="gameCardsRow" class="row g-3 mb-3"></div>
 
       <div id="gameIframeWrap" class="d-none mb-3">
-        <div class="d-flex justify-content-between align-items-center bg-dark text-white px-3 py-2 rounded-top">
+        <div class="d-flex justify-content-between align-items-center bg-dark text-white px-3 py-2 rounded-top game-iframe-topbar">
           <span id="activeGameTitle">遊戲進行中</span>
           <span id="gameIframePlaytimeBadge" class="badge fs-6 bg-success ms-auto me-2" aria-live="polite">⏳ 今日剩餘：30分00秒</span>
+          <button id="btnToggleGameFullscreen" class="btn btn-sm btn-outline-light me-2" onclick="AppUI.toggleGameFullscreen()">⛶ 全屏</button>
           <button class="btn btn-sm btn-danger" onclick="AppUI.closeGameIframe()">結束並返回大廳</button>
         </div>
         <div id="gameIframeWarn" class="d-none alert alert-warning py-1 px-3 mb-0 rounded-0 fw-bold">⏰ 今日遊戲時間只剩 5 分鐘以內，時間到會自動關閉遊戲！</div>
-        <iframe id="gameIframe" style="width:100%; height:560px; border:2px solid #1e293b; border-radius:0 0 10px 10px;"></iframe>
+        <iframe id="gameIframe" allow="fullscreen" allowfullscreen style="width:100%; height:560px; border:2px solid #1e293b; border-radius:0 0 10px 10px;"></iframe>
       </div>
 
-      <h6 class="fw-bold mt-2">🏅 遊戲前 10 榮譽榜 (Top 10)</h6>
+      <h6 id="gameLeaderboardHeading" class="fw-bold mt-2">🏅 遊戲全體參賽榜（凡遊玩皆上榜）</h6>
       <div id="gameLeaderboardBox"></div>
     </div>
   </section>
@@ -682,7 +686,7 @@
               }
             }
             refreshTopBadges();
-            renderGamesLeaderboard(ev.data.gameId);
+            renderGamesLeaderboard(ev.data.gameId, true);
           }
         });
         window.addEventListener('pagehide', function () { stopGamePlaytimeTracker(); });
@@ -3372,7 +3376,18 @@
         showScreen('screen-games');
         document.getElementById('activeGameTitle').textContent = `🎮 ${title}（實名玩家：${currentStudent.name}）`;
         document.getElementById('gameIframe').src = path;
-        document.getElementById('gameIframeWrap').classList.remove('d-none');
+        const wrapEl = document.getElementById('gameIframeWrap');
+        wrapEl.classList.remove('d-none');
+        const is1204Game = (gameId === 'drill3-4cd' || gameId === 'drill3-5bc') || Boolean(found && found.is1204Game);
+        setGameFullscreen(is1204Game);
+        if (is1204Game) {
+          try {
+            const reqFs = wrapEl.requestFullscreen || wrapEl.webkitRequestFullscreen || wrapEl.msRequestFullscreen;
+            if (typeof reqFs === 'function') {
+              Promise.resolve(reqFs.call(wrapEl)).catch(function () {});
+            }
+          } catch (e) {}
+        }
         updateGamePlaytimeBadge();
 
         gameTimerId = setInterval(function () {
@@ -3398,8 +3413,56 @@
         }, 1000);
       }
 
+      function setGameFullscreen(enable) {
+        const wrap = document.getElementById('gameIframeWrap');
+        if (wrap) wrap.classList.toggle('game-iframe-fullscreen', !!enable);
+        const btn = document.getElementById('btnToggleGameFullscreen');
+        if (btn) btn.textContent = enable ? '🗗 退出全屏' : '⛶ 全屏';
+        if (typeof document !== 'undefined' && document.body) {
+          document.body.style.overflow = enable ? 'hidden' : '';
+        }
+        if (!enable && typeof document !== 'undefined' && document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          try { document.exitFullscreen().catch(function () {}); } catch (e) {}
+        }
+      }
+
+      function toggleGameFullscreen() {
+        const wrap = document.getElementById('gameIframeWrap');
+        if (!wrap) return;
+        const next = !wrap.classList.contains('game-iframe-fullscreen');
+        setGameFullscreen(next);
+        if (next) {
+          try {
+            const reqFs = wrap.requestFullscreen || wrap.webkitRequestFullscreen || wrap.msRequestFullscreen;
+            if (typeof reqFs === 'function') {
+              Promise.resolve(reqFs.call(wrap)).catch(function () {});
+            }
+          } catch (e) {}
+        }
+      }
+
+      function flushActiveGameScore() {
+        const frame = document.getElementById('gameIframe');
+        if (!frame || !activeGameId) return;
+        if (activeGameId === 'drill3-4cd' || activeGameId === 'drill3-5bc') {
+          try {
+            if (frame.contentWindow && typeof frame.contentWindow.__flush1204GameScore === 'function') {
+              frame.contentWindow.__flush1204GameScore('exit');
+              return;
+            }
+          } catch (e) {}
+          try {
+            if (frame.contentWindow && typeof frame.contentWindow.postMessage === 'function') {
+              frame.contentWindow.postMessage({ type: 'MATH_GAME_FLUSH_SCORE' }, '*');
+            }
+          } catch (e) {}
+        }
+      }
+
       function teardownGameIframe() {
+        flushActiveGameScore();
         stopGamePlaytimeTracker();
+        setGameFullscreen(false);
         const frame = document.getElementById('gameIframe');
         if (frame && frame.getAttribute('src') !== 'about:blank') frame.src = 'about:blank';
         const wrap = document.getElementById('gameIframeWrap');
@@ -3414,9 +3477,12 @@
       }
 
       function renderGamesLeaderboard(gameId, skipRemote) {
-        const top10 = MathCoreBonus.GameBridge.getTop10(gameId);
-        if (!skipRemote && typeof MathCoreBonus.GameBridge.syncRemoteBoard === 'function') {
-          MathCoreBonus.GameBridge.syncRemoteBoard(gameId).then(function () {
+        const gb = MathCoreBonus.GameBridge;
+        const allRows = (gb && typeof gb.getAllParticipantsBoard === 'function')
+          ? gb.getAllParticipantsBoard(gameId)
+          : gb.getTop10(gameId);
+        if (!skipRemote && gb && typeof gb.syncRemoteBoard === 'function') {
+          gb.syncRemoteBoard(gameId).then(function () {
             renderGamesLeaderboard(gameId, true);
           }).catch(function () {});
         }
@@ -3424,12 +3490,21 @@
         const gObj = regGames.find(g => g && g.id === gameId);
         const gTitle = gObj ? gObj.title : gameId;
         const box = document.getElementById('gameLeaderboardBox');
-        box.innerHTML = top10.length === 0
-          ? `<div class="text-muted small">【${esc(gTitle)}】暫無今日排行記錄，快來拿下第一名！</div>`
-          : `<div class="small fw-semibold text-primary mb-1">當前榜單：${esc(gTitle)}</div><table class="table table-sm table-bordered mb-0">
-              <thead><tr><th>排名</th><th>實名學生</th><th>最高得分</th><th>用時</th></tr></thead>
-              <tbody>${top10.map((r, i) => `<tr><td>#${i + 1}</td><td>${esc(r.classID)} ${esc(r.name)}</td><td class="fw-bold text-primary">${Number(r.score || 0)}</td><td>${Math.round(Number(r.durationMs || 0) / 1000)}s</td></tr>`).join('')}</tbody>
-            </table>`;
+        const curSid = currentStudent ? (String(currentStudent.classID || '').toUpperCase() + '_' + String(currentStudent.studentID || '')) : '';
+        box.innerHTML = allRows.length === 0
+          ? `<div class="text-muted small">【${esc(gTitle)}】暫無參賽記錄，快來完成首局留痕上榜！</div>`
+          : `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+               <span class="small fw-semibold text-primary">當前榜單：${esc(gTitle)}</span>
+               <span class="badge bg-primary-subtle text-primary border border-primary-subtle">👥 共 ${allRows.length} 人已參賽上榜</span>
+             </div>
+             <table class="table table-sm table-bordered mb-0">
+               <thead><tr><th>排名</th><th>實名學生</th><th>最高得分</th><th>用時</th><th>遊玩次數</th></tr></thead>
+               <tbody>${allRows.map((r, i) => {
+                 const rowSid = String(r.sid || (String(r.classID || '').toUpperCase() + '_' + String(r.studentID || ''))).toUpperCase();
+                 const isMe = curSid && rowSid === curSid;
+                 return `<tr class="${isMe ? 'table-primary' : ''}"><td>#${i + 1}</td><td>${esc(r.classID)} ${esc(r.name)}${isMe ? ' <span class="badge bg-primary ms-1">我</span>' : ''}</td><td class="fw-bold text-primary">${Number(r.score || 0)}</td><td>${Math.round(Number(r.durationMs || 0) / 1000)}s</td><td>${Number(r.playCount || 1)} 次</td></tr>`;
+               }).join('')}</tbody>
+             </table>`;
       }
 
       // === A12 Online Network Arena ===
@@ -3636,6 +3711,7 @@
         openGamesApp: openGamesApp,
         launchGameFromBtn: launchGameFromBtn,
         launchGame: launchGame,
+        toggleGameFullscreen: toggleGameFullscreen,
         closeGameIframe: closeGameIframe,
         renderGamesLeaderboard: renderGamesLeaderboard,
         toggleArenaAllow: toggleArenaAllow,

@@ -676,9 +676,11 @@
       };
       board.push(newEntry);
       board.sort((a, b) => b.score - a.score || a.durationMs - b.durationMs);
-      setLocalJson(this._boardKey(gameId), board.slice(0, 10));
-      // Upload to Google Form so every device sees it (only meaningful scores)
-      if (finalScore > 0) this._postRemote(Object.assign({ gameId: gameId }, newEntry));
+      setLocalJson(this._boardKey(gameId), board.slice(0, 500));
+      // Upload to Google Form so every device sees it (all 1204 games leave a trace even at score 0)
+      if (finalScore > 0 || p.recordZeroScore || gameId === 'drill3-4cd' || gameId === 'drill3-5bc') {
+        this._postRemote(Object.assign({ gameId: gameId }, newEntry));
+      }
       const top10 = this.getTop10(gameId);
 
       const inTop10 = top10.some(item => item.sid === sid && item.score === finalScore && finalScore > 0);
@@ -754,6 +756,13 @@
       return this._mergeBoards(local, remote);
     },
 
+    getAllParticipantsBoard: function (gameId) {
+      const gid = gameId || 'trig-ratio';
+      const local = getLocalJson(this._boardKey(gid), []);
+      const remote = getLocalJson(this._remoteBoardKey(gid), []);
+      return this._mergeBoards(local, remote, { limit: Infinity, dedupeByStudent: true });
+    },
+
     // ---------------------------------------------------------------------
     // Cross-device cloud leaderboard (Google Form write + GAS Sheet read)
     // Row format: classID, studentID, dateID = "GAME|<gameId>|S:<score>|D:<ms>|W:<0|1>|T:<ts>|N:<name>",
@@ -763,7 +772,10 @@
       return 'MP_V2_GAMEBOARD_REMOTE_' + String(gameId || 'trig-ratio');
     },
 
-    _mergeBoards: function (a, b) {
+    _mergeBoards: function (a, b, options) {
+      const opts = options || {};
+      const limit = opts.limit === undefined ? 10 : opts.limit;
+      const dedupeByStudent = !!opts.dedupeByStudent;
       const seen = {};
       const all = [];
       (a || []).concat(b || []).forEach(function (r) {
@@ -773,10 +785,56 @@
         seen[k] = true;
         all.push(r);
       });
-      all.sort(function (x, y) {
-        return (Number(y.score || 0) - Number(x.score || 0)) || (Number(x.durationMs || 0) - Number(y.durationMs || 0));
+      let out = all;
+      if (dedupeByStudent) {
+        const byStu = {};
+        all.forEach(function (r) {
+          const cid = String(r.classID || '').trim().toUpperCase();
+          const stuId = String(r.studentID || '').trim();
+          const skey = cid + '_' + stuId;
+          const score = Number(r.score || 0);
+          const dur = Number(r.durationMs || 0);
+          const ts = Number(r.ts || 0);
+          const cur = byStu[skey];
+          if (!cur) {
+            byStu[skey] = Object.assign({}, r, {
+              sid: r.sid || skey,
+              classID: cid,
+              playCount: 1,
+              lastTs: ts,
+            });
+          } else {
+            cur.playCount = (cur.playCount || 1) + 1;
+            cur.lastTs = Math.max(cur.lastTs || 0, ts);
+            const curScore = Number(cur.score || 0);
+            const curDur = Number(cur.durationMs || 0);
+            const curTs = Number(cur.ts || 0);
+            const isBetter =
+              score > curScore ||
+              (score === curScore && dur < curDur) ||
+              (score === curScore && dur === curDur && ts > curTs);
+            if (isBetter) {
+              const keepCount = cur.playCount;
+              const keepLastTs = cur.lastTs;
+              byStu[skey] = Object.assign({}, r, {
+                sid: r.sid || skey,
+                classID: cid,
+                playCount: keepCount,
+                lastTs: keepLastTs,
+              });
+            }
+          }
+        });
+        out = Object.keys(byStu).map(function (k) { return byStu[k]; });
+      }
+      out.sort(function (x, y) {
+        return (
+          (Number(y.score || 0) - Number(x.score || 0)) ||
+          (Number(x.durationMs || 0) - Number(y.durationMs || 0)) ||
+          (Number(y.lastTs || y.ts || 0) - Number(x.lastTs || x.ts || 0))
+        );
       });
-      return all.slice(0, 10);
+      return Number.isFinite(limit) ? out.slice(0, limit) : out;
     },
 
     _postRemote: function (entry) {
@@ -843,15 +901,16 @@
             (byGame[gid] = byGame[gid] || []).push(item);
           });
           Object.keys(byGame).forEach(function (gid) {
-            setLocalJson(self._remoteBoardKey(gid), self._mergeBoards(byGame[gid], []));
+            setLocalJson(self._remoteBoardKey(gid), self._mergeBoards(byGame[gid], [], { limit: 500, dedupeByStudent: false }));
           });
           // Backfill local/offline leaderboard entries that are not yet in the cloud Sheet
           const gidsToCheck = ['trig-ratio', 'bash-nim', 'ring-nim', 'drill3-4cd', 'drill3-5bc'];
           if (gameId && gidsToCheck.indexOf(gameId) === -1) gidsToCheck.push(gameId);
           gidsToCheck.forEach(function (gid) {
             const localList = getLocalJson(self._boardKey(gid), []);
+            const allowZero = gid === 'drill3-4cd' || gid === 'drill3-5bc';
             (localList || []).forEach(function (r) {
-              if (!r || Number(r.score || 0) <= 0 || !r.classID) return;
+              if (!r || (!allowZero && Number(r.score || 0) <= 0) || !r.classID) return;
               const fullKey = gid + '|' + self._entryKey(r);
               if (remoteKeys[fullKey] || self._pushedBoardKeys[fullKey]) return;
               self._pushedBoardKeys[fullKey] = true;

@@ -1660,6 +1660,7 @@
     skipPenalty: 0,
     timeLeftSec: SESSION_LIMIT_SEC,
     sessionOver: false,
+    sessionReported: false,
     sessionTimerId: null,
     combo: 0,
     comboTimer: 0,
@@ -1835,6 +1836,7 @@
     state.combo = 0;
     state.comboTimer = 0;
     state.timeLeftSec = SESSION_LIMIT_SEC;
+    state.sessionReported = false;
     state.stageCleared = { 1: false, 2: false, 3: false };
     state.stageUnlocked = { 1: true, 2: false, 3: false };
     startSessionTimer();
@@ -2695,6 +2697,44 @@
     return null;
   }
 
+  function report1204Session(reason, isWin) {
+    const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
+    if (isDemo || state.sessionReported) return null;
+    state.sessionReported = true;
+    const m = computeCompositeMetrics();
+    try {
+      const c = getAnnivChallenger();
+      if (window.GameBridge) {
+        const stu = c
+          ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName || c.name }
+          : window.GameBridge.getCurrentStudent();
+        return window.GameBridge.report({
+          gameId: 'drill3-4cd',
+          score: m.compositeScore,
+          win: Boolean(isWin),
+          durationMs: Math.max(1000, m.elapsedSec * 1000),
+          recordZeroScore: true,
+          reason: reason || 'end',
+          student: c ? stu : undefined,
+          skipDurationRecord: window.parent !== window,
+        });
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  window.__flush1204GameScore = function (reason) {
+    return report1204Session(reason || 'exit', false);
+  };
+  window.addEventListener('message', e => {
+    if (e.data && e.data.type === 'MATH_GAME_FLUSH_SCORE') {
+      report1204Session('exit', false);
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    report1204Session('pagehide', false);
+  });
+
   function openSummaryModal(isTimeout = false) {
     state.sessionOver = true;
     if (state.sessionTimerId) { clearInterval(state.sessionTimerId); state.sessionTimerId = null; }
@@ -2702,26 +2742,11 @@
     const isDemo = new URLSearchParams(window.location.search).get('demo') === '1';
     let bonus1204Html = '';
     if (!isDemo) {
-      try {
-        const c = getAnnivChallenger();
-        if (window.GameBridge) {
-          const stu = c
-            ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName || c.name }
-            : window.GameBridge.getCurrentStudent();
-          const rep = window.GameBridge.report({
-            gameId: 'drill3-4cd',
-            score: m.compositeScore,
-            win: !isTimeout && m.compositeScore > 0,
-            durationMs: Math.max(1000, m.elapsedSec * 1000),
-            student: c ? stu : undefined,
-            skipDurationRecord: window.parent !== window,
-          });
-          const b1204 = rep && rep.bonus1204;
-          if (b1204 && b1204.game) {
-            bonus1204Html = `<div class="sb-row"><span>🎁 1204 小測遊戲加分</span><strong style="color:#fbbf24">已獲 +${b1204.game.bonusEarned} 分（再拿 ${b1204.game.remainingForNext} 分再+1）</strong></div>`;
-          }
-        }
-      } catch (e) {}
+      const rep = report1204Session(isTimeout ? 'timeout' : 'clear', !isTimeout && m.compositeScore > 0);
+      const b1204 = rep && rep.bonus1204;
+      if (b1204 && b1204.game) {
+        bonus1204Html = `<div class="sb-row"><span>🎁 1204 小測遊戲加分</span><strong style="color:#fbbf24">已獲 +${b1204.game.bonusEarned} 分（再拿 ${b1204.game.remainingForNext} 分再+1）</strong></div>`;
+      }
     } else if (window.parent && window.parent !== window) {
       try { window.parent.postMessage({ type: 'anniversary29_demo_game_end', gameId: 'drill3-4cd' }, '*'); } catch (e) {}
     }
