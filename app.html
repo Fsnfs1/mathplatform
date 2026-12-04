@@ -2732,6 +2732,41 @@
             <strong>👩‍🏫 教師總評：</strong>${esc(loaded.comment)}
           </div>
         ` : '';
+        const qList = Array.isArray(loaded.questionResults) ? loaded.questionResults : [];
+        let questionGridHtml = '';
+        if (qList.length > 0) {
+          let rightCount = 0;
+          let partialCount = 0;
+          let wrongCount = 0;
+          const qBadges = qList.map(item => {
+            const qLabel = String((item && item.q) || '');
+            const rawStatus = String((item && item.status) || '').trim();
+            if (rawStatus === '对' || rawStatus === '對') {
+              rightCount++;
+              return `<span class="badge bg-success-subtle text-success border border-success-subtle fw-normal">${esc(qLabel)} ✓</span>`;
+            }
+            if (rawStatus.startsWith('部分对') || rawStatus.startsWith('部分對')) {
+              partialCount++;
+              const detail = rawStatus.replace(/^部分[对對]/, '');
+              return `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal">${esc(qLabel)} △${esc(detail)}</span>`;
+            }
+            wrongCount++;
+            return `<span class="badge bg-danger-subtle text-danger border border-danger-subtle fw-normal">${esc(qLabel)} ✗</span>`;
+          }).join('');
+          questionGridHtml = `
+            <div class="border rounded bg-light-subtle p-2 mb-2">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <span class="small fw-semibold">📋 逐題答題情況（共 ${qList.length} 題）</span>
+                <div class="d-flex flex-wrap gap-1 small">
+                  <span class="badge bg-success">答對 ${rightCount} 題</span>
+                  <span class="badge bg-warning text-dark">部分對 ${partialCount} 題</span>
+                  <span class="badge bg-danger">未答對 ${wrongCount} 題</span>
+                </div>
+              </div>
+              <div class="d-flex flex-wrap gap-1">${qBadges}</div>
+            </div>
+          `;
+        }
         const filesList = Array.isArray(loaded.files) && loaded.files.length > 0
           ? loaded.files
           : (loaded.file ? [loaded.file] : []);
@@ -2760,6 +2795,7 @@
               </div>
               ${secHtml}
               ${commentHtml}
+              ${questionGridHtml}
               <div id="encTraceImagesWrap" class="row g-3 mt-1">
                 <div class="col-12 text-muted small">🔐 正在使用個人加密金鑰解密您的批改試卷影像，請稍候...</div>
               </div>
@@ -2987,11 +3023,32 @@
         const roster = ((window.getStudentsByClass && window.getStudentsByClass(currentStudent.classID)) || [])
           .filter(s => !s.isTeacherTest && String(s.id) !== '98');
 
+        let encScoreMap = null;
+        if (packDef && packDef.adapter === 'enc_folder' && packDef.indexFile && window.MathCoreApi && typeof MathCoreApi.loadEncFolderIndex === 'function') {
+          try {
+            const idxList = await MathCoreApi.loadEncFolderIndex(packDef.indexFile);
+            if (activeScorePackId !== packId) return;
+            if (Array.isArray(idxList)) {
+              encScoreMap = {};
+              idxList.forEach(item => {
+                if (!item || item.absent) return;
+                const c = String(item.classID || '').trim().toUpperCase();
+                const idStr = String(parseInt(item.studentID, 10));
+                if (c && idStr && idStr !== 'NaN' && item.score !== undefined && item.score !== null) {
+                  encScoreMap[c + '_' + idStr] = Number(item.score);
+                }
+              });
+            }
+          } catch (e) {}
+        }
+
         const scoredRoster = roster.map(s => {
           const sSid = s.classID + '_' + s.id;
           let sRaw = 0;
           let sRecCorr = 0;
-          if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
+          if (encScoreMap && encScoreMap[sSid] !== undefined) {
+            sRaw = encScoreMap[sSid];
+          } else if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
             const rec = window.getStudentExam1113Record({ classID: s.classID, studentID: s.id, name: s.name });
             if (rec && rec.score !== undefined && rec.score !== null) {
               sRaw = Number(rec.score);

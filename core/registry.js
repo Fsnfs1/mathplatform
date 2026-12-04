@@ -166,6 +166,18 @@
 
   const DEFAULT_SCORE_PACKS = [
     {
+      id: 'quiz_1204',
+      title: '1204 隨堂小測（批改留痕・大測三強化）',
+      classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
+      adapter: 'enc_folder',
+      fallbackAdapter: 'sheet_live',
+      folder: 'quiz_results_5b_1204',
+      indexFile: 'quiz_results_5b_1204/index.json',
+      saltPrefix: 'F4CD_1030_SECRET_',
+      bonusMode: 'dynamic_1204',
+      capScore: 60,
+    },
+    {
       id: 'quiz_5b_1125',
       title: '1125 4.2-4.3 小測（批改留痕）',
       classes: ['5B'],
@@ -207,14 +219,6 @@
       title: '1106 隨堂小測',
       classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
       adapter: 'sheet_live',
-    },
-    {
-      id: 'quiz_1204',
-      title: '1204 隨堂小測（大測三強化）',
-      classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
-      adapter: 'sheet_live',
-      bonusMode: 'dynamic_1204',
-      capScore: 60,
     },
   ];
 

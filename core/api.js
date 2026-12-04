@@ -819,64 +819,67 @@
           null;
 
         if (!entry) {
-          return {
-            ok: false,
-            found: false,
+          if (packDef.fallbackAdapter !== 'sheet_live') {
+            return {
+              ok: false,
+              found: false,
+              packId: packDef.id,
+              title: packDef.title,
+              adapter: 'enc_folder',
+              score: null,
+            };
+          }
+        } else {
+          const finalScore =
+            teacherOverride && typeof teacherOverride.newScore === 'number'
+              ? teacherOverride.newScore
+              : Number(entry.score);
+
+          const filesList = Array.isArray(entry.files)
+            ? entry.files
+            : (entry.file ? [entry.file] : [`${classID}_${studentIDStr}.enc`]);
+
+          const result = {
+            ok: true,
+            found: true,
             packId: packDef.id,
             title: packDef.title,
             adapter: 'enc_folder',
-            score: null,
+            classID: classID,
+            studentID: studentIDNum,
+            name: entry.name || student.name || '',
+            score: finalScore,
+            origScore: Number(entry.score),
+            timestamp: entry.timestamp || '',
+            file: filesList[0] || `${classID}_${studentIDStr}.enc`,
+            files: filesList,
+            sections: entry.sections || null,
+            comment: entry.comment || '',
+            questionResults: Array.isArray(entry.questionResults) ? entry.questionResults : null,
+            absent: Boolean(entry.absent),
+            folder: packDef.folder || 'quiz_results',
+            teacherAdjusted: Boolean(teacherOverride),
+            record: Object.assign({}, entry, { score: finalScore, newTotal: finalScore }),
+            decryptedImageBytes: null,
+            decryptedMimeType: 'image/jpeg',
           };
-        }
 
-        const finalScore =
-          teacherOverride && typeof teacherOverride.newScore === 'number'
-            ? teacherOverride.newScore
-            : Number(entry.score);
-
-        const filesList = Array.isArray(entry.files)
-          ? entry.files
-          : (entry.file ? [entry.file] : [`${classID}_${studentIDStr}.enc`]);
-
-        const result = {
-          ok: true,
-          found: true,
-          packId: packDef.id,
-          title: packDef.title,
-          adapter: 'enc_folder',
-          classID: classID,
-          studentID: studentIDNum,
-          name: entry.name || student.name || '',
-          score: finalScore,
-          origScore: Number(entry.score),
-          timestamp: entry.timestamp || '',
-          file: filesList[0] || `${classID}_${studentIDStr}.enc`,
-          files: filesList,
-          sections: entry.sections || null,
-          comment: entry.comment || '',
-          absent: Boolean(entry.absent),
-          folder: packDef.folder || 'quiz_results',
-          teacherAdjusted: Boolean(teacherOverride),
-          record: Object.assign({}, entry, { score: finalScore, newTotal: finalScore }),
-          decryptedImageBytes: null,
-          decryptedMimeType: 'image/jpeg',
-        };
-
-        if (opts.decryptPaper && passcode) {
-          const folder = packDef.folder || 'quiz_results';
-          const encPath = `${folder}/${result.file}`;
-          const encAb = await loadEncPaperBinary(encPath, opts);
-          if (encAb) {
-            result.decryptedImageBytes = await decryptEncPaper(
-              encAb,
-              classID,
-              studentIDStr,
-              passcode
-            );
+          if (opts.decryptPaper && passcode) {
+            const folder = packDef.folder || 'quiz_results';
+            const encPath = `${folder}/${result.file}`;
+            const encAb = await loadEncPaperBinary(encPath, opts);
+            if (encAb) {
+              result.decryptedImageBytes = await decryptEncPaper(
+                encAb,
+                classID,
+                studentIDStr,
+                passcode
+              );
+            }
           }
-        }
 
-        return result;
+          return result;
+        }
       }
 
       // Default: `sheet_live` adapter (e.g., `quiz_1106`)
@@ -933,6 +936,7 @@
       uploadDrivePhoto: uploadDrivePhoto,
       fetchSheetData: fetchSheetData,
       loadScorePack: loadScorePack,
+      loadEncFolderIndex: loadQuiz1030Index,
       decryptEncPaper: decryptEncPaper,
       encryptEncPaperForTest: encryptEncPaperForTest,
       deduplicateEventsBySeq: deduplicateEventsBySeq,
