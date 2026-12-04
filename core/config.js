@@ -19,12 +19,12 @@
     // === Single Backend Endpoints (replaces 32 hardcoded occurrences) ===
     endpoints: {
       googleFormUrl:
-        'https://docs.google.com/forms/u/0/d/e/1FAIpQLSeLZ6E4kLjJ26aWrKRPRPtDdthkxRHqOPX5AOwAq8_TYiT-OQ/formResponse',
+        'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse',
       formFields: {
-        classID: 'entry.543502435',
-        studentID: 'entry.1745113091',
-        dateID: 'entry.1972335137',
-        score: 'entry.2095507383',
+        classID: 'entry.36224366',
+        studentID: 'entry.600557645',
+        dateID: 'entry.1143025062',
+        score: 'entry.330929545',
       },
       gasDriveUploaderUrl:
         'https://script.google.com/macros/s/AKfycbxjkXzqp4WOghvi__SF8qoVBGAcXcSKv96JoRsKN3hLU6xHwLjK4rHyaXODIv_fE9Ak/exec',
