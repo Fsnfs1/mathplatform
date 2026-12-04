@@ -3098,7 +3098,7 @@
 
         const leaderboardMinScore = (packDef && packDef.leaderboardMinScore !== undefined && packDef.leaderboardMinScore !== null)
           ? Number(packDef.leaderboardMinScore)
-          : (packId === 'exam_1113_t2' ? 70 : null);
+          : (isMajorExam ? 70 : 50);
 
         const topRoster = (window.MathCoreUI && typeof MathCoreUI.buildLeaderboardEntries === 'function')
           ? MathCoreUI.buildLeaderboardEntries(scoredRoster, { minScore: leaderboardMinScore, limit: 10 })

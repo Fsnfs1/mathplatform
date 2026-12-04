@@ -176,6 +176,7 @@
       saltPrefix: 'F4CD_1030_SECRET_',
       bonusMode: 'dynamic_1204',
       capScore: 60,
+      leaderboardMinScore: 50,
     },
     {
       id: 'quiz_5b_1125',
@@ -185,6 +186,7 @@
       folder: 'quiz_results_5b_1125',
       indexFile: 'quiz_results_5b_1125/index.json',
       saltPrefix: 'F4CD_1030_SECRET_',
+      leaderboardMinScore: 50,
     },
     {
       id: 'exam_1113_t2',
@@ -204,6 +206,7 @@
       classes: ['4C', '4D', '5B', '高階數學建模'],
       adapter: 'quiz1023_store',
       script: 'js/quiz1023_encrypted_store.js',
+      leaderboardMinScore: 50,
     },
     {
       id: 'quiz_1030',
@@ -213,12 +216,14 @@
       folder: 'quiz_results',
       indexFile: 'quiz_results/index.json',
       saltPrefix: 'F4CD_1030_SECRET_',
+      leaderboardMinScore: 50,
     },
     {
       id: 'quiz_1106',
       title: '1106 隨堂小測',
       classes: ['4C', '4D', '5B', '5C', '高階數學建模'],
       adapter: 'sheet_live',
+      leaderboardMinScore: 50,
     },
   ];
 
