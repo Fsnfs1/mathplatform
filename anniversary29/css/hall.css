@@ -671,7 +671,7 @@ html, body {
 .demo-lb-panel {
   position: fixed;
   left: 12px;
-  top: 66px;
+  top: 104px;
   bottom: 14px;
   z-index: 150;
   width: 248px;
