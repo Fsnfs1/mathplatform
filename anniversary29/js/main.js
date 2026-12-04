@@ -4,9 +4,9 @@ import { createHallScene } from './scene.js';
 import { buildHonorGallery } from './gallery.js';
 import { buildBrochurePodium } from './brochure.js';
 import { buildMathArcade } from './arcade.js';
-import { setupControls } from './controls.js';
+import { setupControls } from './controls.js?v=20261204b';
 import { initHeroBoard } from './hero-board.js?v=20261204a';
-import { initAttractDemo } from './attract-demo.js?v=20261204a';
+import { initAttractDemo } from './attract-demo.js?v=20261204b';
 import { createFourSeasonsSystem } from './seasons.js?v=20261204a';
 
 const container = document.getElementById('webgl-container');
@@ -82,7 +82,9 @@ if (btnSwitchPlayer) {
 // Auto-open Challenger & Hero Board popup on first visit or via 29annu.html entry
 const urlParams = new URLSearchParams(window.location.search);
 if (urlParams.get('entry') === '29annu' || !heroBoard?.getChallenger()) {
-  setTimeout(() => heroBoard?.open(), 550);
+  setTimeout(() => {
+    if (!attract.isDemoActive()) heroBoard?.open();
+  }, 550);
 }
 
 let lbMode = 'award'; // 'award' | 'brochure'
@@ -314,9 +316,13 @@ window.__HALL_APP = {
     }
   },
   startDemo: () => attract.startDemo(),
+  launchDemoGame: () => attract.launchDemoGame(),
   exitDemo: () => attract.exitDemoToLogin(),
   isDemoActive: () => attract.isDemoActive(),
   getMidiStatus: () => attract.getMidiStatus(),
+  getLookAzimuth: () => nav.getLookAzimuth(),
+  getFaceTrackerState: () => attract.getFaceTrackerState(),
+  simulateFaceSample: (s) => attract.simulateFaceSample(s),
   setSeason: (idx) => seasons.setSeason(idx, true),
   getSeason: () => seasons.getCurrent(),
   getCounts: () => ({

@@ -6,6 +6,7 @@
    ========================================================================== */
 
 import { RED_ARMY_GENERALS } from './roster.js';
+import { createDemoFaceTracker } from './demo-face-tracker.js?v=20261204b';
 
 const IDLE_MS = 10000;
 
@@ -530,6 +531,7 @@ export function initAttractDemo({
 
   let lastActivityAt = performance.now();
   let demoActive = false;
+  let inDemoGame = false;
   let demoEnteredAt = 0;
   let stepTimer = null;
   let typeTimer = null;
@@ -539,6 +541,33 @@ export function initAttractDemo({
   let currentFace = FACE_LOGOS[0];
   let stepIdx = 0;
   let gameCursor = Math.floor(Math.random() * DEMO_GAMES.length);
+
+  const faceTracker = createDemoFaceTracker({
+    isGameDemoOpen: () => demoActive && inDemoGame,
+    onHallFollowStart: () => {
+      clearStepTimer();
+    },
+    onHallFollowUpdate: (yawDeg) => {
+      if (demoActive && !inDemoGame && typeof nav.setFaceLookRate === 'function') {
+        nav.setFaceLookRate(yawDeg);
+      }
+    },
+    onHallFollowEnd: () => {
+      if (typeof nav.setFaceLookRate === 'function') {
+        nav.setFaceLookRate(0);
+      }
+    },
+    onCooldownEnd: () => {
+      if (demoActive && !inDemoGame && !stepTimer) {
+        stepTimer = setTimeout(runNextDemoStep, 6000);
+      }
+    },
+    onGameSwitch: () => {
+      if (demoActive && inDemoGame) {
+        switchToNextDemoGame();
+      }
+    },
+  });
 
   function pickGeneralAndFace() {
     const pool = RED_ARMY_GENERALS.filter((g) => g !== currentGeneral);
@@ -647,6 +676,7 @@ export function initAttractDemo({
     clearStepTimer();
     stepTimer = setTimeout(() => {
       if (!demoActive) return;
+      inDemoGame = false;
       closeGameModal();
       pickGeneralAndFace();
       stepIdx = 0;
@@ -680,11 +710,51 @@ export function initAttractDemo({
     }, 350);
   }
 
+  function launchDemoGame() {
+    if (!demoActive) return;
+    clearStepTimer();
+    clearGamePollTimer();
+    if (typeof nav.setFaceLookRate === 'function') {
+      nav.setFaceLookRate(0);
+    }
+
+    const dg = DEMO_GAMES[gameCursor % DEMO_GAMES.length];
+    gameCursor++;
+    const monologue = dg.text(currentGeneral);
+    const durMs = Math.max(90000, calcMonologueDurationMs(monologue));
+
+    inDemoGame = true;
+    const target = arcade.interactables[dg.idx];
+    if (target && target.userData && target.userData.game) {
+      const baseGame = target.userData.game;
+      const demoUrl = baseGame.url + (baseGame.url.includes('?') ? '&' : '?') + 'demo=1';
+      openGameModal(Object.assign({}, baseGame, { url: demoUrl, isDemo: true }));
+      showBanner(`🎮 紅軍將領・${currentGeneral} 正在演示 ${dg.title}`, monologue, durMs);
+      startDemoGameEndWatcher();
+    }
+
+    stepTimer = setTimeout(() => {
+      if (!demoActive) return;
+      clearGamePollTimer();
+      inDemoGame = false;
+      closeGameModal();
+      pickGeneralAndFace();
+      stepIdx = 0;
+      runNextDemoStep();
+    }, durMs);
+  }
+
+  function switchToNextDemoGame() {
+    if (!demoActive || !inDemoGame) return;
+    launchDemoGame();
+  }
+
   function runNextDemoStep() {
     if (!demoActive) return;
     clearStepTimer();
 
     if (stepIdx < ZONE_SCRIPT.length) {
+      inDemoGame = false;
       closeGameModal();
       const st = ZONE_SCRIPT[stepIdx];
       stepIdx++;
@@ -701,28 +771,7 @@ export function initAttractDemo({
 
     // Launch a random math game in ?demo=1 mode with generous max duration
     // (will return to hall 3s after receiving game-end postMessage)
-    const dg = DEMO_GAMES[gameCursor % DEMO_GAMES.length];
-    gameCursor++;
-    const monologue = dg.text(currentGeneral);
-    const durMs = Math.max(90000, calcMonologueDurationMs(monologue));
-
-    const target = arcade.interactables[dg.idx];
-    if (target && target.userData && target.userData.game) {
-      const baseGame = target.userData.game;
-      const demoUrl = baseGame.url + (baseGame.url.includes('?') ? '&' : '?') + 'demo=1';
-      openGameModal(Object.assign({}, baseGame, { url: demoUrl, isDemo: true }));
-      showBanner(`🎮 紅軍將領・${currentGeneral} 正在演示 ${dg.title}`, monologue, durMs);
-      startDemoGameEndWatcher();
-    }
-
-    stepTimer = setTimeout(() => {
-      if (!demoActive) return;
-      clearGamePollTimer();
-      closeGameModal();
-      pickGeneralAndFace();
-      stepIdx = 0;
-      runNextDemoStep();
-    }, durMs);
+    launchDemoGame();
   }
 
   function onDemoGameMessage(ev) {
@@ -739,9 +788,11 @@ export function initAttractDemo({
     if (demoActive) return;
     if (isManualGameOpen()) return;
     demoActive = true;
+    inDemoGame = false;
     demoEnteredAt = performance.now();
     if (heroModal) heroModal.classList.remove('open');
     OnlineTrackPlayer.start();
+    faceTracker.start();
     pickGeneralAndFace();
     stepIdx = 0;
     runNextDemoStep();
@@ -815,6 +866,11 @@ export function initAttractDemo({
   function exitDemoToLogin() {
     if (!demoActive) return;
     demoActive = false;
+    inDemoGame = false;
+    if (typeof nav.setFaceLookRate === 'function') {
+      nav.setFaceLookRate(0);
+    }
+    faceTracker.stop();
     hideExitDemoButton();
     OnlineTrackPlayer.stop();
     clearGamePollTimer();
@@ -856,10 +912,18 @@ export function initAttractDemo({
 
   return {
     startDemo,
+    launchDemoGame,
     exitDemoToLogin,
     isDemoActive: () => demoActive,
     getMidiStatus: () => ({ playing: LongMarchMidiBGM.playing, ctxState: LongMarchMidiBGM.ctx ? LongMarchMidiBGM.ctx.state : 'uninit' }),
+    getFaceTrackerState: () => faceTracker.getState(),
+    simulateFaceSample: (s) => faceTracker.simulateFaceSample(s),
     destroy: () => {
+      inDemoGame = false;
+      if (typeof nav.setFaceLookRate === 'function') {
+        nav.setFaceLookRate(0);
+      }
+      faceTracker.stop();
       clearInterval(idleInterval);
       clearGamePollTimer();
       clearStepTimer();
