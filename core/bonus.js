@@ -754,7 +754,9 @@
       const gid = gameId || 'trig-ratio';
       const local = getLocalJson(this._boardKey(gid), []);
       const remote = getLocalJson(this._remoteBoardKey(gid), []);
-      return this._mergeBoards(local, remote);
+      let lim = 10;
+      try { if (/[?&]source=anniversary29/.test(String(location.search))) lim = 5; } catch (_) {}
+      return this._mergeBoards(local, remote, { limit: lim });
     },
 
     getAllParticipantsBoard: function (gameId) {

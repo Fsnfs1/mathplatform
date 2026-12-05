@@ -1075,9 +1075,10 @@
         isPvpMode = false;
         window.MathNetPVP.showResult({
             won: iWon,
+            winSeconds: iWon ? Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) : null,
             title: iWon ? '🏆 VICTORY! 對戰勝利' : '⚔️ 惜敗對手',
             subtitle: iWon ? '你拿下了最後一組禮柱光環！' : `${pvpOppCode} 拿走了最後一個禮柱光環`,
-            myScore: iWon ? '勝' : '負',
+            myScore: iWon ? ('WIN ' + Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) + 's') : '負',
             oppScore: iWon ? '負' : '勝',
             onReturnSingle: function () { returnToMenu(); }
         });

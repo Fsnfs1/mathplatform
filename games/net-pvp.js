@@ -1391,10 +1391,76 @@
     }, 1550);
   }
 
+  // ---- Named PvP winner board: 5 slots per game, winner posts real name + game score ----
+  const WINBOARD_KEY = 'MP_PVP_WINBOARD_V1';
+  const WINBOARD_SIZE = 5;
+
+  function getRealIdentity() {
+    try {
+      const c = JSON.parse(root.localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+      if (c && c.displayName) return { name: String(c.displayName), classID: String(c.classID || '') };
+    } catch (_) {}
+    try {
+      const s = root.GameBridge && root.GameBridge.getCurrentStudent && root.GameBridge.getCurrentStudent();
+      if (s && s.name) return { name: String(s.name), classID: String(s.classID || '') };
+    } catch (_) {}
+    return null;
+  }
+
+  function readWinBoard(gameId) {
+    try {
+      const all = JSON.parse(root.localStorage.getItem(WINBOARD_KEY) || '{}');
+      return Array.isArray(all[gameId]) ? all[gameId] : [];
+    } catch (_) { return []; }
+  }
+
+  function recordPvpWin(gameId, score, timed) {
+    const id = getRealIdentity();
+    if (!id) return { board: readWinBoard(gameId), rank: -1, named: false };
+    const entry = { name: id.name, classID: id.classID, score: Number.isFinite(score) ? score : 0, timed: !!timed, ts: Date.now() };
+    const board = readWinBoard(gameId).concat([entry]);
+    board.sort(function (a, b) { return (a.timed && b.timed ? a.score - b.score : b.score - a.score) || (a.ts - b.ts); });
+    const top = board.slice(0, WINBOARD_SIZE);
+    try {
+      const all = JSON.parse(root.localStorage.getItem(WINBOARD_KEY) || '{}');
+      all[gameId] = top;
+      root.localStorage.setItem(WINBOARD_KEY, JSON.stringify(all));
+    } catch (_) {}
+    return { board: top, rank: top.indexOf(entry), named: true };
+  }
+
+  function renderWinBoard(gameId, rank) {
+    const card = doc.querySelector('#mp-result-overlay .mp-modal-card');
+    if (!card) return;
+    let box = doc.getElementById('mp-winboard');
+    if (!box) {
+      box = doc.createElement('div');
+      box.id = 'mp-winboard';
+      box.style.cssText = 'margin:10px 0;padding:8px 10px;border:1px solid #FACC15;border-radius:10px;font-size:0.85rem;text-align:left;';
+      const row = card.querySelector('.mp-btn-row');
+      card.insertBefore(box, row);
+    }
+    const board = readWinBoard(gameId);
+    let html = '<div style="color:#FACC15;font-weight:700;margin-bottom:4px;">🏆 聯機對戰實名榜 Top ' + WINBOARD_SIZE + '</div>';
+    for (let i = 0; i < WINBOARD_SIZE; i++) {
+      const e = board[i];
+      const me = i === rank ? 'background:rgba(250,204,21,.2);' : '';
+      html += '<div style="display:flex;justify-content:space-between;padding:2px 4px;' + me + '"><span>' + (i + 1) + '. ' +
+        (e ? esc(e.name) + (e.classID ? ' (' + esc(e.classID) + ')' : '') : '— 虛位以待 —') + '</span><span>' + (e ? (e.timed ? 'WIN ' + esc(e.score) + 's' : esc(e.score)) : '') + '</span></div>';
+    }
+    box.innerHTML = html;
+  }
+
   function showResult(res) {
     ensureUI();
     hideVsHud();
-    const ov = doc.getElementById('mp-result-overlay');
+    let wbRank = -1;
+    if (res.won) {
+      const timed = res.winSeconds != null;
+      const sc = Number(timed ? res.winSeconds : (res.score != null ? res.score : res.myScore));
+      wbRank = recordPvpWin(opts.gameId, sc, timed).rank;
+    }
+    renderWinBoard(opts.gameId, wbRank);    const ov = doc.getElementById('mp-result-overlay');
     doc.getElementById('mp-res-title').textContent = res.title || (res.won ? '🏆 對戰勝利！' : (res.draw ? '🤝 旗鼓相當！' : '⚔️ 惜敗一局'));
     doc.getElementById('mp-res-subtitle').textContent = res.subtitle || '';
     doc.getElementById('mp-res-my-label').textContent = `🟢 你 (${myCodename})`;
@@ -1483,6 +1549,7 @@
     updateHud: updateHud,
     showDrawOverlay: showDrawOverlay,
     showResult: showResult,
+    getWinBoard: readWinBoard,
     leaveMatch: leaveMatch,
     isOpenNow: isOpenNow,
     getCodename: function () { return myCodename; },
