@@ -290,6 +290,8 @@
     if (!uiRoot || isDemoMode()) return;
     const pill = doc.getElementById('mp-status-pill');
     if (!pill) return;
+    pill.onclick = null;
+    pill.style.cursor = '';
     const openSt = isOpenNow();
 
     if (state === 'IN_MATCH' || state === 'MATCH_FOUND') {
