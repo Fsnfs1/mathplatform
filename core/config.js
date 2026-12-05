@@ -160,6 +160,17 @@
       ],
     },
 
+    // === A11 5-Game Anonymous Online PVP (08:00–20:00 Macau UTC+8) ===
+    multiplayer: {
+      timezoneOffsetMinutes: 480, // UTC+8 (Macau)
+      openStartHour: 8,           // 08:00 inclusive
+      openEndHour: 20,            // 20:00 exclusive (08:00–20:00)
+      acceptCountdownSec: 5,      // 5s match confirmation countdown (default accept)
+      peerSlotCount: 20,          // PeerJS deterministic matchmaking lobby slots
+      p2pFallbackMs: 10000,       // Fallback to WebSocket relay after 10s
+      wsRelayUrl: '',             // Optional Cloudflare Worker WebSocket relay URL
+    },
+
     // === Points Economy Rules (A13) ===
     pointsRules: {
       practiceCorrect: 1,

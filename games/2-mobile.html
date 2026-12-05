@@ -12,6 +12,7 @@
     <title>新華 29 週年 · 祈福金星爭奪戰（手機版）</title>
     <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
     <link rel="stylesheet" href="./mobile-shell.css">
+    <link rel="stylesheet" href="./net-pvp.css">
 
     <style>
         :root {
@@ -498,6 +499,7 @@
 <script src="../core/auth.js"></script>
 <script src="../core/bonus.js?v=20261114e"></script>
 <script src="./mobile-shell.js?v=20261114e"></script>
+<script src="./net-pvp.js"></script>
 <script>
     const GAME_ID = "bash-nim";
 
@@ -674,6 +676,7 @@
     let endTimerId = null;
     let errorFlashTimerId = null;
     let shellReady = false;
+    let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false, pvpDrawPending = false;
 
     function clearAllTimers() {
         if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
@@ -730,6 +733,7 @@
         window.addEventListener('resize', adaptCanvas);
         requestAnimationFrame(animateParticles);
         requestAnimationFrame(animateRipples);
+        initBashPVP();
     }
 
     function adaptCanvas() {
@@ -780,6 +784,7 @@
         if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) {
             return;
         }
+        isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
 
         roundId++;
         clearAllTimers();
@@ -821,11 +826,12 @@
             window.__GAME3D.syncBash3D({ totalItems, remainingItems, isReset: true, aiTurn: currentTurn === 'ai' });
         }
         updateUI();
+        if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
 
-        if (currentTurn === "ai") {
+        if (currentTurn === "ai" && !pvpPaused && !isPvpMode) {
             aiTimerId = setTimeout(() => {
                 aiTimerId = null;
-                if (myRound !== roundId || gameState !== "PLAYING") return;
+                if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
                 aiLogic();
             }, 1400);
         }
@@ -852,22 +858,25 @@
         const fZone = document.getElementById("formula-zone");
 
         if (currentTurn === "player") {
-            turnDisplay.innerText = `🟢 輪到你了，${currentPlayer}！`;
+            turnDisplay.innerText = isPvpMode ? `🟢 輪到你了（${pvpMyCode}）！` : `🟢 輪到你了，${currentPlayer}！`;
             turnDisplay.style.color = "var(--success)";
             remDisplay.className = "rem-box";
             fZone.classList.remove("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟢 你的回合' });
         } else {
-            turnDisplay.innerText = `🟣 AI 思考中...`;
+            turnDisplay.innerText = isPvpMode ? `🟣 等待對手（${pvpOppCode}）...` : `🟣 AI 思考中...`;
             turnDisplay.style.color = "var(--ai-color)";
             remDisplay.className = "rem-box ai-turn";
             fZone.classList.add("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟣 對手回合' });
         }
 
         const btns = document.querySelectorAll(".take-btn");
         btns.forEach((btn, idx) => {
             const takeCount = idx + 1;
-            btn.disabled = (takeCount > remainingItems);
-            btn.style.opacity = (takeCount > remainingItems) ? "0.3" : "1";
+            const disabled = (takeCount > remainingItems) || (isPvpMode && (currentTurn !== "player" || pvpDrawPending));
+            btn.disabled = disabled;
+            btn.style.opacity = disabled ? "0.3" : "1";
         });
 
         drawGems();
@@ -1013,7 +1022,23 @@
     }
 
     function playerTake(count) {
-        if (gameState !== "PLAYING" || currentTurn !== "player") return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused) return;
+        if (isPvpMode) {
+            if (pvpDrawPending || count < 1 || count > maxTake || count > remainingItems) return;
+            createRipple(cssWidth / 2, cssHeight / 2);
+            if (pvpRole === 'host') {
+                const newRem = remainingItems - count;
+                const winnerRole = newRem <= 0 ? 'host' : null;
+                const nextRole = winnerRole ? null : 'guest';
+                window.MathNetPVP.send('BASH_STATE', { remainingItems: newRem, count, actorRole: 'host', nextRole, winnerRole });
+                applyBashPvpMove(count, true, nextRole, winnerRole);
+            } else {
+                currentTurn = 'pending';
+                updateUI();
+                window.MathNetPVP.send('BASH_MOVE', { count });
+            }
+            return;
+        }
         createRipple(cssWidth / 2, cssHeight / 2);
         executeTake(count, true);
     }
@@ -1030,6 +1055,11 @@
     }
 
     function returnToMenu() {
+        if (isPvpMode && window.MathNetPVP) {
+            isPvpMode = false;
+            window.MathNetPVP.leaveMatch(false);
+        }
+        pvpDrawPending = false; pvpPaused = false;
         roundId++;
         clearAllTimers();
         try { SoundManager.stopBGM(); } catch (e) {}
@@ -1112,6 +1142,176 @@
         if (cssWidth > 0 && cssHeight > 0) {
             createExplosion(cssWidth / 2, cssHeight / 3, winner === 'player' ? '#10B981' : '#EF4444');
         }
+    }
+
+    function initBashPVP() {
+        if (!window.MathNetPVP) return;
+        window.MathNetPVP.init({
+            gameId: 'bash-nim',
+            mode: 'turn',
+            onPauseSinglePlayer: function () {
+                pvpPaused = true;
+                clearAllTimers();
+            },
+            onResumeSinglePlayer: function (reason) {
+                pvpPaused = false;
+                if (reason) showFloatingText(reason, '#FACC15');
+                if (!isPvpMode && gameState === 'PLAYING' && currentTurn === 'ai') {
+                    const myRound = roundId;
+                    aiTimerId = setTimeout(() => {
+                        aiTimerId = null;
+                        if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                        aiLogic();
+                    }, 900);
+                }
+            },
+            onStartMatch: function (info) {
+                isPvpMode = true;
+                pvpRole = info.role;
+                pvpMyCode = info.myCodename;
+                pvpOppCode = info.oppCodename;
+                pvpPaused = false;
+                if (info.role === 'host') {
+                    const tItems = Math.floor(Math.random() * 26) + 45;
+                    const mTake = Math.floor(Math.random() * 4) + 5;
+                    const firstRole = Math.random() < 0.5 ? 'host' : 'guest';
+                    window.MathNetPVP.send('BASH_INIT', { totalItems: tItems, maxTake: mTake, firstRole });
+                    startBashPvpMatch({ totalItems: tItems, maxTake: mTake, firstRole });
+                } else {
+                    window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '同步對戰開局…' });
+                }
+            },
+            onMessage: function (type, payload) {
+                if (!isPvpMode) return;
+                if (type === 'BASH_INIT' && pvpRole === 'guest') {
+                    startBashPvpMatch(payload);
+                } else if (type === 'BASH_MOVE' && pvpRole === 'host') {
+                    if (gameState !== 'PLAYING' || pvpDrawPending || currentTurn !== 'opponent') return;
+                    const c = parseInt(payload.count, 10);
+                    if (!Number.isFinite(c) || c < 1 || c > maxTake || c > remainingItems) return;
+                    const newRem = remainingItems - c;
+                    const winnerRole = newRem <= 0 ? 'guest' : null;
+                    const nextRole = winnerRole ? null : 'host';
+                    window.MathNetPVP.send('BASH_STATE', { remainingItems: newRem, count: c, actorRole: 'guest', nextRole, winnerRole });
+                    applyBashPvpMove(c, false, nextRole, winnerRole);
+                } else if (type === 'BASH_STATE' && pvpRole === 'guest') {
+                    const isMe = payload.actorRole === 'guest';
+                    applyBashPvpMove(payload.count, isMe, payload.nextRole, payload.winnerRole);
+                }
+            },
+            onOpponentLeft: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                showFloatingText('對手已離開對戰', '#FACC15');
+                returnToMenu();
+            },
+            onExitToSinglePlayer: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                returnToMenu();
+            }
+        });
+    }
+
+    function startBashPvpMatch(cfg) {
+        if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) return;
+        roundId++;
+        clearAllTimers();
+        particles = []; ripples = [];
+        const gp = document.getElementById("geometry-pane"); if (gp) gp.classList.remove("main-error");
+        document.querySelectorAll('.ritual-text').forEach(el => el.remove());
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+        const goScreen = document.getElementById("game-over-screen"); if (goScreen) goScreen.remove();
+
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.MobileGameShell) window.MobileGameShell.setGameActive(true);
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+
+        totalItems = cfg.totalItems;
+        maxTake = cfg.maxTake;
+        remainingItems = totalItems;
+        const firstIsMe = (cfg.firstRole === pvpRole);
+        currentTurn = firstIsMe ? "player" : "opponent";
+        pvpDrawPending = true;
+
+        document.getElementById("question-text").innerText = `祈福金星總數: ${totalItems}（匿名對戰）`;
+        document.getElementById("instruction").innerText = `每次最少 1 顆，最多取 ${maxTake} 顆`;
+        buildActionButtons();
+        adaptCanvas();
+        calculateGemsLayout();
+        if (window.__GAME3D && typeof window.__GAME3D.syncBash3D === 'function') {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, isReset: true, aiTurn: !firstIsMe });
+        }
+        updateUI();
+        window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '🎲 抽籤決定先手…' });
+        window.MathNetPVP.showDrawOverlay(firstIsMe, pvpMyCode, pvpOppCode, function () {
+            pvpDrawPending = false;
+            updateUI();
+        });
+    }
+
+    function applyBashPvpMove(count, isMe, nextRole, winnerRole) {
+        if (gameState !== "PLAYING") return;
+        const myRound = roundId;
+        if (count > remainingItems) count = remainingItems;
+        remainingItems -= count;
+        if (window.__GAME3D) {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, lastByAI: !isMe, aiTurn: !isMe });
+        }
+        const activeGems = gems.filter(g => g.active);
+        let removed = 0;
+        for (let i = activeGems.length - 1; i >= 0 && removed < count; i--) {
+            activeGems[i].active = false;
+            createExplosion(activeGems[i].x, activeGems[i].y, isMe ? '#10B981' : '#A855F7');
+            removed++;
+        }
+        if (isMe) {
+            try { SoundManager.play('take'); } catch (e) {}
+            showFloatingText(`-${count}`, '#10B981');
+        } else {
+            try { SoundManager.play('ai_take'); } catch (e) {}
+            showFloatingText(`${pvpOppCode} 拿走 ${count} 個`, '#A855F7');
+        }
+        if (winnerRole) {
+            updateUI();
+            const iWon = (winnerRole === pvpRole);
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endBashPvpMatch(iWon);
+            }, 700);
+        } else {
+            currentTurn = (nextRole === pvpRole) ? 'player' : 'opponent';
+            updateUI();
+        }
+    }
+
+    function endBashPvpMatch(iWon) {
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "GAMEOVER";
+        try { if (window.MobileGameShell) window.MobileGameShell.setGameActive(false); } catch (e) {}
+        try { SoundManager.play(iWon ? 'success' : 'gameover'); } catch (e) {}
+        try {
+            if (window.MobileGameShell) {
+                window.MobileGameShell.reportRound({
+                    gameId: GAME_ID,
+                    win: iWon,
+                    durationMs: Date.now() - _roundStartTs
+                });
+            }
+        } catch (e) {}
+        isPvpMode = false;
+        window.MathNetPVP.showResult({
+            won: iWon,
+            title: iWon ? '🏆 VICTORY! 對戰勝利' : '⚔️ 惜敗對手',
+            subtitle: iWon ? '你點亮了最後一顆祈福金星！' : `${pvpOppCode} 率先點亮了最後一顆祈福金星`,
+            myScore: iWon ? '勝' : '負',
+            oppScore: iWon ? '負' : '勝',
+            onReturnSingle: function () { returnToMenu(); }
+        });
     }
 
     initSystem();

@@ -8,6 +8,7 @@
     <meta name="apple-mobile-web-app-title" content="套圈博弈">
     
     <title>新華 29 週年 · 數韻禮柱疊環（高級套圈博弈）</title>
+    <link rel="stylesheet" href="./net-pvp.css">
     <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 
     <style>
@@ -212,6 +213,9 @@
 
 <button id="fullscreen-toggle" class="fullscreen-btn hidden" onclick="toggleFullScreen()">退出全屏 ⛶</button>
 
+<script src="../core/config.js"></script>
+<script src="../core/bonus.js"></script>
+<script src="./net-pvp.js"></script>
 <script>
     // ==========================================
     // 音效與視覺特效引擎 (繼承自原版)
@@ -302,6 +306,7 @@
     }
 
     let roundId = 0, aiTimerId = null, endTimerId = null, errorFlashTimerId = null;
+    let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false, pvpDrawPending = false;
     function clearAllTimers() {
         if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
         if (endTimerId !== null) { clearTimeout(endTimerId); endTimerId = null; }
@@ -318,6 +323,7 @@
         document.getElementById('player-name').addEventListener('keypress', function (e) { if (e.key === 'Enter') startGame(); });
 
         canvas.addEventListener('pointerup', onPointerUp);
+        initRingPVP();
     }
 
     function checkDeviceLayout() { 
@@ -377,6 +383,7 @@
     }
 
     function startGame() {
+        isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
         roundId++;
         clearAllTimers();
         const myRound = roundId;
@@ -410,11 +417,12 @@
         
         adaptCanvas();
         updateUI();
+        if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
         
-        if (currentTurn === "ai") {
+        if (currentTurn === "ai" && !pvpPaused && !isPvpMode) {
             aiTimerId = setTimeout(() => {
                 aiTimerId = null;
-                if (myRound !== roundId || gameState !== "PLAYING") return;
+                if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
                 aiLogic();
             }, 1500);
         }
@@ -425,9 +433,10 @@
         const hint = document.getElementById("selection-hint");
         grid.innerHTML = "";
         
-        if (currentTurn !== "player" || selectedCol === -1 || columns[selectedCol] === 0) {
+        if (currentTurn !== "player" || pvpDrawPending || selectedCol === -1 || columns[selectedCol] === 0) {
             hint.style.display = "block";
-            if(currentTurn === "ai") hint.innerText = "等待 AI 操作...";
+            if (isPvpMode && pvpDrawPending) hint.innerText = "正在抽籤決定先手...";
+            else if (currentTurn !== "player") hint.innerText = isPvpMode ? `等待對手（${pvpOppCode}）操作...` : "等待 AI 操作...";
             else if (selectedCol === -1) hint.innerText = "請先點擊畫面中要操作的柱子";
             else hint.innerText = "這根柱子已經空了";
             return;
@@ -439,7 +448,7 @@
         const btnOne = document.createElement("button");
         btnOne.className = "take-btn";
         btnOne.innerText = "拿 1 個";
-        btnOne.onclick = () => executeTake(selectedCol, 'one', true);
+        btnOne.onclick = () => playerRingTake(selectedCol, 'one');
         grid.appendChild(btnOne);
 
         // 如果柱子大於1個，才顯示全拿
@@ -449,7 +458,7 @@
             btnAll.innerText = "全部拿走";
             btnAll.style.background = "rgba(16, 185, 129, 0.2)";
             btnAll.style.borderColor = "var(--success)";
-            btnAll.onclick = () => executeTake(selectedCol, 'all', true);
+            btnAll.onclick = () => playerRingTake(selectedCol, 'all');
             grid.appendChild(btnAll);
         }
     }
@@ -463,16 +472,18 @@
         const fZone = document.getElementById("formula-zone");
 
         if (currentTurn === "player") {
-            turnDisplay.innerText = `🟢 輪到你了，${currentPlayer}！`;
+            turnDisplay.innerText = isPvpMode ? `🟢 輪到你了（${pvpMyCode}）！` : `🟢 輪到你了，${currentPlayer}！`;
             turnDisplay.style.color = "var(--success)";
             remDisplay.className = "rem-box";
             fZone.classList.remove("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟢 你的回合' });
         } else {
-            turnDisplay.innerText = `🟣 AI 思考中...`;
+            turnDisplay.innerText = isPvpMode ? `🟣 等待對手（${pvpOppCode}）...` : `🟣 AI 思考中...`;
             turnDisplay.style.color = "var(--ai-color)";
             remDisplay.className = "rem-box ai-turn";
             fZone.classList.add("locked");
-            selectedCol = -1; // AI 回合取消玩家選取
+            selectedCol = -1; // AI/對手 回合取消玩家選取
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟣 對手回合' });
         }
         
         buildActionButtons();
@@ -595,7 +606,7 @@
 
     function onPointerUp(e) {
         if (e.target !== canvas) return;
-        if (gameState !== "PLAYING" || currentTurn !== "player") return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending) return;
         const pos = getCanvasCoords(e.clientX, e.clientY);
         const m = getSceneMetrics();
         if (pos.x < 0 || pos.x > m.W || pos.y < m.pillarTopY - 20 || pos.y > m.groundY + 28) return;
@@ -743,6 +754,11 @@
     }
 
     function returnToMenu() {
+        if (isPvpMode && window.MathNetPVP) {
+            isPvpMode = false;
+            window.MathNetPVP.leaveMatch(false);
+        }
+        pvpDrawPending = false; pvpPaused = false;
         roundId++;
         clearAllTimers();
         try { SoundManager.stopBGM(); } catch(e) {} 
@@ -839,6 +855,189 @@
         createExplosion(window.innerWidth/2, window.innerHeight/3, winner === 'player' ? '#10B981' : '#EF4444');
     }
 
+    function playerRingTake(colIdx, type) {
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused) return;
+        if (!isPvpMode) {
+            executeTake(colIdx, type, true);
+            return;
+        }
+        if (pvpDrawPending || colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
+        if (pvpRole === 'host') {
+            const takeCount = (type === 'one') ? 1 : columns[colIdx];
+            const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+            const winnerRole = remAfter <= 0 ? 'host' : null;
+            const nextRole = winnerRole ? null : 'guest';
+            window.MathNetPVP.send('RING_STATE', { colIdx, type, takeCount, actorRole: 'host', nextRole, winnerRole });
+            applyRingPvpMove(colIdx, type, takeCount, true, nextRole, winnerRole);
+        } else {
+            currentTurn = 'pending';
+            updateUI();
+            window.MathNetPVP.send('RING_MOVE', { colIdx, type });
+        }
+    }
+
+    function initRingPVP() {
+        if (!window.MathNetPVP) return;
+        window.MathNetPVP.init({
+            gameId: 'ring-nim',
+            mode: 'turn',
+            onPauseSinglePlayer: function () {
+                pvpPaused = true;
+                clearAllTimers();
+            },
+            onResumeSinglePlayer: function (reason) {
+                pvpPaused = false;
+                if (reason) showFloatingText(reason, '#FACC15');
+                if (!isPvpMode && gameState === 'PLAYING' && currentTurn === 'ai') {
+                    const myRound = roundId;
+                    aiTimerId = setTimeout(() => {
+                        aiTimerId = null;
+                        if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                        aiLogic();
+                    }, 900);
+                }
+            },
+            onStartMatch: function (info) {
+                isPvpMode = true;
+                pvpRole = info.role;
+                pvpMyCode = info.myCodename;
+                pvpOppCode = info.oppCodename;
+                pvpPaused = false;
+                if (info.role === 'host') {
+                    const nPil = Math.floor(Math.random() * 3) + 5;
+                    const cols = [];
+                    for (let i = 1; i <= nPil; i++) cols.push(i);
+                    const firstRole = Math.random() < 0.5 ? 'host' : 'guest';
+                    window.MathNetPVP.send('RING_INIT', { numPillars: nPil, columns: cols, firstRole });
+                    startRingPvpMatch({ numPillars: nPil, columns: cols, firstRole });
+                } else {
+                    window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '同步對戰開局…' });
+                }
+            },
+            onMessage: function (type, payload) {
+                if (!isPvpMode) return;
+                if (type === 'RING_INIT' && pvpRole === 'guest') {
+                    startRingPvpMatch(payload);
+                } else if (type === 'RING_MOVE' && pvpRole === 'host') {
+                    if (gameState !== 'PLAYING' || pvpDrawPending || currentTurn !== 'opponent') return;
+                    const colIdx = parseInt(payload.colIdx, 10);
+                    const mvType = payload.type === 'all' ? 'all' : (payload.type === 'one' ? 'one' : null);
+                    if (!mvType || !Number.isFinite(colIdx) || colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
+                    const takeCount = (mvType === 'one') ? 1 : columns[colIdx];
+                    const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+                    const winnerRole = remAfter <= 0 ? 'guest' : null;
+                    const nextRole = winnerRole ? null : 'host';
+                    window.MathNetPVP.send('RING_STATE', { colIdx, type: mvType, takeCount, actorRole: 'guest', nextRole, winnerRole });
+                    applyRingPvpMove(colIdx, mvType, takeCount, false, nextRole, winnerRole);
+                } else if (type === 'RING_STATE' && pvpRole === 'guest') {
+                    const isMe = payload.actorRole === 'guest';
+                    applyRingPvpMove(payload.colIdx, payload.type, payload.takeCount, isMe, payload.nextRole, payload.winnerRole);
+                }
+            },
+            onOpponentLeft: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                showFloatingText('對手已離開對戰', '#FACC15');
+                returnToMenu();
+            },
+            onExitToSinglePlayer: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                returnToMenu();
+            }
+        });
+    }
+
+    function startRingPvpMatch(cfg) {
+        roundId++;
+        clearAllTimers();
+        const gp = document.getElementById("geometry-pane"); if (gp) gp.classList.remove("main-error");
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+        document.getElementById('fullscreen-toggle').classList.remove('hidden');
+        document.getElementById('btn-return').classList.remove('hidden');
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        const goScreen = document.getElementById("game-over-screen"); if (goScreen) goScreen.remove();
+
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+
+        numPillars = cfg.numPillars;
+        columns = Array.isArray(cfg.columns) ? cfg.columns.slice() : [];
+        selectedCol = -1;
+        const firstIsMe = (cfg.firstRole === pvpRole);
+        currentTurn = firstIsMe ? "player" : "opponent";
+        pvpDrawPending = true;
+
+        document.getElementById("question-text").innerText = `共有 ${numPillars} 條柱子（匿名對戰）`;
+        adaptCanvas();
+        updateUI();
+        window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '🎲 抽籤決定先手…' });
+        window.MathNetPVP.showDrawOverlay(firstIsMe, pvpMyCode, pvpOppCode, function () {
+            pvpDrawPending = false;
+            updateUI();
+        });
+    }
+
+    function applyRingPvpMove(colIdx, mvType, takeCount, isMe, nextRole, winnerRole) {
+        if (gameState !== "PLAYING") return;
+        const myRound = roundId;
+        const ringsCount = columns[colIdx];
+        const actualTake = Math.min(ringsCount, takeCount || (mvType === 'one' ? 1 : ringsCount));
+        const color = isMe ? '#10B981' : '#A855F7';
+        const m = getSceneMetrics();
+        for (let k = 0; k < actualTake; k++) {
+            const coords = getRingCoords(colIdx, ringsCount - 1 - k, m);
+            createExplosion(coords.x, coords.y, color);
+        }
+        columns[colIdx] -= actualTake;
+        selectedCol = -1;
+        if (isMe) {
+            try { SoundManager.play('take'); } catch (e) {}
+            showFloatingText(`-${actualTake}`, '#10B981');
+        } else {
+            try { SoundManager.play('ai_take'); } catch (e) {}
+            showFloatingText(`${pvpOppCode} 拿走 ${actualTake} 個`, '#A855F7');
+        }
+        const totalRemaining = columns.reduce((a, b) => a + b, 0);
+        if (totalRemaining <= 0 || winnerRole) {
+            updateUI();
+            const iWon = (winnerRole === pvpRole) || (totalRemaining <= 0 && isMe);
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endRingPvpMatch(iWon);
+            }, 700);
+        } else {
+            currentTurn = (nextRole === pvpRole) ? 'player' : 'opponent';
+            updateUI();
+        }
+    }
+
+    function endRingPvpMatch(iWon) {
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "GAMEOVER";
+        document.getElementById('btn-return').classList.add('hidden');
+        try { SoundManager.play(iWon ? 'success' : 'gameover'); } catch (e) {}
+        try {
+            if (!new URLSearchParams(window.location.search).get('demo') && window.GameBridge) {
+                const c = getAnnivChallenger();
+                const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
+                window.GameBridge.report({ gameId: 'ring-nim', win: iWon, durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+            }
+        } catch (e) {}
+        isPvpMode = false;
+        window.MathNetPVP.showResult({
+            won: iWon,
+            title: iWon ? '🏆 VICTORY! 對戰勝利' : '⚔️ 惜敗對手',
+            subtitle: iWon ? '你拿下了最後一組禮柱光環！' : `${pvpOppCode} 拿走了最後一個禮柱光環`,
+            myScore: iWon ? '勝' : '負',
+            oppScore: iWon ? '負' : '勝',
+            onReturnSingle: function () { returnToMenu(); }
+        });
+    }
+
     initSystem();
     if (new URLSearchParams(window.location.search).get('demo') === '1') {
         setTimeout(() => {
@@ -852,8 +1051,6 @@
         }, 450);
     }
 </script>
-<script src="../core/config.js"></script>
-<script src="../core/bonus.js"></script>
 <script type="module">
     import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
     window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'rings', mobile: false });

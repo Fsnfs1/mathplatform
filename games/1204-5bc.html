@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <title>數列排陣 5B：高二文數學三關能量修復</title>
+<link rel="stylesheet" href="./net-pvp.css" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
   :root {
@@ -507,8 +508,13 @@
   <div class="modal-card" id="modalCard"></div>
 </div>
 
+<script src="../core/config.js"></script>
+<script src="../core/bonus.js"></script>
+<script src="./net-pvp.js"></script>
 <script>
 (() => {
+  let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false;
+  let pvpState = { scores: { host: 0, guest: 0 }, s2MaxAnchors: 3, s3MaxBosses: 2 };
   /* =========================================================================
      0. AUDIO SYNTH (Web Audio API)
      ========================================================================= */
@@ -1476,7 +1482,7 @@
     state.sessionOver = false;
     updateTimerHUD();
     state.sessionTimerId = setInterval(() => {
-      if (state.sessionOver) return;
+      if (state.sessionOver || pvpPaused || isPvpMode) return;
       state.timeLeftSec = Math.max(0, state.timeLeftSec - 1);
       updateTimerHUD();
       if (state.timeLeftSec === 0) {
@@ -1676,7 +1682,24 @@
   }
 
   function onS1Click(idx) {
-    if (state.sessionOver) return;
+    if (state.sessionOver || pvpPaused) return;
+    if (isPvpMode) {
+      SFX.click();
+      if (s1.tiles[idx] && s1.tiles[idx].matched) return;
+      if (s1.selectedIdx === null) { s1.selectedIdx = idx; renderStage1(); return; }
+      if (s1.selectedIdx === idx) { s1.selectedIdx = null; renderStage1(); return; }
+      const prevIdx = s1.selectedIdx;
+      s1.selectedIdx = null;
+      renderStage1();
+      const t1 = s1.tiles[prevIdx], t2 = s1.tiles[idx];
+      if (!t1 || !t2) return;
+      if (t1.val === t2.val) {
+        send1204Action('D1204_S1_CLAIM', { idx1: prevIdx, idx2: idx });
+      } else {
+        send1204Action('D1204_WRONG', { stage: 1, idx1: prevIdx, idx2: idx });
+      }
+      return;
+    }
     SFX.click();
     if (s1.selectedIdx === null) { s1.selectedIdx = idx; renderStage1(); return; }
     if (s1.selectedIdx === idx) { s1.selectedIdx = null; renderStage1(); return; }
@@ -1879,7 +1902,7 @@
         renderS2Controls();
         showDiag('▶ 5 秒暫停結束', true);
       }
-    } else {
+    } else if (!pvpPaused) {
       const lane0 = document.getElementById('s2Lane0');
       const laneW = lane0 ? lane0.clientWidth : 520;
       const wrapSpan = Math.max(laneW + 240, 4 * 242);
@@ -1894,7 +1917,11 @@
   }
 
   function onS2CardClick(obj) {
-    if (obj.gone || state.stage !== 2 || state.sessionOver) return;
+    if (obj.gone || state.stage !== 2 || state.sessionOver || pvpPaused) return;
+    if (isPvpMode) {
+      send1204Action('D1204_S2_CLAIM', { anchorIdx: s2.anchorIdx, itemIdx: obj._pvpIdx });
+      return;
+    }
     const grp = S2_ANCHORS[s2.anchorIdx];
     const anchorEl = document.getElementById('s2AnchorCard');
 
@@ -2016,7 +2043,11 @@
   }
 
   function onFinalCardClick(obj) {
-    if (s3.locked || state.stage !== 3 || state.sessionOver) return;
+    if (s3.locked || state.stage !== 3 || state.sessionOver || pvpPaused) return;
+    if (isPvpMode) {
+      send1204Action('D1204_S3_CLAIM', { bossIdx: s3.bossIdx, stepIdx: s3.stepIdx, choiceIdx: obj._pvpIdx });
+      return;
+    }
     const boss = S3_BOSSES[s3.bossIdx];
     const step = boss.steps[s3.stepIdx];
     const anchorEl = document.getElementById('fAnchorCard');
@@ -2276,6 +2307,7 @@
      10. GLOBAL BINDINGS & INIT
      ========================================================================= */
   document.getElementById('stageTabs').addEventListener('click', e => {
+    if (isPvpMode) return;
     const btn = e.target.closest('.stage-tab');
     if (btn) switchStage(Number(btn.dataset.stage));
   });
@@ -2383,6 +2415,439 @@
     }, 680);
   }
 
+  function send1204Action(type, payload) {
+    if (!isPvpMode || state.sessionOver) return;
+    if (pvpRole === 'host') {
+      processHost1204Action('host', type, payload);
+    } else {
+      window.MathNetPVP.send(type, payload);
+    }
+  }
+
+  function sync1204PvpHud(statusText) {
+    if (!isPvpMode || !window.MathNetPVP) return;
+    const oppRole = pvpRole === 'host' ? 'guest' : 'host';
+    const mySc = (pvpState.scores && pvpState.scores[pvpRole]) || 0;
+    const oppSc = (pvpState.scores && pvpState.scores[oppRole]) || 0;
+    state.score = mySc;
+    const sp = document.getElementById('scorePill');
+    if (sp) sp.textContent = `⭐ ${mySc}`;
+    window.MathNetPVP.updateHud({
+      myScore: mySc,
+      oppScore: oppSc,
+      statusText: statusText || `S${state.stage} 過三關競速`,
+    });
+  }
+
+  function hostStart1204S1() {
+    const shuffled = [...S1_PAIRS].sort(() => Math.random() - 0.5);
+    const valCounts = {}, chosen = [];
+    for (const p of shuffled) {
+      if (chosen.length >= 8) break;
+      valCounts[p.val] = (valCounts[p.val] || 0) + 1;
+      if (valCounts[p.val] <= 2) chosen.push(p);
+    }
+    const rawTiles = [];
+    chosen.forEach((p, pairIdx) => {
+      rawTiles.push({ uid: `${pairIdx}a`, val: p.val, tex: p.a, ids: p.ids, skill: p.skill, matched: false, claimedBy: null });
+      rawTiles.push({ uid: `${pairIdx}b`, val: p.val, tex: p.b, ids: p.ids, skill: p.skill, matched: false, claimedBy: null });
+    });
+    const tiles = rawTiles.sort(() => Math.random() - 0.5);
+    const pkt = { tiles, scores: { ...pvpState.scores } };
+    window.MathNetPVP.send('D1204_S1_INIT', pkt);
+    load1204PvpS1(pkt);
+  }
+
+  function load1204PvpS1(pkt) {
+    if (!isPvpMode) return;
+    clearTimers();
+    state.stage = 1;
+    state.sessionOver = false;
+    pvpState.scores = pkt.scores || pvpState.scores;
+    document.documentElement.style.setProperty('--accent', '#38bdf8');
+    document.querySelectorAll('.stage-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.stage) === 1));
+    document.getElementById('topMissionBanner').classList.remove('visible', 's3-theme', 'boss-theme');
+    const bf = document.getElementById('boardFrame'); if (bf) bf.classList.remove('wide-mode');
+
+    s1.tiles = (pkt.tiles || []).map(t => ({ ...t }));
+    s1.totalPairs = Math.floor(s1.tiles.length / 2);
+    s1.matchedPairs = 0;
+    s1.selectedIdx = null;
+    setMission('⚔️ S1 匿名對戰：搶先點中兩個等值方塊即得分！');
+    setProgress('S1 搶答', 0, s1.totalPairs);
+    setControls([{ label: '⚔️ S1 搶答競速中（同題同步）', primary: true, onClick: () => {} }]);
+    renderStage1();
+    sync1204PvpHud('⚡ S1 消消樂搶答');
+  }
+
+  function hostStart1204S2(anchorIdx) {
+    const grp = S2_ANCHORS[anchorIdx];
+    const combined = [
+      ...grp.targets.map(t => ({ ...t, isTarget: true })),
+      ...grp.decoys.map(d => ({ ...d, isTarget: false }))
+    ];
+    const order = combined.map((_, i) => i).sort(() => Math.random() - 0.5);
+    const pkt = { anchorIdx, totalAnchors: pvpState.s2MaxAnchors, order, scores: { ...pvpState.scores } };
+    window.MathNetPVP.send('D1204_S2_INIT', pkt);
+    load1204PvpS2(pkt);
+  }
+
+  function load1204PvpS2(pkt) {
+    if (!isPvpMode) return;
+    clearTimers();
+    state.stage = 2;
+    pvpState.scores = pkt.scores || pvpState.scores;
+    document.documentElement.style.setProperty('--accent', '#c084fc');
+    document.querySelectorAll('.stage-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.stage) === 2));
+    const bf = document.getElementById('boardFrame'); if (bf) bf.classList.add('wide-mode');
+
+    s2.anchorIdx = pkt.anchorIdx;
+    s2.hitsOnAnchor = 0;
+    s2.paused = false;
+    s2.speedMult = 1.0;
+    const grp = S2_ANCHORS[s2.anchorIdx];
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`🎯 ${grp.tip}`);
+    banner.className = 'top-mission-banner visible';
+    setMission(`⚔️ S2 滾動搶答（第 ${s2.anchorIdx + 1}/${pkt.totalAnchors} 組・誰先點中目標誰得分！）`);
+    setProgress('S2 進度', s2.anchorIdx, pkt.totalAnchors);
+    setControls([{ label: '⚔️ S2 傳送帶同步競速中', primary: true, onClick: () => {} }]);
+
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="s3-lanes">
+        <div class="s3-lane" id="s2Lane0"><span class="s3-lane-dir">➔ ➔</span></div>
+        <div class="s3-lane" id="s2Lane1"><span class="s3-lane-dir">➔ ➔</span></div>
+      </div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card" id="s2AnchorCard">
+          <div class="s3-anchor-label">🎯 鎖定目標（搶答 <span id="s2HitText">0/3</span>）</div>
+          <div class="s3-anchor-math">${renderMath(grp.anchorTex)}</div>
+          <div class="s3-pips" id="s2Pips"><span class="s3-pip"></span><span class="s3-pip"></span><span class="s3-pip"></span></div>
+        </div>
+      </div>`;
+
+    const combined = [
+      ...grp.targets.map(t => ({ ...t, isTarget: true, gone: false })),
+      ...grp.decoys.map(d => ({ ...d, isTarget: false, gone: false }))
+    ];
+    const ordered = (pkt.order || combined.map((_, i) => i)).map(i => combined[i]);
+    s2.items = [];
+    const laneEls = [document.getElementById('s2Lane0'), document.getElementById('s2Lane1')];
+    const spacing = 242, laneCounts = [0, 0];
+    ordered.forEach((item, idx) => {
+      const laneIdx = idx % 2;
+      const slotInLane = laneCounts[laneIdx]++;
+      const el = document.createElement('button');
+      el.className = 's3-card';
+      el.innerHTML = renderMath(item.tex);
+      const startX = -160 + slotInLane * spacing + (laneIdx === 1 ? 105 : 0);
+      const obj = { ...item, _pvpIdx: idx, lane: laneIdx, el, x: startX, speed: laneIdx === 0 ? 42 : 34 };
+      el.style.left = `${obj.x}px`;
+      el.addEventListener('click', () => onS2CardClick(obj));
+      laneEls[laneIdx].appendChild(el);
+      s2.items.push(obj);
+    });
+    resizeCanvas();
+    s2.lastTs = performance.now();
+    s2.rafId = requestAnimationFrame(tickS2Conveyor);
+    sync1204PvpHud('⚡ S2 滾動傳送帶');
+  }
+
+  function hostStart1204S3(bossIdx, stepIdx) {
+    const boss = S3_BOSSES[bossIdx];
+    const step = boss.steps[stepIdx];
+    const totalChoices = 1 + step.decoys.length;
+    const order = Array.from({ length: totalChoices }, (_, i) => i).sort(() => Math.random() - 0.5);
+    const pkt = { bossIdx, stepIdx, totalBosses: pvpState.s3MaxBosses, order, scores: { ...pvpState.scores } };
+    window.MathNetPVP.send('D1204_S3_INIT', pkt);
+    load1204PvpS3(pkt);
+  }
+
+  function load1204PvpS3(pkt) {
+    if (!isPvpMode) return;
+    clearTimers();
+    state.stage = 3;
+    pvpState.scores = pkt.scores || pvpState.scores;
+    document.documentElement.style.setProperty('--accent', '#fb7185');
+    document.querySelectorAll('.stage-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.stage) === 3));
+    const bf = document.getElementById('boardFrame'); if (bf) bf.classList.add('wide-mode');
+
+    s3.bossIdx = pkt.bossIdx;
+    s3.stepIdx = pkt.stepIdx;
+    s3.locked = false;
+    const boss = S3_BOSSES[s3.bossIdx];
+    const step = boss.steps[s3.stepIdx];
+    const banner = document.getElementById('topMissionBanner');
+    banner.innerHTML = renderInlineText(`🔥 ${step.q}`);
+    banner.className = 'top-mission-banner visible boss-theme';
+    setMission(`⚔️ S3 決戰搶答（第 ${s3.bossIdx + 1}/${pkt.totalBosses} 題・率先推導正確即得分！）`);
+    setProgress('S3 決戰', s3.bossIdx, pkt.totalBosses);
+    setControls([{ label: '🔥 S3 決戰剝殼同步競速中', primary: true, onClick: () => {} }]);
+
+    const pipsHtml = boss.steps.map((_, i) => `<span class="s3-pip ${i < s3.stepIdx ? 'filled' : ''}"></span>`).join('');
+    const board = document.getElementById('gridBoard');
+    board.className = 's3-arena';
+    board.innerHTML = `
+      <div class="final-choices-grid" id="finalChoicesGrid"></div>
+      <div class="s3-dock-wrap">
+        <div class="s3-anchor-card boss-anchor" id="fAnchorCard">
+          <div class="s3-anchor-label">👾 步驟 ${s3.stepIdx + 1}/${boss.steps.length}</div>
+          <div class="s3-anchor-math">${renderMath(step.eq)}</div>
+          <div class="s3-pips">${pipsHtml}</div>
+        </div>
+      </div>`;
+
+    const combined = [{ ...step.ok, isTarget: true }, ...step.decoys.map(d => ({ ...d, isTarget: false }))];
+    const ordered = (pkt.order || combined.map((_, i) => i)).map(i => combined[i]);
+    const gridEl = document.getElementById('finalChoicesGrid');
+    s3.items = [];
+    ordered.forEach((item, idx) => {
+      const el = document.createElement('button');
+      el.className = 'final-choice-card';
+      el.innerHTML = `<span class="final-key-tag">${idx + 1}</span><span>${renderMath(item.tex)}</span>`;
+      const obj = { ...item, el, idx, _pvpIdx: idx };
+      el.addEventListener('click', () => onFinalCardClick(obj));
+      gridEl.appendChild(el);
+      s3.items.push(obj);
+    });
+    resizeCanvas();
+    requestAnimationFrame(fitTileContents);
+    sync1204PvpHud('🔥 S3 決戰時刻');
+  }
+
+  function processHost1204Action(actorRole, type, payload) {
+    if (!isPvpMode || pvpRole !== 'host' || state.sessionOver) return;
+    if (type === 'D1204_S1_CLAIM' && state.stage === 1) {
+      const i1 = Number(payload.idx1), i2 = Number(payload.idx2);
+      const t1 = s1.tiles[i1], t2 = s1.tiles[i2];
+      if (!t1 || !t2 || i1 === i2 || t1.val !== t2.val) return;
+      if (!t1.matched && !t2.matched) {
+        t1.matched = true; t2.matched = true;
+        t1.claimedBy = actorRole; t2.claimedBy = actorRole;
+        s1.matchedPairs++;
+        pvpState.scores[actorRole] += 120;
+        const evt = { stage: 1, kind: 'claim', idx1: i1, idx2: i2, actorRole, val: t1.val, matchedPairs: s1.matchedPairs, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+        if (s1.matchedPairs >= s1.totalPairs) {
+          setTimeout(() => { if (isPvpMode && pvpRole === 'host' && !state.sessionOver) hostStart1204S2(0); }, 1000);
+        }
+      } else {
+        const evt = { stage: 1, kind: 'late', actorRole, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+      }
+    } else if (type === 'D1204_S2_CLAIM' && state.stage === 2) {
+      if (payload.anchorIdx !== s2.anchorIdx) return;
+      const it = s2.items[payload.itemIdx];
+      if (!it) return;
+      if (it.isTarget && !it.gone) {
+        it.gone = true;
+        s2.hitsOnAnchor++;
+        pvpState.scores[actorRole] += 160;
+        const grp = S2_ANCHORS[s2.anchorIdx];
+        const evt = { stage: 2, kind: 'claim', anchorIdx: s2.anchorIdx, itemIdx: payload.itemIdx, actorRole, okMsg: it.okMsg, hitsOnAnchor: s2.hitsOnAnchor, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+        if (s2.hitsOnAnchor >= grp.targets.length) {
+          setTimeout(() => {
+            if (!isPvpMode || pvpRole !== 'host' || state.sessionOver) return;
+            const nextA = s2.anchorIdx + 1;
+            if (nextA < pvpState.s2MaxAnchors) hostStart1204S2(nextA);
+            else hostStart1204S3(0, 0);
+          }, 700);
+        }
+      } else if (it.isTarget && it.gone) {
+        const evt = { stage: 2, kind: 'late', actorRole, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+      } else {
+        pvpState.scores[actorRole] = Math.max(0, pvpState.scores[actorRole] - 40);
+        const evt = { stage: 2, kind: 'wrong', anchorIdx: s2.anchorIdx, itemIdx: payload.itemIdx, actorRole, errMsg: it.errMsg, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+      }
+    } else if (type === 'D1204_S3_CLAIM' && state.stage === 3) {
+      if (payload.bossIdx !== s3.bossIdx || payload.stepIdx !== s3.stepIdx || s3.locked) return;
+      const obj = s3.items[payload.choiceIdx];
+      if (!obj) return;
+      if (obj.isTarget) {
+        s3.locked = true;
+        pvpState.scores[actorRole] += 200;
+        const evt = { stage: 3, kind: 'claim', bossIdx: s3.bossIdx, stepIdx: s3.stepIdx, choiceIdx: payload.choiceIdx, actorRole, msg: obj.msg, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+        setTimeout(() => {
+          if (!isPvpMode || pvpRole !== 'host' || state.sessionOver) return;
+          const boss = S3_BOSSES[s3.bossIdx];
+          let nBoss = s3.bossIdx, nStep = s3.stepIdx + 1;
+          if (nStep >= boss.steps.length) { nBoss++; nStep = 0; }
+          if (nBoss >= pvpState.s3MaxBosses) {
+            window.MathNetPVP.send('D1204_END', { scores: { ...pvpState.scores } });
+            end1204PvpMatch(pvpState.scores);
+          } else {
+            hostStart1204S3(nBoss, nStep);
+          }
+        }, 550);
+      } else {
+        pvpState.scores[actorRole] = Math.max(0, pvpState.scores[actorRole] - 40);
+        const evt = { stage: 3, kind: 'wrong', bossIdx: s3.bossIdx, stepIdx: s3.stepIdx, choiceIdx: payload.choiceIdx, actorRole, msg: obj.msg, scores: { ...pvpState.scores } };
+        window.MathNetPVP.send('D1204_EVENT', evt);
+        apply1204PvpEvent(evt);
+      }
+    } else if (type === 'D1204_WRONG') {
+      pvpState.scores[actorRole] = Math.max(0, pvpState.scores[actorRole] - 40);
+      const evt = { stage: payload.stage || state.stage, kind: 'wrong', idx1: payload.idx1, idx2: payload.idx2, actorRole, scores: { ...pvpState.scores } };
+      window.MathNetPVP.send('D1204_EVENT', evt);
+      apply1204PvpEvent(evt);
+    }
+  }
+
+  function apply1204PvpEvent(evt) {
+    if (!isPvpMode) return;
+    pvpState.scores = evt.scores || pvpState.scores;
+    const isMe = evt.actorRole === pvpRole;
+    const actorLabel = isMe ? '你' : pvpOppCode;
+
+    if (evt.stage === 1 && state.stage === 1) {
+      if (evt.kind === 'claim') {
+        const board = document.getElementById('gridBoard');
+        const t1 = s1.tiles[evt.idx1], t2 = s1.tiles[evt.idx2];
+        if (t1) { t1.matched = true; t1.claimedBy = evt.actorRole; }
+        if (t2) { t2.matched = true; t2.claimedBy = evt.actorRole; }
+        s1.matchedPairs = evt.matchedPairs || (s1.matchedPairs + 1);
+        if (s1.selectedIdx === evt.idx1 || s1.selectedIdx === evt.idx2) s1.selectedIdx = null;
+        if (board && board.children[evt.idx1] && board.children[evt.idx2]) {
+          spawnLightning(getTileCenter(board.children[evt.idx1]), getTileCenter(board.children[evt.idx2]), isMe ? '#10b981' : '#f43f5e');
+        }
+        SFX.match(1);
+        renderStage1();
+        if (board) {
+          [evt.idx1, evt.idx2].forEach(idx => {
+            if (board.children[idx]) board.children[idx].classList.add(isMe ? 'mp-tile-claimed-me' : 'mp-tile-claimed-opp');
+          });
+        }
+        setProgress('S1 搶答', s1.matchedPairs, s1.totalPairs);
+        showDiag(isMe ? `⚡ 你搶先配對成功 (+120⭐)！` : `⚔️ ${actorLabel} 搶先配對！`, isMe);
+      } else if (evt.kind === 'late' && isMe) {
+        showDiag('❌ 該組已被對手搶先消除 (0 分)');
+      } else if (evt.kind === 'wrong' && isMe) {
+        SFX.wrong();
+        showDiag('❌ 配對不相等 (-40⭐)');
+      }
+    } else if (evt.stage === 2 && state.stage === 2 && evt.anchorIdx === s2.anchorIdx) {
+      const it = s2.items[evt.itemIdx];
+      if (evt.kind === 'claim' && it) {
+        it.gone = true;
+        it.el.classList.add('hit-gone');
+        s2.hitsOnAnchor = evt.hitsOnAnchor;
+        const anchorEl = document.getElementById('s2AnchorCard');
+        if (anchorEl) spawnLightning(getTileCenter(it.el), getTileCenter(anchorEl), isMe ? '#10b981' : '#f43f5e');
+        const hitText = document.getElementById('s2HitText');
+        if (hitText) hitText.textContent = `${s2.hitsOnAnchor}/3`;
+        document.querySelectorAll('#s2Pips .s3-pip').forEach((p, i) => p.classList.toggle('filled', i < s2.hitsOnAnchor));
+        SFX.merge(1);
+        showDiag(isMe ? `✨ 你搶中目標 (+160⭐)！${evt.okMsg}` : `⚔️ ${actorLabel} 搶中目標！`, isMe);
+      } else if (evt.kind === 'late' && isMe) {
+        showDiag('❌ 對手已搶先擊中該方塊 (0 分)');
+      } else if (evt.kind === 'wrong' && isMe && it) {
+        SFX.wrong();
+        it.el.classList.add('wrong-shake');
+        showDiag(`❌ 點錯幹擾項 (-40⭐)！${evt.errMsg || ''}`);
+      }
+    } else if (evt.stage === 3 && state.stage === 3 && evt.bossIdx === s3.bossIdx && evt.stepIdx === s3.stepIdx) {
+      const obj = s3.items[evt.choiceIdx];
+      if (evt.kind === 'claim' && obj) {
+        s3.locked = true;
+        obj.el.classList.add('hit-gone');
+        SFX.shield(1);
+        showDiag(isMe ? `💥 搶先推導命中 (+200⭐)！${evt.msg}` : `⚔️ ${actorLabel} 搶先推導命中！`, isMe);
+      } else if (evt.kind === 'wrong' && isMe && obj) {
+        SFX.wrong();
+        obj.el.classList.add('wrong-shake');
+        showDiag(`❌ 推導錯誤 (-40⭐)！${evt.msg || ''}`);
+      }
+    }
+    sync1204PvpHud();
+  }
+
+  function end1204PvpMatch(finalScores) {
+    if (!isPvpMode) return;
+    clearTimers();
+    state.sessionOver = true;
+    pvpState.scores = finalScores || pvpState.scores;
+    const oppRole = pvpRole === 'host' ? 'guest' : 'host';
+    const mySc = pvpState.scores[pvpRole] || 0;
+    const oppSc = pvpState.scores[oppRole] || 0;
+    const won = mySc > oppSc;
+    const draw = mySc === oppSc;
+    SFX.win();
+    try {
+      if (!new URLSearchParams(window.location.search).get('demo') && window.GameBridge) {
+        const stu = window.GameBridge.getCurrentStudent();
+        window.GameBridge.report({ gameId: 'drill3-5bc', score: mySc, win: won, durationMs: 60000, student: stu, skipDurationRecord: window.parent !== window });
+      }
+    } catch (e) {}
+    isPvpMode = false;
+    window.MathNetPVP.showResult({
+      won: won,
+      draw: draw,
+      title: won ? '🏆 數列排陣對戰勝利！' : (draw ? '🤝 旗鼓相當！' : '⚔️ 惜敗對手'),
+      subtitle: won ? '你的三關搶答與消消樂速度領先全場！' : (draw ? '雙方分數平手！' : `${pvpOppCode} 搶得了更多關卡得分`),
+      myScore: mySc,
+      oppScore: oppSc,
+      onReturnSingle: function () { resetFullSession(); }
+    });
+  }
+
+  function init1204PVP() {
+    if (!window.MathNetPVP) return;
+    window.MathNetPVP.init({
+      gameId: 'drill3-5bc',
+      mode: 'realtime',
+      onPauseSinglePlayer: function () { pvpPaused = true; },
+      onResumeSinglePlayer: function (reason) {
+        pvpPaused = false;
+        if (reason) showDiag(reason, true);
+      },
+      onStartMatch: function (info) {
+        isPvpMode = true;
+        pvpRole = info.role;
+        pvpMyCode = info.myCodename;
+        pvpOppCode = info.oppCodename;
+        pvpPaused = false;
+        pvpState = { scores: { host: 0, guest: 0 }, s2MaxAnchors: Math.min(3, S2_ANCHORS.length), s3MaxBosses: Math.min(2, S3_BOSSES.length) };
+        closeModal();
+        if (info.role === 'host') hostStart1204S1();
+        else window.MathNetPVP.updateHud({ myScore: 0, oppScore: 0, statusText: '同步對戰題盤中…' });
+      },
+      onMessage: function (type, payload) {
+        if (!isPvpMode) return;
+        if (type === 'D1204_S1_INIT' && pvpRole === 'guest') load1204PvpS1(payload);
+        else if (type === 'D1204_S2_INIT' && pvpRole === 'guest') load1204PvpS2(payload);
+        else if (type === 'D1204_S3_INIT' && pvpRole === 'guest') load1204PvpS3(payload);
+        else if ((type === 'D1204_S1_CLAIM' || type === 'D1204_S2_CLAIM' || type === 'D1204_S3_CLAIM' || type === 'D1204_WRONG') && pvpRole === 'host') {
+          processHost1204Action('guest', type, payload);
+        } else if (type === 'D1204_EVENT' && pvpRole === 'guest') {
+          apply1204PvpEvent(payload);
+        } else if (type === 'D1204_END' && pvpRole === 'guest') {
+          end1204PvpMatch(payload.scores);
+        }
+      },
+      onOpponentLeft: function () {
+        isPvpMode = false; pvpPaused = false;
+        showDiag('⚠️ 對手已離開對戰，已恢復單機模式', true);
+        resetFullSession();
+      },
+      onExitToSinglePlayer: function () {
+        isPvpMode = false; pvpPaused = false;
+        resetFullSession();
+      }
+    });
+  }
+
   window.addEventListener('load', () => {
     initThreeScene();
     resizeCanvas();
@@ -2390,13 +2855,14 @@
     updateHUD();
     switchStage(1, true);
     requestAnimationFrame(fxLoop);
+    init1204PVP();
     if (new URLSearchParams(window.location.search).get('demo') === '1') {
       setTimeout(startDemoAutoPlay, 550);
+    } else if (window.MathNetPVP) {
+      window.MathNetPVP.onSinglePlayerStart();
     }
   });
 })();
 </script>
-<script src="../core/config.js"></script>
-<script src="../core/bonus.js"></script>
 </body>
 </html>

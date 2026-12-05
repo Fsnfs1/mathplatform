@@ -154,8 +154,13 @@ function openGameModal(cfg) {
   isDemoGameOpen = !!(cfg && cfg.isDemo);
   gmIframe.style.pointerEvents = isDemoGameOpen ? 'none' : 'auto';
   gmTitle.textContent = `🎮 ${cfg.title}（${cfg.subtitle}）`;
-  gmIframe.src = cfg.url;
-  gmNewTab.href = cfg.url;
+  let targetUrl = cfg.url || '';
+  if (!isDemoGameOpen && targetUrl && !targetUrl.includes('promptNet=')) {
+    const sep = targetUrl.includes('?') ? '&' : '?';
+    targetUrl += sep + 'promptNet=1&source=anniversary29';
+  }
+  gmIframe.src = targetUrl;
+  gmNewTab.href = targetUrl;
   gmModal.classList.add('open');
 }
 
