@@ -72,7 +72,9 @@
 
   function isOpenNow(dateOverride) {
     const cfg = getCfg();
-    if (!dateOverride && (getUrlParam('netTestOpen') === '1' || root.__NET_FORCE_OPEN__ === true)) {
+    let sessForced = false;
+    try { sessForced = root.sessionStorage && root.sessionStorage.getItem('MP_PVP_FORCE_OPEN') === '1'; } catch (_) {}
+    if (!dateOverride && (sessForced || getUrlParam('netTestOpen') === '1' || root.__NET_FORCE_OPEN__ === true)) {
       return { open: true, forced: true, hour: 12, minute: 0, timeStr: '12:00', windowStr: '08:00–20:00' };
     }
     const baseMs = dateOverride instanceof Date ? dateOverride.getTime() : (typeof dateOverride === 'number' ? dateOverride : Date.now());
@@ -298,7 +300,10 @@
     pill.classList.remove('mp-hidden', 'seeking', 'closed');
     if (!openSt.open) {
       pill.classList.add('closed');
-      pill.innerHTML = `<span>🌙 對戰開放 ${openSt.windowStr}</span>`;
+      pill.innerHTML = `<span class="mp-moon" style="cursor:pointer">🌙 對戰開放 ${openSt.windowStr}</span>`;
+      pill.style.pointerEvents = 'auto';
+      pill.style.cursor = 'pointer';
+      pill.onclick = function () { promptForceCode(); };
       return;
     }
 
@@ -312,6 +317,19 @@
       pill.innerHTML = `<span>⚔️ ${esc(myCodename)}</span><button id="mp-pill-seek" type="button" class="mp-pill-btn">開啟對戰</button>`;
       const seekBtn = doc.getElementById('mp-pill-seek');
       if (seekBtn) seekBtn.addEventListener('click', function () { promptOptIn(true); });
+    }
+  }
+
+  function promptForceCode() {
+    const code = root.prompt('現為非對戰時段。請輸入對戰密碼以強制配對：');
+    if (code == null) return;
+    if (String(code).trim().toUpperCase() === 'G0') {
+      try { root.sessionStorage.setItem('MP_PVP_FORCE_OPEN', '1'); } catch (_) {}
+      root.__NET_FORCE_OPEN__ = true;
+      renderPill();
+      promptOptIn(true);
+    } else {
+      root.alert('密碼錯誤');
     }
   }
 
