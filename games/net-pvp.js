@@ -27,6 +27,14 @@
     'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
     'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
   ];
+  const MQTT_CDNS = [
+    'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+    'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js',
+  ];
+  const MQTT_BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+  ];
   const PEER_CONFIG = {
     debug: 0,
     config: {
@@ -141,6 +149,13 @@
   let peerProbeTimers = [];
 
   let wsConn = null;
+
+  let mqttClient = null;
+  let mqttLoadPromise = null;
+  let mqttReady = false;
+  let mqttSeekTimer = null;
+  let mqttOfferTimer = null;
+  let pendingMqttOfferId = null;
 
   // UI elements
   let uiRoot = null;
@@ -289,7 +304,7 @@
 
     if (state === 'SEEKING') {
       pill.classList.add('seeking');
-      const statusLabel = peerBrokerReady ? '🔍 配對中 (已連線)…' : '🔍 配對中…';
+      const statusLabel = (mqttReady || peerBrokerReady) ? '🔍 配對中 (已連線)…' : '🔍 配對中…';
       pill.innerHTML = `<span>${statusLabel} | ${esc(myCodename)}</span><button id="mp-pill-cancel" type="button" class="mp-pill-btn cancel">取消</button>`;
       const cancelBtn = doc.getElementById('mp-pill-cancel');
       if (cancelBtn) cancelBtn.addEventListener('click', function () { stopSeeking(); });
@@ -343,6 +358,7 @@
     const t = String(getUrlParam('netTransport') || '').toLowerCase();
     if (t === 'local') return 'local';
     if (t === 'peerjs-only') return 'peerjs-only';
+    if (t === 'mqtt-only') return 'mqtt-only';
     return 'auto';
   }
 
@@ -801,6 +817,207 @@
     });
   }
 
+  // Tier 2B: Built-in Zero-Config WSS MQTT Relay (solves iOS WebKit LAN masking & 4G/5G CGNAT)
+  function getMqttLobbyTopic() {
+    return 'sunwah29/mp/v2/lobby/' + String(opts.gameId || 'game').replace(/[^a-zA-Z0-9_-]/g, '');
+  }
+
+  function getMqttMatchTopic(mId) {
+    return 'sunwah29/mp/v2/match/' + String(mId || '');
+  }
+
+  function loadMQTT() {
+    if (root.mqtt && typeof root.mqtt.connect === 'function') return Promise.resolve(root.mqtt);
+    if (mqttLoadPromise) return mqttLoadPromise;
+    mqttLoadPromise = new Promise(function (resolve, reject) {
+      let idx = 0;
+      function tryNext() {
+        if (root.mqtt && typeof root.mqtt.connect === 'function') { resolve(root.mqtt); return; }
+        if (idx >= MQTT_CDNS.length) {
+          mqttLoadPromise = null;
+          reject(new Error('MQTT load failed from all CDNs'));
+          return;
+        }
+        const s = doc.createElement('script');
+        s.src = MQTT_CDNS[idx++];
+        s.async = true;
+        s.onload = function () {
+          if (root.mqtt && typeof root.mqtt.connect === 'function') resolve(root.mqtt);
+          else tryNext();
+        };
+        s.onerror = function () { tryNext(); };
+        doc.head.appendChild(s);
+      }
+      tryNext();
+    });
+    return mqttLoadPromise;
+  }
+
+  function teardownMQTT() {
+    if (mqttSeekTimer) { clearInterval(mqttSeekTimer); mqttSeekTimer = null; }
+    if (mqttOfferTimer) { clearTimeout(mqttOfferTimer); mqttOfferTimer = null; }
+    pendingMqttOfferId = null;
+    mqttReady = false;
+    if (mqttClient) {
+      try { mqttClient.end(true); } catch (_) {}
+      mqttClient = null;
+    }
+  }
+
+  function publishMqtt(topic, payload, qos) {
+    if (!mqttClient || !mqttClient.connected) return;
+    const mid = payload._mid || (clientId + '_mq_' + (++msgSeq));
+    const msg = Object.assign({}, payload, { _cid: clientId, _gid: opts.gameId, _ts: Date.now(), _mid: mid });
+    try {
+      mqttClient.publish(topic, JSON.stringify(msg), { qos: qos || 0 });
+    } catch (_) {}
+  }
+
+  function startMQTTLobby() {
+    teardownMQTT();
+    loadMQTT().then(function (mqttLib) {
+      if (state !== 'SEEKING') return;
+      connectMqttBroker(mqttLib, 0);
+    }).catch(function () {});
+  }
+
+  function connectMqttBroker(mqttLib, brokerIdx) {
+    if (state !== 'SEEKING' || brokerIdx >= MQTT_BROKERS.length) return;
+    const brokerUrl = MQTT_BROKERS[brokerIdx];
+    let client;
+    try {
+      client = mqttLib.connect(brokerUrl, {
+        connectTimeout: 5500,
+        reconnectPeriod: 2000,
+        clean: true,
+        clientId: 'mp29_' + clientId.replace(/[^a-zA-Z0-9_]/g, '').slice(0, 18),
+      });
+    } catch (_) {
+      connectMqttBroker(mqttLib, brokerIdx + 1);
+      return;
+    }
+    mqttClient = client;
+    let openedOnce = false;
+    const fallbackBrokerTimer = setTimeout(function () {
+      if (!openedOnce && mqttClient === client && state === 'SEEKING') {
+        try { client.end(true); } catch (_) {}
+        mqttClient = null;
+        connectMqttBroker(mqttLib, brokerIdx + 1);
+      }
+    }, 5800);
+
+    const lobbyTopic = getMqttLobbyTopic();
+
+    client.on('connect', function () {
+      openedOnce = true;
+      clearTimeout(fallbackBrokerTimer);
+      if (mqttClient !== client || (state !== 'SEEKING' && !(matchInfo && matchInfo.transport === 'mqtt'))) {
+        try { client.end(true); } catch (_) {}
+        return;
+      }
+      mqttReady = true;
+      renderPill();
+      if (state === 'SEEKING') {
+        client.subscribe(lobbyTopic, { qos: 0 }, function (err) {
+          if (err || state !== 'SEEKING' || mqttClient !== client) return;
+          publishMqtt(lobbyTopic, { kind: 'MQTT_SEEK', codename: myCodename }, 0);
+          if (mqttSeekTimer) clearInterval(mqttSeekTimer);
+          mqttSeekTimer = setInterval(function () {
+            if (state === 'SEEKING' && mqttClient === client) {
+              publishMqtt(lobbyTopic, { kind: 'MQTT_SEEK', codename: myCodename }, 0);
+            }
+          }, 900);
+        });
+      } else if (matchInfo && matchInfo.transport === 'mqtt') {
+        client.subscribe(getMqttMatchTopic(matchInfo.matchId), { qos: 1 });
+      }
+    });
+
+    client.on('message', function (topic, rawBuf) {
+      if (mqttClient !== client) return;
+      let msg = null;
+      try { msg = JSON.parse(rawBuf.toString()); } catch (_) { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg._cid === clientId || msg._gid !== opts.gameId) return;
+      if (msg._mid) {
+        if (seenMsgIds.has(msg._mid)) return;
+        seenMsgIds.add(msg._mid);
+        if (seenMsgIds.size > 400) {
+          const first = seenMsgIds.values().next().value;
+          seenMsgIds.delete(first);
+        }
+      }
+
+      if (topic === lobbyTopic && state === 'SEEKING') {
+        if (msg.kind === 'MQTT_SEEK') {
+          if (pendingMqttOfferId) return;
+          if (clientId < msg._cid) {
+            const mId = 'MQ_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            pendingMqttOfferId = mId;
+            if (mqttOfferTimer) clearTimeout(mqttOfferTimer);
+            mqttOfferTimer = setTimeout(function () {
+              pendingMqttOfferId = null;
+            }, 3500);
+            client.subscribe(getMqttMatchTopic(mId), { qos: 1 }, function (err) {
+              if (err || state !== 'SEEKING' || pendingMqttOfferId !== mId) return;
+              publishMqtt(lobbyTopic, {
+                kind: 'MQTT_OFFER',
+                matchId: mId,
+                hostId: clientId,
+                hostCodename: myCodename,
+                guestId: msg._cid,
+                guestCodename: msg.codename,
+              }, 1);
+            });
+          }
+          return;
+        }
+
+        if (msg.kind === 'MQTT_OFFER' && msg.guestId === clientId) {
+          const mTopic = getMqttMatchTopic(msg.matchId);
+          client.subscribe(mTopic, { qos: 1 }, function (err) {
+            if (err || state !== 'SEEKING') return;
+            const ack = {
+              kind: 'MQTT_ACK',
+              matchId: msg.matchId,
+              hostId: msg.hostId,
+              guestId: clientId,
+              guestCodename: myCodename,
+            };
+            publishMqtt(lobbyTopic, ack, 1);
+            publishMqtt(mTopic, ack, 1);
+            onPaired({
+              matchId: msg.matchId,
+              role: 'guest',
+              oppId: msg.hostId,
+              oppCodename: msg.hostCodename || '匿名對手',
+              transport: 'mqtt',
+            });
+          });
+          return;
+        }
+
+        if (msg.kind === 'MQTT_ACK' && msg.hostId === clientId && msg.matchId === pendingMqttOfferId) {
+          pendingMqttOfferId = null;
+          if (mqttOfferTimer) { clearTimeout(mqttOfferTimer); mqttOfferTimer = null; }
+          onPaired({
+            matchId: msg.matchId,
+            role: 'host',
+            oppId: msg.guestId,
+            oppCodename: msg.guestCodename || '匿名對手',
+            transport: 'mqtt',
+          });
+          return;
+        }
+      }
+
+      if (matchInfo && matchInfo.transport === 'mqtt' && msg.matchId === matchInfo.matchId) {
+        if (msg.kind === 'MQTT_ACK') return;
+        handleTransportPacket(msg);
+      }
+    });
+  }
+
   // Tier 3: Optional Cloudflare Worker WebSocket Relay
   function teardownWS() {
     if (wsConn) { try { wsConn.close(); } catch (_) {} wsConn = null; }
@@ -854,6 +1071,8 @@
     const msg = Object.assign({}, packet, { matchId: matchInfo.matchId, _cid: clientId, _gid: opts.gameId });
     if (matchInfo.transport === 'local') {
       sendLocalSignal(msg);
+    } else if (matchInfo.transport === 'mqtt') {
+      publishMqtt(getMqttMatchTopic(matchInfo.matchId), msg, 1);
     } else if (matchInfo.transport === 'peerjs' && peerConn) {
       try { peerConn.send(msg); } catch (_) {}
     } else if (matchInfo.transport === 'ws' && wsConn && wsConn.readyState === 1) {
@@ -905,17 +1124,26 @@
     renderPill();
 
     const tMode = getTransportMode();
-    if (tMode !== 'peerjs-only') {
+    if (tMode === 'local' || tMode === 'auto') {
       setupLocalTransport();
     }
-    if (tMode !== 'local') {
+    if (tMode === 'mqtt-only' || tMode === 'auto') {
+      startMQTTLobby();
+    }
+    if (tMode === 'peerjs-only') {
       startPeerJSLobby();
-      const cfg = getCfg();
-      if (cfg.wsRelayUrl) {
-        peerFallbackTimer = setTimeout(function () {
-          if (state === 'SEEKING') startWSRelay();
-        }, cfg.p2pFallbackMs);
-      }
+    } else if (tMode === 'auto') {
+      peerFallbackTimer = setTimeout(function () {
+        if (state === 'SEEKING' && !mqttReady) {
+          startPeerJSLobby();
+          const cfg = getCfg();
+          if (cfg.wsRelayUrl) {
+            addPeerTimer(setTimeout(function () {
+              if (state === 'SEEKING') startWSRelay();
+            }, cfg.p2pFallbackMs));
+          }
+        }
+      }, 5500);
     }
   }
 
@@ -927,6 +1155,7 @@
 
   function cleanupAllTransports() {
     teardownLocalTransport();
+    teardownMQTT();
     teardownPeerJS();
     teardownWS();
   }
@@ -953,6 +1182,15 @@
     if (info.transport !== 'local') teardownLocalTransport();
     else {
       if (seekBroadcastTimer) { clearInterval(seekBroadcastTimer); seekBroadcastTimer = null; }
+    }
+    if (info.transport !== 'mqtt') teardownMQTT();
+    else {
+      if (mqttSeekTimer) { clearInterval(mqttSeekTimer); mqttSeekTimer = null; }
+      if (mqttOfferTimer) { clearTimeout(mqttOfferTimer); mqttOfferTimer = null; }
+      pendingMqttOfferId = null;
+      if (mqttClient && mqttClient.connected) {
+        try { mqttClient.unsubscribe(getMqttLobbyTopic()); } catch (_) {}
+      }
     }
     if (info.transport !== 'peerjs') teardownPeerJS();
     if (info.transport !== 'ws') teardownWS();

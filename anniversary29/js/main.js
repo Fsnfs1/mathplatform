@@ -157,7 +157,7 @@ function openGameModal(cfg) {
   let targetUrl = cfg.url || '';
   if (!isDemoGameOpen && targetUrl && !targetUrl.includes('promptNet=')) {
     const sep = targetUrl.includes('?') ? '&' : '?';
-    targetUrl += sep + 'promptNet=1&source=anniversary29';
+    targetUrl += sep + 'promptNet=1&source=anniversary29&v=20261205c';
   }
   gmIframe.src = targetUrl;
   gmNewTab.href = targetUrl;
