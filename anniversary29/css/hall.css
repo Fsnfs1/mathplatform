@@ -828,3 +828,52 @@ body.demo-active #game-modal .modal-card.game-card {
   body.demo-active #game-modal { padding: 186px 124px 14px 222px; }
   body.demo-active.demo-lb-twocol #game-modal { padding-left: 382px; }
 }
+
+/* ===== Mobile-only DEMO layout (phone portrait): compact board top-left, monologue shrunk to a corner, fullscreen game ===== */
+@media (max-width: 600px) {
+  body.demo-active .demo-avatar { display: none; }
+  body.demo-active .demo-banner {
+    top: auto;
+    bottom: 76px;
+    left: 8px;
+    right: auto;
+    width: 340px;
+    max-width: none;
+    margin: 0;
+    padding: 8px 10px;
+    gap: 0;
+    transform: scale(0.56);
+    transform-origin: bottom left;
+    pointer-events: none;
+  }
+  body.demo-active .demo-banner small { display: none; }
+  body.demo-active .demo-lb-panel,
+  body.demo-active .demo-lb-panel.two-col {
+    top: 54px;
+    bottom: auto;
+    left: 6px;
+    width: 248px;
+    display: flex;
+    grid-template-columns: none;
+    transform: scale(0.52);
+    transform-origin: top left;
+    height: auto;
+    overflow: visible;
+  }
+  body.demo-active .demo-qr-card { right: 8px; bottom: 8px; padding: 4px 5px; border-radius: 9px; }
+  body.demo-active .demo-qr-card img { width: 52px; height: 52px; }
+  body.demo-active .demo-qr-card span { font-size: 0.56rem; margin-top: 2px; }
+  /* Game demo: fullscreen game, hide board, banner in bottom-left corner */
+  body.demo-active #game-modal,
+  body.demo-active.demo-lb-twocol #game-modal { padding: 0; }
+  body.demo-active #game-modal .modal-card.game-card {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    max-width: 100vw;
+    border-radius: 0;
+  }
+  body.demo-active:has(#game-modal.open) .demo-lb-panel { display: none; }
+  body.demo-active:has(#game-modal.open) .demo-banner { bottom: 8px; transform: scale(0.5); }
+  body.demo-active:has(#game-modal.open) .demo-qr-card { bottom: 8px; }
+}
