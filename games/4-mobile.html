@@ -753,6 +753,46 @@
     let errorFlashTimerId = null;
     let shellReady = false;
     let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false, pvpDrawPending = false;
+    let pvpTurnTimerId = null, pvpTurnRemainSec = 10;
+    function getPvpTurnLimitSec() {
+        const cfg = window.MathCoreConfig && window.MathCoreConfig.multiplayer;
+        return (cfg && Number.isFinite(cfg.turnTimeoutSec)) ? cfg.turnTimeoutSec : 10;
+    }
+    function clearPvpTurnTimer() {
+        if (pvpTurnTimerId !== null) { clearInterval(pvpTurnTimerId); pvpTurnTimerId = null; }
+    }
+    function startPvpTurnTimer() {
+        clearPvpTurnTimer();
+        if (!isPvpMode || gameState !== 'PLAYING' || pvpDrawPending) return;
+        pvpTurnRemainSec = getPvpTurnLimitSec();
+        if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+        const myRound = roundId;
+        pvpTurnTimerId = setInterval(() => {
+            if (!isPvpMode || myRound !== roundId || gameState !== 'PLAYING' || pvpDrawPending) {
+                clearPvpTurnTimer();
+                return;
+            }
+            pvpTurnRemainSec = Math.max(0, pvpTurnRemainSec - 1);
+            if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+            if (pvpTurnRemainSec <= 0) {
+                clearPvpTurnTimer();
+                if (pvpRole === 'host') {
+                    const validCols = [];
+                    for (let i = 0; i < numPillars; i++) { if (columns[i] > 0) validCols.push(i); }
+                    if (validCols.length === 0) return;
+                    const actorRole = (currentTurn === 'player') ? 'host' : 'guest';
+                    const colIdx = validCols[Math.floor(Math.random() * validCols.length)];
+                    const mvType = (columns[colIdx] > 1 && Math.random() < 0.5) ? 'all' : 'one';
+                    const takeCount = (mvType === 'one') ? 1 : columns[colIdx];
+                    const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+                    const winnerRole = remAfter <= 0 ? actorRole : null;
+                    const nextRole = winnerRole ? null : (actorRole === 'host' ? 'guest' : 'host');
+                    window.MathNetPVP.send('RING_STATE', { colIdx, type: mvType, takeCount, actorRole, nextRole, winnerRole, autoTimeout: true });
+                    applyRingPvpMove(colIdx, mvType, takeCount, actorRole === 'host', nextRole, winnerRole, true);
+                }
+            }
+        }, 1000);
+    }
 
     function clearAllTimers() {
         if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
@@ -1390,6 +1430,7 @@
             return;
         }
         if (pvpDrawPending || colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
+        clearPvpTurnTimer();
         if (pvpRole === 'host') {
             const takeCount = (type === 'one') ? 1 : columns[colIdx];
             const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
@@ -1459,16 +1500,16 @@
                     applyRingPvpMove(colIdx, mvType, takeCount, false, nextRole, winnerRole);
                 } else if (type === 'RING_STATE' && pvpRole === 'guest') {
                     const isMe = payload.actorRole === 'guest';
-                    applyRingPvpMove(payload.colIdx, payload.type, payload.takeCount, isMe, payload.nextRole, payload.winnerRole);
+                    applyRingPvpMove(payload.colIdx, payload.type, payload.takeCount, isMe, payload.nextRole, payload.winnerRole, !!payload.autoTimeout);
                 }
             },
             onOpponentLeft: function () {
-                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; clearPvpTurnTimer();
                 showFloatingText('對手已離開對戰', '#FACC15');
                 returnToMenu();
             },
             onExitToSinglePlayer: function () {
-                isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; clearPvpTurnTimer();
                 returnToMenu();
             }
         });
@@ -1506,11 +1547,13 @@
         window.MathNetPVP.showDrawOverlay(firstIsMe, pvpMyCode, pvpOppCode, function () {
             pvpDrawPending = false;
             updateUI();
+            startPvpTurnTimer();
         });
     }
 
-    function applyRingPvpMove(colIdx, mvType, takeCount, isMe, nextRole, winnerRole) {
+    function applyRingPvpMove(colIdx, mvType, takeCount, isMe, nextRole, winnerRole, autoTimeout) {
         if (gameState !== "PLAYING") return;
+        clearPvpTurnTimer();
         const myRound = roundId;
         const ringsCount = columns[colIdx];
         const actualTake = Math.min(ringsCount, takeCount || (mvType === 'one' ? 1 : ringsCount));
@@ -1524,10 +1567,10 @@
         selectedCol = -1;
         if (isMe) {
             try { SoundManager.play('take'); } catch (e) {}
-            showFloatingText(`-${actualTake}`, '#10B981');
+            showFloatingText(autoTimeout ? `⏰ 超時隨機 -${actualTake}` : `-${actualTake}`, '#10B981');
         } else {
             try { SoundManager.play('ai_take'); } catch (e) {}
-            showFloatingText(`${pvpOppCode} 拿走 ${actualTake} 個`, '#A855F7');
+            showFloatingText(autoTimeout ? `⏰ ${pvpOppCode} 超時隨機拿走 ${actualTake} 個` : `${pvpOppCode} 拿走 ${actualTake} 個`, '#A855F7');
         }
         const totalRemaining = columns.reduce((a, b) => a + b, 0);
         if (totalRemaining <= 0 || winnerRole) {
@@ -1541,10 +1584,12 @@
         } else {
             currentTurn = (nextRole === pvpRole) ? 'player' : 'opponent';
             updateUI();
+            startPvpTurnTimer();
         }
     }
 
     function endRingPvpMatch(iWon) {
+        clearPvpTurnTimer();
         roundId++;
         clearAllTimers();
         try { SoundManager.stopBGM(); } catch (e) {}

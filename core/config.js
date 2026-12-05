@@ -166,6 +166,7 @@
       openStartHour: 8,           // 08:00 inclusive
       openEndHour: 20,            // 20:00 exclusive (08:00–20:00)
       acceptCountdownSec: 5,      // 5s match confirmation countdown (default accept)
+      turnTimeoutSec: 10,         // 10s max wait per turn in turn-based games (auto random move)
       peerSlotCount: 20,          // PeerJS deterministic matchmaking lobby slots
       p2pFallbackMs: 10000,       // Fallback to WebSocket relay after 10s
       wsRelayUrl: '',             // Optional Cloudflare Worker WebSocket relay URL
