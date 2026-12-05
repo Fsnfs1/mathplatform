@@ -23,7 +23,20 @@
   ];
 
   const CODENAME_STORAGE_KEY = 'MP_PVP_CODENAME_V1';
-  const PEERJS_CDN = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+  const PEERJS_CDNS = [
+    'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js',
+    'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js',
+  ];
+  const PEER_CONFIG = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+      ],
+    },
+  };
 
   function getCfg() {
     const mp = (root.MathCoreConfig && root.MathCoreConfig.multiplayer) || {};
@@ -123,6 +136,9 @@
   let peerConn = null;
   let peerLoadPromise = null;
   let peerFallbackTimer = null;
+  let peerBrokerReady = false;
+  let peerRescanTimer = null;
+  let peerProbeTimers = [];
 
   let wsConn = null;
 
@@ -273,7 +289,8 @@
 
     if (state === 'SEEKING') {
       pill.classList.add('seeking');
-      pill.innerHTML = `<span>🔍 配對中… | ${esc(myCodename)}</span><button id="mp-pill-cancel" type="button" class="mp-pill-btn cancel">取消</button>`;
+      const statusLabel = peerBrokerReady ? '🔍 配對中 (已連線)…' : '🔍 配對中…';
+      pill.innerHTML = `<span>${statusLabel} | ${esc(myCodename)}</span><button id="mp-pill-cancel" type="button" class="mp-pill-btn cancel">取消</button>`;
       const cancelBtn = doc.getElementById('mp-pill-cancel');
       if (cancelBtn) cancelBtn.addEventListener('click', function () { stopSeeking(); });
     } else {
@@ -453,27 +470,51 @@
     if (root.Peer) return Promise.resolve(root.Peer);
     if (peerLoadPromise) return peerLoadPromise;
     peerLoadPromise = new Promise(function (resolve, reject) {
-      const s = doc.createElement('script');
-      s.src = PEERJS_CDN;
-      s.async = true;
-      s.onload = function () {
-        if (root.Peer) resolve(root.Peer);
-        else reject(new Error('PeerJS global missing'));
-      };
-      s.onerror = function () { reject(new Error('PeerJS load failed')); };
-      doc.head.appendChild(s);
+      let idx = 0;
+      function tryNext() {
+        if (root.Peer) { resolve(root.Peer); return; }
+        if (idx >= PEERJS_CDNS.length) {
+          peerLoadPromise = null;
+          reject(new Error('PeerJS load failed from all CDNs'));
+          return;
+        }
+        const s = doc.createElement('script');
+        s.src = PEERJS_CDNS[idx++];
+        s.async = true;
+        s.onload = function () {
+          if (root.Peer) resolve(root.Peer);
+          else tryNext();
+        };
+        s.onerror = function () { tryNext(); };
+        doc.head.appendChild(s);
+      }
+      tryNext();
     });
     return peerLoadPromise;
   }
 
-  function teardownPeerJS() {
+  function addPeerTimer(id) {
+    peerProbeTimers.push(id);
+    return id;
+  }
+
+  function clearPeerTimers() {
     if (peerFallbackTimer) { clearTimeout(peerFallbackTimer); peerFallbackTimer = null; }
+    if (peerRescanTimer) { clearInterval(peerRescanTimer); peerRescanTimer = null; }
+    peerProbeTimers.forEach(function (id) { clearTimeout(id); });
+    peerProbeTimers = [];
+  }
+
+  function teardownPeerJS() {
+    clearPeerTimers();
+    peerBrokerReady = false;
     if (peerConn) { try { peerConn.close(); } catch (_) {} peerConn = null; }
     if (peerInstance) { try { peerInstance.destroy(); } catch (_) {} peerInstance = null; }
   }
 
   function startPeerJSLobby() {
     const cfg = getCfg();
+    peerBrokerReady = false;
     loadPeerJS().then(function (PeerCtor) {
       if (state !== 'SEEKING') return;
       trySlot(PeerCtor, 0, cfg.peerSlotCount);
@@ -482,43 +523,77 @@
     });
   }
 
+  function getSlotId(slotIdx) {
+    return `mp29-v1-${String(opts.gameId).replace(/[^a-zA-Z0-9_-]/g, '')}-slot-${slotIdx}`;
+  }
+
   function trySlot(PeerCtor, slotIdx, maxSlots) {
     if (state !== 'SEEKING') return;
     if (slotIdx >= maxSlots) {
-      setTimeout(function () {
+      addPeerTimer(setTimeout(function () {
         if (state === 'SEEKING') trySlot(PeerCtor, 0, maxSlots);
-      }, 2000);
+      }, 2000));
       return;
     }
-    const slotId = `mp29-v1-${String(opts.gameId).replace(/[^a-zA-Z0-9_-]/g, '')}-slot-${slotIdx}`;
+    const slotId = getSlotId(slotIdx);
     let p;
     try {
-      p = new PeerCtor(slotId);
+      p = new PeerCtor(slotId, PEER_CONFIG);
     } catch (_) {
       return;
     }
     peerInstance = p;
     let handedOff = false;
 
+    const hostOpenTimer = addPeerTimer(setTimeout(function () {
+      if (state === 'SEEKING' && !handedOff && !p.open) {
+        try { p.destroy(); } catch (_) {}
+        trySlot(PeerCtor, slotIdx + 1, maxSlots);
+      }
+    }, 6000));
+
     p.on('open', function () {
+      clearTimeout(hostOpenTimer);
       if (state !== 'SEEKING') { try { p.destroy(); } catch (_) {} return; }
+      peerBrokerReady = true;
+      renderPill();
+
+      if (slotIdx > 0 && !peerRescanTimer) {
+        peerRescanTimer = setInterval(function () {
+          if (state !== 'SEEKING' || handedOff) {
+            clearInterval(peerRescanTimer);
+            peerRescanTimer = null;
+            return;
+          }
+          probeLowerSlots(PeerCtor, slotIdx, function () {
+            handedOff = true;
+            try { p.destroy(); } catch (_) {}
+          });
+        }, 5000);
+      }
+
       p.on('connection', function (conn) {
         conn.on('data', function (data) {
           if (!data || typeof data !== 'object') return;
           if (data.kind === 'PAIR_PROBE') {
             if (state === 'SEEKING' && !handedOff) {
               handedOff = true;
+              clearPeerTimers();
               const mId = 'P2P_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
               peerConn = conn;
               bindPeerConn(conn, mId);
-              try {
-                conn.send({
-                  kind: 'PAIR_ACCEPTED',
-                  matchId: mId,
-                  hostCodename: myCodename,
-                  hostId: clientId,
-                });
-              } catch (_) {}
+              const sendAccepted = function () {
+                try {
+                  conn.send({
+                    kind: 'PAIR_ACCEPTED',
+                    matchId: mId,
+                    hostCodename: myCodename,
+                    hostId: clientId,
+                  });
+                } catch (_) {}
+              };
+              if (conn.open) sendAccepted();
+              else conn.on('open', sendAccepted);
               onPaired({
                 matchId: mId,
                 role: 'host',
@@ -536,15 +611,97 @@
     });
 
     p.on('error', function (err) {
+      clearTimeout(hostOpenTimer);
       if (state !== 'SEEKING' || handedOff) return;
       if (err && err.type === 'unavailable-id') {
         try { p.destroy(); } catch (_) {}
         connectAsGuestToSlot(PeerCtor, slotId, slotIdx, maxSlots);
       } else {
         try { p.destroy(); } catch (_) {}
-        setTimeout(function () {
+        addPeerTimer(setTimeout(function () {
           if (state === 'SEEKING') trySlot(PeerCtor, slotIdx + 1, maxSlots);
-        }, 500);
+        }, 600));
+      }
+    });
+  }
+
+  function probeLowerSlots(PeerCtor, mySlotIdx, onClaimed) {
+    if (state !== 'SEEKING') return;
+    let probePeer;
+    try {
+      probePeer = new PeerCtor(PEER_CONFIG);
+    } catch (_) {
+      return;
+    }
+    let finished = false;
+    const overallTimer = addPeerTimer(setTimeout(function () {
+      if (!finished) {
+        finished = true;
+        try { probePeer.destroy(); } catch (_) {}
+      }
+    }, 4200));
+
+    probePeer.on('open', function () {
+      if (state !== 'SEEKING' || finished) {
+        clearTimeout(overallTimer);
+        try { probePeer.destroy(); } catch (_) {}
+        return;
+      }
+      let checkIdx = 0;
+      function tryNextLower() {
+        if (finished || state !== 'SEEKING' || checkIdx >= mySlotIdx) {
+          finished = true;
+          clearTimeout(overallTimer);
+          try { probePeer.destroy(); } catch (_) {}
+          return;
+        }
+        const targetId = getSlotId(checkIdx++);
+        const conn = probePeer.connect(targetId, { reliable: true, serialization: 'json' });
+        const stepTimer = addPeerTimer(setTimeout(function () {
+          try { conn.close(); } catch (_) {}
+          tryNextLower();
+        }, 2500));
+        conn.on('open', function () {
+          try {
+            conn.send({ kind: 'PAIR_PROBE', gameId: opts.gameId, clientId: clientId, codename: myCodename });
+          } catch (_) {}
+        });
+        conn.on('data', function (data) {
+          if (!data || typeof data !== 'object') return;
+          if (data.kind === 'PAIR_ACCEPTED' && !finished && state === 'SEEKING') {
+            finished = true;
+            clearTimeout(stepTimer);
+            clearTimeout(overallTimer);
+            clearPeerTimers();
+            if (typeof onClaimed === 'function') onClaimed();
+            peerInstance = probePeer;
+            peerConn = conn;
+            bindPeerConn(conn, data.matchId);
+            onPaired({
+              matchId: data.matchId,
+              role: 'guest',
+              oppId: data.hostId || 'host',
+              oppCodename: data.hostCodename || '匿名對手',
+              transport: 'peerjs',
+            });
+          } else if (data.kind === 'PAIR_BUSY') {
+            clearTimeout(stepTimer);
+            try { conn.close(); } catch (_) {}
+            tryNextLower();
+          }
+        });
+        conn.on('error', function () {
+          clearTimeout(stepTimer);
+          tryNextLower();
+        });
+      }
+      tryNextLower();
+    });
+    probePeer.on('error', function () {
+      if (!finished) {
+        finished = true;
+        clearTimeout(overallTimer);
+        try { probePeer.destroy(); } catch (_) {}
       }
     });
   }
@@ -553,27 +710,44 @@
     if (state !== 'SEEKING') return;
     let guestPeer;
     try {
-      guestPeer = new PeerCtor();
+      guestPeer = new PeerCtor(PEER_CONFIG);
     } catch (_) {
       return;
     }
     peerInstance = guestPeer;
     let settled = false;
+    let dcTimeout = null;
 
-    const probeTimeout = setTimeout(function () {
+    const openTimeout = addPeerTimer(setTimeout(function () {
       if (settled) return;
       settled = true;
       try { guestPeer.destroy(); } catch (_) {}
       if (state === 'SEEKING') trySlot(PeerCtor, slotIdx + 1, maxSlots);
-    }, 2600);
+    }, 6000));
+
+    function failAndAdvance(nextIdx) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(openTimeout);
+      if (dcTimeout) clearTimeout(dcTimeout);
+      try { guestPeer.destroy(); } catch (_) {}
+      if (state === 'SEEKING') trySlot(PeerCtor, nextIdx, maxSlots);
+    }
 
     guestPeer.on('open', function () {
-      if (state !== 'SEEKING') {
-        clearTimeout(probeTimeout);
+      clearTimeout(openTimeout);
+      if (state !== 'SEEKING' || settled) {
         try { guestPeer.destroy(); } catch (_) {}
         return;
       }
-      const conn = guestPeer.connect(slotId, { reliable: true });
+      peerBrokerReady = true;
+      renderPill();
+
+      dcTimeout = addPeerTimer(setTimeout(function () {
+        failAndAdvance(slotIdx + 1);
+      }, 8000));
+
+      const conn = guestPeer.connect(slotId, { reliable: true, serialization: 'json' });
       conn.on('open', function () {
         try {
           conn.send({ kind: 'PAIR_PROBE', gameId: opts.gameId, clientId: clientId, codename: myCodename });
@@ -583,7 +757,9 @@
         if (!data || typeof data !== 'object') return;
         if (data.kind === 'PAIR_ACCEPTED' && !settled && state === 'SEEKING') {
           settled = true;
-          clearTimeout(probeTimeout);
+          clearTimeout(openTimeout);
+          clearTimeout(dcTimeout);
+          clearPeerTimers();
           peerConn = conn;
           bindPeerConn(conn, data.matchId);
           onPaired({
@@ -594,28 +770,20 @@
             transport: 'peerjs',
           });
         } else if (data.kind === 'PAIR_BUSY' && !settled) {
-          settled = true;
-          clearTimeout(probeTimeout);
-          try { conn.close(); guestPeer.destroy(); } catch (_) {}
-          if (state === 'SEEKING') trySlot(PeerCtor, slotIdx + 1, maxSlots);
+          try { conn.close(); } catch (_) {}
+          failAndAdvance(slotIdx + 1);
         }
       });
       conn.on('error', function () {
-        if (!settled) {
-          settled = true;
-          clearTimeout(probeTimeout);
-          try { guestPeer.destroy(); } catch (_) {}
-          if (state === 'SEEKING') trySlot(PeerCtor, slotIdx + 1, maxSlots);
-        }
+        failAndAdvance(slotIdx + 1);
       });
     });
 
-    guestPeer.on('error', function () {
-      if (!settled) {
-        settled = true;
-        clearTimeout(probeTimeout);
-        try { guestPeer.destroy(); } catch (_) {}
-        if (state === 'SEEKING') trySlot(PeerCtor, slotIdx + 1, maxSlots);
+    guestPeer.on('error', function (err) {
+      if (err && err.type === 'peer-unavailable') {
+        failAndAdvance(slotIdx + 1);
+      } else {
+        failAndAdvance(slotIdx + 1);
       }
     });
   }
