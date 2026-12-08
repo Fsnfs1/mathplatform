@@ -313,6 +313,7 @@
     <div class="card shadow-sm border-0 p-4">
       <h5 class="fw-bold mb-3">💎 A13 積分交換與積分商城</h5>
       <div class="small text-muted mb-2">🎁 每日登入獎勵：每天首次登入自動 +1 積分（每日僅 1 次，以澳門時間計）。</div>
+      <div id="pointsMallMarketBar" class="alert alert-info py-2 px-3 small mb-3"></div>
       <div class="row g-3 mb-4">
         <div class="col-md-4">
           <div class="p-3 bg-primary text-white rounded">
@@ -321,13 +322,7 @@
             <div class="small opacity-75">待入帳(離線/未滿24h)：<span id="ptsPendingVal">0</span></div>
           </div>
         </div>
-        <div class="col-md-8 d-flex flex-wrap gap-2 align-items-center">
-          <button class="btn btn-outline-primary" onclick="AppUI.redeemAction('quiz_bonus', 15, {bonusPoints: 1, title:'兌換小測+1分'})">➕ 15 積分換小測 +1 分 (受60封頂限制)</button>
-          <button class="btn btn-outline-success" onclick="AppUI.redeemAction('game_time', 20, {minutes: 10, title:'兌換遊戲+10分鐘'})">⏳ 20 積分換遊戲時長 +10 分鐘</button>
-          <button class="btn btn-outline-info text-dark" onclick="AppUI.redeemAction('drill_1204_time', 20, {minutes: 10, title:'兌換 1204 刷題時長 +10 分鐘'})">📚 20 積分換 1204 刷題 +10 分鐘</button>
-          <button class="btn btn-outline-warning text-dark" onclick="AppUI.redeemAction('mall_item', 50, {itemTitle:'免做一次基礎作業券'})">🎁 50 積分換「免做一次基礎作業券」</button>
-          <button class="btn btn-outline-dark" onclick="AppUI.redeemAction('mall_item', 80, {itemTitle:'數學榮譽文具禮包'})">🛍️ 80 積分換「數學榮譽文具禮包」</button>
-        </div>
+        <div id="pointsMallGrid" class="col-md-8 row g-2"></div>
       </div>
       <h6 class="fw-bold">📜 積分帳本明細</h6>
       <div id="pointsHistoryBox" class="small"></div>
@@ -484,9 +479,9 @@
   <script src="core/content.js"></script>
   <script src="core/engine.js"></script>
   <script src="core/adaptive1204.js"></script>
-  <script src="core/bonus.js?v=20261204b"></script>
+  <script src="core/bonus.js?v=20261208a"></script>
   <script src="js/persistence.js"></script>
-  <script src="js/notices.js?v=20261205"></script>
+  <script src="js/notices.js?v=20261208"></script>
 
   <script>
     const AppUI = (function () {
@@ -1857,12 +1852,14 @@
       function redeemDrill1204Time() {
         if (!currentStudent) return;
         const sid = currentStudent.classID + '_' + currentStudent.studentID;
-        const res = MathCoreBonus.PointsLedger.redeemPoints(sid, 'drill_1204_time', 20, { minutes: 10, title: '兌換 1204 刷題時長 +10 分鐘' });
+        const res = (MathCoreBonus.PointsMall && typeof MathCoreBonus.PointsMall.redeemItem === 'function')
+          ? MathCoreBonus.PointsMall.redeemItem(sid, 'drill_1204_time')
+          : MathCoreBonus.PointsLedger.redeemPoints(sid, 'drill_1204_time', 20, { minutes: 10, title: '兌換 1204 刷題時長 +10 分鐘' });
         if (!res.ok) {
           alert(res.error);
           return;
         }
-        alert('🎉 兌換成功！已增加 10 分鐘 1204 刷題時長！');
+        alert(`🎉 兌換成功！已消耗 ${res.paidPrice || 20} 積分，增加 10 分鐘 1204 刷題時長！`);
         refreshTopBadges();
         render1204SelectorBanner(sid);
       }
@@ -3192,9 +3189,40 @@
       }
 
       // === A13 Points & Mall ===
-      function openPointsApp() {
-        if (!currentStudent) return;
-        const sid = currentStudent.classID + '_' + currentStudent.studentID;
+      function renderPointsMall() {
+        const bar = document.getElementById('pointsMallMarketBar');
+        const grid = document.getElementById('pointsMallGrid');
+        if (!grid || !window.MathCoreBonus || !MathCoreBonus.PointsMall) return;
+        const data = MathCoreBonus.PointsMall.getCatalogWithPricing();
+        const m = data.market;
+        if (bar) {
+          bar.innerHTML = `📊 <strong>動態供需定價：</strong>全體剩餘積分總量 <strong>${m.totalPoints}</strong> 分 · 商城剩餘總量 <strong>${m.totalStock}</strong> 件 · 供需倍率 <strong>${m.macroMultiplier.toFixed(2)}×</strong> <span class="text-muted">（商品剩餘越少或全體積分越高，兌換單價越高）</span>`;
+        }
+        grid.innerHTML = data.items.map(it => {
+          const heatBadge = it.currentPrice > it.basePrice
+            ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1">🔥 熱門漲價（基準 ${it.basePrice}）</span>`
+            : `<span class="badge bg-light text-secondary border ms-1">基準價 ${it.basePrice}</span>`;
+          return `
+            <div class="col-12 col-sm-6">
+              <div class="border rounded p-2 bg-white h-100 d-flex flex-column justify-content-between">
+                <div>
+                  <div class="fw-bold small">${it.icon} ${esc(it.title)}</div>
+                  ${it.desc ? `<div class="text-muted" style="font-size:11px;">${esc(it.desc)}</div>` : ''}
+                  <div class="mt-1 small">
+                    <span class="fw-bold text-primary">💎 ${it.currentPrice} 積分</span>${heatBadge}
+                  </div>
+                  <div class="text-muted" style="font-size:11px;">剩餘 ${it.stock} / ${it.maxStock} 件 · 每日補貨 +${it.dailyRestock} 件</div>
+                </div>
+                <button class="btn btn-sm ${it.btnClass} w-100 mt-2 fw-bold" onclick="AppUI.redeemMallItem('${esc(it.id)}')" ${it.soldOut ? 'disabled' : ''}>
+                  ${it.soldOut ? '已售罄（明日補貨）' : `兌換（${it.currentPrice} 積分）`}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderPointsBalanceAndHistory(sid) {
         const bal = MathCoreBonus.PointsLedger.getBalance(sid);
         document.getElementById('ptsConfirmedVal').textContent = bal.confirmed;
         document.getElementById('ptsPendingVal').textContent = bal.pending;
@@ -3207,7 +3235,36 @@
               <strong class="${e.amount >= 0 ? 'text-success' : 'text-danger'}">${e.amount >= 0 ? '+' + e.amount : e.amount}</strong>
             </div>
           `).join('');
+      }
+
+      function openPointsApp() {
+        if (!currentStudent) return;
+        const sid = currentStudent.classID + '_' + currentStudent.studentID;
+        renderPointsBalanceAndHistory(sid);
+        renderPointsMall();
         showScreen('screen-points');
+        Promise.all([
+          MathCoreBonus.PointsLedger.syncRemoteBalance ? MathCoreBonus.PointsLedger.syncRemoteBalance(sid) : Promise.resolve(),
+          MathCoreBonus.PointsMall && MathCoreBonus.PointsMall.syncRemoteInventory ? MathCoreBonus.PointsMall.syncRemoteInventory() : Promise.resolve(),
+        ]).then(function () {
+          if (!currentStudent) return;
+          renderPointsBalanceAndHistory(sid);
+          renderPointsMall();
+          refreshTopBadges();
+        }).catch(function () {});
+      }
+
+      function redeemMallItem(itemId) {
+        if (!currentStudent || !MathCoreBonus.PointsMall) return;
+        const sid = currentStudent.classID + '_' + currentStudent.studentID;
+        const res = MathCoreBonus.PointsMall.redeemItem(sid, itemId);
+        if (!res.ok) {
+          alert(res.error);
+          return;
+        }
+        alert(`🎉 兌換成功：${res.item.title}（消耗 ${res.paidPrice} 積分，該商品剩餘 ${res.remainingStock} 件）`);
+        openPointsApp();
+        refreshTopBadges();
       }
 
       function redeemAction(targetType, cost, meta) {
@@ -3771,6 +3828,7 @@
         openMeApp: openMeApp,
         renderScorePack: renderScorePack,
         openPointsApp: openPointsApp,
+        redeemMallItem: redeemMallItem,
         redeemAction: redeemAction,
         openGamesApp: openGamesApp,
         launchGameFromBtn: launchGameFromBtn,

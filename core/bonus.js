@@ -307,6 +307,7 @@
       if (SYNC && typeof SYNC.recordAction === 'function') {
         SYNC.recordAction('points_earn', entry, { sid: sid });
       }
+      this.pushBalance(sid);
 
       return { awarded: allowedAmount, entry: entry, balance: this.getBalance(sid) };
     },
@@ -320,7 +321,10 @@
           count++;
         }
       });
-      if (count > 0) setLocalJson(this._key(sid), ledger);
+      if (count > 0) {
+        setLocalJson(this._key(sid), ledger);
+        this.pushBalance(sid);
+      }
       return count;
     },
 
@@ -368,7 +372,91 @@
       if (SYNC && typeof SYNC.recordAction === 'function') {
         SYNC.recordAction('points_redeem', entry, { sid: sid });
       }
+      this.pushBalance(sid);
       return { ok: true, entry: entry, balance: this.getBalance(sid) };
+    },
+
+    pushBalance: function (sid) {
+      try {
+        if (!sid) return;
+        const bal = this.getBalance(sid);
+        const normSid = String(sid).trim().toUpperCase();
+        const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+        gmap[normSid] = { confirmed: bal.confirmed, pending: bal.pending, ts: Date.now() };
+        setLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
+
+        const formUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.googleFormUrl;
+        const f = CONFIG && CONFIG.endpoints && CONFIG.endpoints.formFields;
+        if (!formUrl || !f || typeof fetch !== 'function') return;
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return;
+        const body = new URLSearchParams();
+        body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
+        body.set(f.studentID, String(sid).slice(idx + 1));
+        body.set(
+          f.dateID,
+          'POINTS_BAL|C:' + Math.round(bal.confirmed || 0) +
+          '|P:' + Math.round(bal.pending || 0) +
+          '|T:' + Date.now()
+        );
+        body.set(f.score, 'POINTS_SYNC');
+        fetch(formUrl, {
+          method: 'POST', mode: 'no-cors', keepalive: true,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        }).catch(function () {});
+      } catch (e) {}
+    },
+
+    syncRemoteBalance: function (sid) {
+      const self = this;
+      return GameBridge._fetchSheetRows().then(function (rows) {
+        const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+        rows.forEach(function (r) {
+          const did = String((r && r.dateID) || '');
+          if (did.indexOf('POINTS_BAL|') !== 0) return;
+          const cid = String(r.classID || '').trim().toUpperCase();
+          const stu = String(r.studentID || '').trim();
+          if (!cid || !stu) return;
+          const k = cid + '_' + stu;
+          const cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
+          const ts = tm ? Number(tm[1]) : 0;
+          const cVal = cm ? Number(cm[1]) : 0;
+          const pVal = pm ? Number(pm[1]) : 0;
+          if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
+            gmap[k] = { confirmed: cVal, pending: pVal, ts: ts };
+          }
+        });
+        setLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
+
+        if (sid) {
+          const normSid = String(sid).trim().toUpperCase();
+          const remoteInfo = gmap[normSid];
+          if (remoteInfo) {
+            const localBal = self.getBalance(sid);
+            const latestLocalTs = localBal.entries.reduce(function (mx, e) {
+              return Math.max(mx, Number((e && e.ts) || 0));
+            }, 0);
+            if (remoteInfo.ts > latestLocalTs + 2000 && remoteInfo.confirmed !== localBal.confirmed) {
+              const ledger = self.getLedger(sid);
+              const diff = remoteInfo.confirmed - localBal.confirmed;
+              ledger.entries.push({
+                id: 'SYNC_' + Date.now(),
+                sid: sid,
+                sourceType: 'cloud_sync',
+                amount: diff,
+                status: 'confirmed',
+                dateStr: getMacauDateParts().dateStr,
+                ts: remoteInfo.ts,
+                meta: { reason: '雲端積分同步對帳' },
+                revoked: false,
+              });
+              setLocalJson(self._key(sid), ledger);
+            }
+          }
+        }
+        return sid ? self.getBalance(sid) : gmap;
+      }).catch(function () { return sid ? self.getBalance(sid) : {}; });
     },
 
     revokeEntry: function (sid, entryId, teacherId) {
@@ -1050,6 +1138,9 @@
     gameStepBase: 1500,
     gameStepInc: 500,
     gameMinQualifyingScore: 500,
+    gameMaxSingleRunPoints: 15000,
+    gameExpStepBase: 5000,
+    gameExpStepGrowth: 1.45,
     drillMaxDailySessions: 2,
     requireGameBetweenDrills: true,
   }, (CONFIG && CONFIG.bonus1204) || {});
@@ -1072,6 +1163,30 @@
         spent += stepCost;
         bonusEarned += 1;
         stepCost = base + bonusEarned * inc;
+      }
+      return {
+        totalPoints: pts,
+        bonusEarned: bonusEarned,
+        nextThresholdStep: stepCost,
+        currentStepProgress: remaining,
+        remainingForNext: Math.max(0, stepCost - remaining),
+        cumulativeNextThreshold: spent + stepCost,
+      };
+    },
+
+    computeDynamicGameBonus: function (totalPoints) {
+      const pts = Math.max(0, Number(totalPoints || 0));
+      const base = Math.max(1, Number(BONUS1204_CFG.gameExpStepBase || 5000));
+      const growth = Math.max(1.01, Number(BONUS1204_CFG.gameExpStepGrowth || 1.45));
+      let remaining = pts;
+      let spent = 0;
+      let bonusEarned = 0;
+      let stepCost = base;
+      while (remaining >= stepCost) {
+        remaining -= stepCost;
+        spent += stepCost;
+        bonusEarned += 1;
+        stepCost = Math.round(base * Math.pow(growth, bonusEarned));
       }
       return {
         totalPoints: pts,
@@ -1171,11 +1286,7 @@
         BONUS1204_CFG.drillStepBase,
         BONUS1204_CFG.drillStepInc
       );
-      const game = this.computeDynamicBonus(
-        rec.gamePoints,
-        BONUS1204_CFG.gameStepBase,
-        BONUS1204_CFG.gameStepInc
-      );
+      const game = this.computeDynamicGameBonus(rec.gamePoints);
       return {
         sid: sid,
         capScore: BONUS1204_CFG.capScore || 60,
@@ -1215,9 +1326,11 @@
     },
 
     recordGameScore: function (sid, gameId, score) {
-      const s = Math.max(0, Number(score || 0));
+      const rawScore = Math.max(0, Number(score || 0));
       const minQual = BONUS1204_CFG.gameMinQualifyingScore || 500;
-      if (s < minQual) return this.getStudentBonus1204(sid);
+      if (rawScore < minQual) return this.getStudentBonus1204(sid);
+      const maxRun = Number(BONUS1204_CFG.gameMaxSingleRunPoints || 15000);
+      const s = Math.min(rawScore, maxRun);
       const rec = this.getRecord(sid);
       rec.gamePoints = Number(rec.gamePoints || 0) + s;
       rec.updatedAt = Date.now();
@@ -1310,10 +1423,316 @@
     },
   };
 
+  // =========================================================================
+  // 7. Dynamic-Pricing Points Mall (A13 — Scarcity & Global Points Coupled)
+  // =========================================================================
+  const PointsMall = {
+    LAUNCH_DATE: '2026-12-08',
+    INVENTORY_KEY: 'MP_V2_MALL_INVENTORY',
+    CATALOG: [
+      {
+        id: 'quiz_bonus',
+        title: '小測 +1 分（受 60 封頂限制）',
+        desc: '1204 / 隨堂小測直接加 1 分（最高加至 60 分合格）',
+        targetType: 'quiz_bonus',
+        basePrice: 30,
+        initialStock: 10,
+        dailyRestock: 1,
+        maxStock: 10,
+        btnClass: 'btn-outline-primary',
+        icon: '➕',
+        meta: { bonusPoints: 1, title: '兌換小測+1分' },
+      },
+      {
+        id: 'game_time',
+        title: '遊戲時長 +10 分鐘',
+        desc: '延長今日 A11 數學遊戲館可遊玩時長 10 分鐘',
+        targetType: 'game_time',
+        basePrice: 20,
+        initialStock: 30,
+        dailyRestock: 3,
+        maxStock: 30,
+        btnClass: 'btn-outline-success',
+        icon: '⏳',
+        meta: { minutes: 10, title: '兌換遊戲+10分鐘' },
+      },
+      {
+        id: 'drill_1204_time',
+        title: '1204 刷題時長 +10 分鐘',
+        desc: '延長今日 1204 大測三強化題庫刷題時長 10 分鐘',
+        targetType: 'drill_1204_time',
+        basePrice: 20,
+        initialStock: 30,
+        dailyRestock: 3,
+        maxStock: 30,
+        btnClass: 'btn-outline-info text-dark',
+        icon: '📚',
+        meta: { minutes: 10, title: '兌換 1204 刷題時長 +10 分鐘' },
+      },
+      {
+        id: 'homework_pass',
+        title: '免做一次基礎作業券',
+        desc: '通常指常規的書本作業，免做兩題的基礎作業量',
+        targetType: 'mall_item',
+        basePrice: 50,
+        initialStock: 5,
+        dailyRestock: 1,
+        maxStock: 10,
+        btnClass: 'btn-outline-warning text-dark',
+        icon: '🎁',
+        meta: { itemTitle: '免做一次基礎作業券（免做兩題基礎書本作業）' },
+      },
+      {
+        id: 'stationery_gift',
+        title: '數學榮譽文具禮包',
+        desc: '限量精選數學榮譽文具禮包（經老師核銷發放）',
+        targetType: 'mall_item',
+        basePrice: 80,
+        initialStock: 6,
+        dailyRestock: 1,
+        maxStock: 10,
+        btnClass: 'btn-outline-dark',
+        icon: '🛍️',
+        meta: { itemTitle: '數學榮譽文具禮包' },
+      },
+    ],
+
+    _daysBetween: function (dateStrA, dateStrB) {
+      const a = Date.parse(dateStrA + 'T00:00:00Z');
+      const b = Date.parse(dateStrB + 'T00:00:00Z');
+      if (isNaN(a) || isNaN(b)) return 0;
+      return Math.max(0, Math.floor((b - a) / (24 * 60 * 60 * 1000)));
+    },
+
+    _createInitialInventory: function (todayStr) {
+      const items = {};
+      this.CATALOG.forEach(function (it) {
+        items[it.id] = { stock: it.initialStock, redeemedCount: 0 };
+      });
+      return { lastRestockDate: todayStr || this.LAUNCH_DATE, items: items };
+    },
+
+    getInventory: function (nowTs) {
+      const today = getMacauDateParts(nowTs).dateStr;
+      let inv = getLocalJson(this.INVENTORY_KEY, null);
+      if (!inv || typeof inv !== 'object' || !inv.items) {
+        inv = this._createInitialInventory(today);
+        setLocalJson(this.INVENTORY_KEY, inv);
+        return inv;
+      }
+      const self = this;
+      this.CATALOG.forEach(function (it) {
+        if (!inv.items[it.id]) inv.items[it.id] = { stock: it.initialStock, redeemedCount: 0 };
+      });
+      const baseDate = inv.lastRestockDate || today;
+      const elapsedDays = this._daysBetween(baseDate, today);
+      if (elapsedDays > 0) {
+        this.CATALOG.forEach(function (it) {
+          const cur = inv.items[it.id];
+          cur.stock = Math.min(it.maxStock, Math.max(0, Number(cur.stock || 0)) + elapsedDays * it.dailyRestock);
+        });
+        inv.lastRestockDate = today;
+        setLocalJson(this.INVENTORY_KEY, inv);
+      }
+      return inv;
+    },
+
+    getTotalRemainingPoints: function () {
+      const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+      const merged = {};
+      Object.keys(gmap || {}).forEach(function (k) {
+        if (gmap[k] && typeof gmap[k].confirmed === 'number') {
+          merged[k.toUpperCase()] = Math.max(0, gmap[k].confirmed);
+        }
+      });
+      try {
+        if (typeof localStorage !== 'undefined') {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.indexOf('MP_V2_POINTS_') === 0 && key !== 'MP_V2_POINTS_GLOBAL_MAP') {
+              const sid = key.slice('MP_V2_POINTS_'.length).toUpperCase();
+              merged[sid] = PointsLedger.getBalance(sid).confirmed;
+            }
+          }
+        } else {
+          Object.keys(_memStore).forEach(function (key) {
+            if (key.indexOf('MP_V2_POINTS_') === 0 && key !== 'MP_V2_POINTS_GLOBAL_MAP') {
+              const sid = key.slice('MP_V2_POINTS_'.length).toUpperCase();
+              merged[sid] = PointsLedger.getBalance(sid).confirmed;
+            }
+          });
+        }
+      } catch (e) {}
+      return Object.keys(merged).reduce(function (sum, k) {
+        return sum + Math.max(0, Number(merged[k] || 0));
+      }, 0);
+    },
+
+    computeMarketState: function (inv, totalPointsOverride) {
+      let totalStock = 0;
+      let totalGoodsValue = 0;
+      this.CATALOG.forEach(function (it) {
+        const st = inv && inv.items && inv.items[it.id] ? Math.max(0, Number(inv.items[it.id].stock || 0)) : it.initialStock;
+        totalStock += st;
+        totalGoodsValue += st * it.basePrice;
+      });
+      const totalPoints = totalPointsOverride !== undefined ? Math.max(0, Number(totalPointsOverride || 0)) : this.getTotalRemainingPoints();
+      const ratio = totalPoints / Math.max(100, totalGoodsValue);
+      const macroMultiplier = Math.min(3.0, Math.max(1.0, 1 + 0.35 * Math.sqrt(Math.max(0, ratio - 1))));
+      return {
+        totalStock: totalStock,
+        totalGoodsValue: totalGoodsValue,
+        totalPoints: totalPoints,
+        ratio: Number(ratio.toFixed(2)),
+        macroMultiplier: Number(macroMultiplier.toFixed(3)),
+      };
+    },
+
+    computeDynamicPrice: function (item, stock, macroMultiplier) {
+      const s = Math.max(0, Number(stock || 0));
+      const maxS = Math.max(1, Number(item.maxStock || 10));
+      const scarcity = Math.max(0, Math.min(1, 1 - s / maxS));
+      const itemMult = 1 + 0.5 * scarcity + 1.5 * scarcity * scarcity + (s === 1 ? 0.5 : 0);
+      const macro = Math.max(1.0, Number(macroMultiplier || 1.0));
+      return Math.max(1, Math.round(item.basePrice * itemMult * macro));
+    },
+
+    getCatalogWithPricing: function (nowTs, totalPointsOverride) {
+      const inv = this.getInventory(nowTs);
+      const market = this.computeMarketState(inv, totalPointsOverride);
+      const self = this;
+      const items = this.CATALOG.map(function (it) {
+        const stObj = inv.items[it.id] || { stock: it.initialStock, redeemedCount: 0 };
+        const stock = Math.max(0, Number(stObj.stock || 0));
+        const currentPrice = self.computeDynamicPrice(it, stock, market.macroMultiplier);
+        return Object.assign({}, it, {
+          stock: stock,
+          redeemedCount: Number(stObj.redeemedCount || 0),
+          currentPrice: currentPrice,
+          soldOut: stock <= 0,
+          macroMultiplier: market.macroMultiplier,
+        });
+      });
+      return { market: market, items: items };
+    },
+
+    _pushMallRedeem: function (sid, itemId, price, newStock, dateStr, ts) {
+      try {
+        const formUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.googleFormUrl;
+        const f = CONFIG && CONFIG.endpoints && CONFIG.endpoints.formFields;
+        if (!sid || !formUrl || !f || typeof fetch !== 'function') return;
+        const idx = String(sid).lastIndexOf('_');
+        if (idx <= 0) return;
+        const body = new URLSearchParams();
+        body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
+        body.set(f.studentID, String(sid).slice(idx + 1));
+        body.set(f.dateID, 'MALL_REDEEM|' + itemId + '|P:' + price + '|R:' + newStock + '|D:' + dateStr + '|T:' + ts);
+        body.set(f.score, 'MALL_SYNC');
+        fetch(formUrl, {
+          method: 'POST', mode: 'no-cors', keepalive: true,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString(),
+        }).catch(function () {});
+      } catch (e) {}
+    },
+
+    redeemItem: function (sid, itemId, nowTs) {
+      const catalogRes = this.getCatalogWithPricing(nowTs);
+      const item = catalogRes.items.find(function (it) { return it.id === itemId; });
+      if (!item) return { ok: false, error: '找不到指定的商城商品。' };
+      if (item.stock <= 0) return { ok: false, error: '⚠️ 「' + item.title + '」今日庫存已售罄，請明日補貨後再來！' };
+
+      const cost = item.currentPrice;
+      const meta = Object.assign({}, item.meta || {}, {
+        mallItemId: item.id,
+        dynamicPrice: cost,
+        basePrice: item.basePrice,
+      });
+      const res = PointsLedger.redeemPoints(sid, item.targetType, cost, meta);
+      if (!res || !res.ok) return res;
+
+      const inv = this.getInventory(nowTs);
+      inv.items[item.id].stock = Math.max(0, Number(inv.items[item.id].stock || 0) - 1);
+      inv.items[item.id].redeemedCount = Number(inv.items[item.id].redeemedCount || 0) + 1;
+      setLocalJson(this.INVENTORY_KEY, inv);
+
+      const today = getMacauDateParts(nowTs).dateStr;
+      this._pushMallRedeem(sid, item.id, cost, inv.items[item.id].stock, today, Date.now());
+
+      return Object.assign({}, res, {
+        item: item,
+        paidPrice: cost,
+        remainingStock: inv.items[item.id].stock,
+      });
+    },
+
+    syncRemoteInventory: function (nowTs) {
+      const self = this;
+      return GameBridge._fetchSheetRows().then(function (rows) {
+        const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+        const redeemCountsByDateItem = {};
+        const totalRedeemsByItem = {};
+
+        rows.forEach(function (r) {
+          const did = String((r && r.dateID) || '');
+          if (did.indexOf('POINTS_BAL|') === 0) {
+            const cid = String(r.classID || '').trim().toUpperCase();
+            const stu = String(r.studentID || '').trim();
+            if (cid && stu) {
+              const k = cid + '_' + stu;
+              const cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
+              const ts = tm ? Number(tm[1]) : 0;
+              if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
+                gmap[k] = { confirmed: cm ? Number(cm[1]) : 0, pending: pm ? Number(pm[1]) : 0, ts: ts };
+              }
+            }
+          } else if (did.indexOf('MALL_REDEEM|') === 0) {
+            const parts = did.split('|');
+            const itemId = parts[1];
+            const dm = did.match(/\|D:(\d{4}-\d{2}-\d{2})/);
+            const dStr = dm ? dm[1] : self.LAUNCH_DATE;
+            if (itemId) {
+              const key = dStr + '|' + itemId;
+              redeemCountsByDateItem[key] = (redeemCountsByDateItem[key] || 0) + 1;
+              totalRedeemsByItem[itemId] = (totalRedeemsByItem[itemId] || 0) + 1;
+            }
+          }
+        });
+        setLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
+
+        const today = getMacauDateParts(nowTs).dateStr;
+        const startDate = self.LAUNCH_DATE <= today ? self.LAUNCH_DATE : today;
+        const days = self._daysBetween(startDate, today);
+        const itemsState = {};
+
+        self.CATALOG.forEach(function (it) {
+          let stock = it.initialStock;
+          const startMs = Date.parse(startDate + 'T00:00:00Z');
+          for (let d = 0; d <= days; d++) {
+            const dayStr = new Date(startMs + d * 86400000).toISOString().slice(0, 10);
+            if (d > 0) {
+              stock = Math.min(it.maxStock, stock + it.dailyRestock);
+            }
+            const used = redeemCountsByDateItem[dayStr + '|' + it.id] || 0;
+            stock = Math.max(0, stock - used);
+          }
+          itemsState[it.id] = {
+            stock: stock,
+            redeemedCount: totalRedeemsByItem[it.id] || 0,
+          };
+        });
+
+        setLocalJson(self.INVENTORY_KEY, { lastRestockDate: today, items: itemsState });
+        return self.getCatalogWithPricing(nowTs);
+      }).catch(function () { return self.getCatalogWithPricing(nowTs); });
+    },
+  };
+
   return {
     calculateQuizFinalScore: calculateQuizFinalScore,
     calculateMajorExamFinalScore: calculateMajorExamFinalScore,
     PointsLedger: PointsLedger,
+    PointsMall: PointsMall,
     ArenaManager: ArenaManager,
     GameBridge: GameBridge,
     Drill1204TimeBridge: Drill1204TimeBridge,
