@@ -1616,17 +1616,40 @@
       return { market: market, items: items };
     },
 
-    _pushMallRedeem: function (sid, itemId, price, newStock, dateStr, ts) {
+    RECENT_REDEEMS_KEY: 'MP_V2_MALL_RECENT_REDEEMS',
+
+    _getItemTitle: function (itemId) {
+      const found = this.CATALOG.find(function (it) { return it.id === itemId; });
+      return found ? found.title : String(itemId || '未知禮品');
+    },
+
+    getRecentRedemptions: function (limit) {
+      const lim = Math.max(1, Number(limit || 20));
+      const list = getLocalJson(this.RECENT_REDEEMS_KEY, []);
+      return Array.isArray(list) ? list.slice(0, lim) : [];
+    },
+
+    _recordLocalRecentRedemption: function (entry) {
+      const list = getLocalJson(this.RECENT_REDEEMS_KEY, []);
+      const arr = Array.isArray(list) ? list : [];
+      arr.unshift(entry);
+      setLocalJson(this.RECENT_REDEEMS_KEY, arr.slice(0, 50));
+    },
+
+    _pushMallRedeem: function (sid, itemId, price, newStock, dateStr, ts, beforePoints) {
       try {
         const formUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.googleFormUrl;
         const f = CONFIG && CONFIG.endpoints && CONFIG.endpoints.formFields;
         if (!sid || !formUrl || !f || typeof fetch !== 'function') return;
         const idx = String(sid).lastIndexOf('_');
         if (idx <= 0) return;
+        const bPart = (beforePoints !== undefined && beforePoints !== null && isFinite(Number(beforePoints)))
+          ? '|B:' + Math.round(Number(beforePoints))
+          : '';
         const body = new URLSearchParams();
         body.set(f.classID, String(sid).slice(0, idx).toUpperCase());
         body.set(f.studentID, String(sid).slice(idx + 1));
-        body.set(f.dateID, 'MALL_REDEEM|' + itemId + '|P:' + price + '|R:' + newStock + '|D:' + dateStr + '|T:' + ts);
+        body.set(f.dateID, 'MALL_REDEEM|' + itemId + '|P:' + price + '|R:' + newStock + bPart + '|D:' + dateStr + '|T:' + ts);
         body.set(f.score, 'MALL_SYNC');
         fetch(formUrl, {
           method: 'POST', mode: 'no-cors', keepalive: true,
@@ -1642,11 +1665,13 @@
       if (!item) return { ok: false, error: '找不到指定的商城商品。' };
       if (item.stock <= 0) return { ok: false, error: '⚠️ 「' + item.title + '」今日庫存已售罄，請明日補貨後再來！' };
 
+   const beforePoints = PointsLedger.getBalance(sid).confirmed;
       const cost = item.currentPrice;
       const meta = Object.assign({}, item.meta || {}, {
         mallItemId: item.id,
         dynamicPrice: cost,
         basePrice: item.basePrice,
+        beforePoints: beforePoints,
       });
       const res = PointsLedger.redeemPoints(sid, item.targetType, cost, meta);
       if (!res || !res.ok) return res;
@@ -1657,7 +1682,18 @@
       setLocalJson(this.INVENTORY_KEY, inv);
 
       const today = getMacauDateParts(nowTs).dateStr;
-      this._pushMallRedeem(sid, item.id, cost, inv.items[item.id].stock, today, Date.now());
+      const redeemTs = Date.now();
+      const sepIdx = String(sid || '').lastIndexOf('_');
+      this._recordLocalRecentRedemption({
+        classID: sepIdx > 0 ? String(sid).slice(0, sepIdx).toUpperCase() : '',
+        studentID: sepIdx > 0 ? String(sid).slice(sepIdx + 1) : String(sid || ''),
+        beforePoints: beforePoints,
+        cost: cost,
+        itemDetail: item.title,
+        ts: redeemTs,
+        dateStr: today,
+      });
+      this._pushMallRedeem(sid, item.id, cost, inv.items[item.id].stock, today, redeemTs, beforePoints);
 
       return Object.assign({}, res, {
         item: item,
@@ -1669,36 +1705,121 @@
     syncRemoteInventory: function (nowTs) {
       const self = this;
       return GameBridge._fetchSheetRows().then(function (rows) {
-        const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+       const gmap = getLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
         const redeemCountsByDateItem = {};
         const totalRedeemsByItem = {};
+        const balSnaps = {};
+        const mallRedeems = [];
+        const v2Redeems = [];
+        const seenV2Ids = {};
 
         rows.forEach(function (r) {
           const did = String((r && r.dateID) || '');
-          if (did.indexOf('POINTS_BAL|') === 0) {
-            const cid = String(r.classID || '').trim().toUpperCase();
-            const stu = String(r.studentID || '').trim();
-            if (cid && stu) {
-              const k = cid + '_' + stu;
-              const cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
-              const ts = tm ? Number(tm[1]) : 0;
-              if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
-                gmap[k] = { confirmed: cm ? Number(cm[1]) : 0, pending: pm ? Number(pm[1]) : 0, ts: ts };
-              }
+          const sc = String((r && r.score) || '');
+          const cid = String((r && r.classID) || '').trim().toUpperCase();
+          const stu = String((r && r.studentID) || '').trim();
+          const rowTs = (r && r.Timestamp) ? (Date.parse(r.Timestamp) || 0) : 0;
+
+          if (did.indexOf('POINTS_BAL|') === 0 && cid && stu) {
+            const k = cid + '_' + stu;
+            const cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
+            const ts = tm ? Number(tm[1]) : rowTs;
+            const cVal = cm ? Number(cm[1]) : 0;
+            if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
+              gmap[k] = { confirmed: cVal, pending: pm ? Number(pm[1]) : 0, ts: ts };
             }
+            if (!balSnaps[k]) balSnaps[k] = [];
+            balSnaps[k].push({ ts: ts, confirmed: cVal });
           } else if (did.indexOf('MALL_REDEEM|') === 0) {
             const parts = did.split('|');
             const itemId = parts[1];
             const dm = did.match(/\|D:(\d{4}-\d{2}-\d{2})/);
+            const pm = did.match(/\|P:(\d+)/);
+            const bm = did.match(/\|B:(\d+)/);
+            const tm = did.match(/\|T:(\d+)/);
             const dStr = dm ? dm[1] : self.LAUNCH_DATE;
             if (itemId) {
               const key = dStr + '|' + itemId;
               redeemCountsByDateItem[key] = (redeemCountsByDateItem[key] || 0) + 1;
               totalRedeemsByItem[itemId] = (totalRedeemsByItem[itemId] || 0) + 1;
+              if (cid && stu && Number(stu) < 98) {
+                mallRedeems.push({
+                  src: 'mall',
+                  classID: cid,
+                  studentID: stu,
+                  sid: cid + '_' + stu,
+                  beforePoints: bm ? Number(bm[1]) : null,
+                  cost: pm ? Number(pm[1]) : 0,
+                  itemDetail: self._getItemTitle(itemId),
+                  ts: tm ? Number(tm[1]) : rowTs,
+                  dateStr: dStr,
+                });
+              }
             }
+          } else if (sc.charAt(0) === '{' && sc.indexOf('points_redeem') !== -1) {
+            try {
+              const batch = JSON.parse(sc);
+              const evs = Array.isArray(batch && batch.events) ? batch.events : [];
+              evs.forEach(function (ev) {
+                if (!ev || ev.action !== 'points_redeem') return;
+                const p = ev.payload || {};
+                if (p.revoked) return;
+                const rid = p.id || (String(p.sid || '') + '_' + String(p.ts || ev.clientTs || rowTs));
+                if (seenV2Ids[rid]) return;
+                seenV2Ids[rid] = true;
+                const evSid = String(p.sid || (cid && stu ? cid + '_' + stu : '')).toUpperCase();
+                const sep = evSid.lastIndexOf('_');
+                if (sep <= 0) return;
+                const ecid = evSid.slice(0, sep);
+                const estu = evSid.slice(sep + 1);
+                if (Number(estu) >= 98) return;
+                const meta = p.meta || {};
+                const detail = meta.itemTitle || meta.title || self._getItemTitle(meta.mallItemId || p.sourceType);
+                v2Redeems.push({
+                  src: 'v2',
+                  classID: ecid,
+                  studentID: estu,
+                  sid: evSid,
+                  beforePoints: meta.beforePoints !== undefined ? Number(meta.beforePoints) : null,
+                  cost: Math.abs(Number(p.amount || 0)),
+                  itemDetail: detail,
+                  ts: Number(p.ts || ev.clientTs || rowTs || 0),
+                  dateStr: p.dateStr || getMacauDateParts(p.ts || rowTs).dateStr,
+                });
+              });
+            } catch (e) {}
           }
         });
         setLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
+
+        const combined = mallRedeems.slice();
+        v2Redeems.forEach(function (v) {
+          const hasMallMatch = mallRedeems.some(function (m) {
+            return m.sid === v.sid && m.cost === v.cost && Math.abs(m.ts - v.ts) < 15000;
+          });
+          if (!hasMallMatch) combined.push(v);
+        });
+        combined.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+
+        combined.forEach(function (item) {
+          if (item.beforePoints !== null && item.beforePoints !== undefined) return;
+          const snaps = balSnaps[item.sid];
+          if (!snaps || !snaps.length) return;
+          let bestAfter = null;
+          let bestBefore = null;
+          snaps.forEach(function (sn) {
+            const diff = sn.ts - item.ts;
+            if (diff >= -2000 && diff <= 300000) {
+              if (!bestAfter || Math.abs(diff) < Math.abs(bestAfter.ts - item.ts)) bestAfter = sn;
+            } else if (diff >= -600000 && diff < -2000) {
+              if (!bestBefore || sn.ts > bestBefore.ts) bestBefore = sn;
+            }
+          });
+          if (bestAfter) item.beforePoints = bestAfter.confirmed + item.cost;
+          else if (bestBefore) item.beforePoints = bestBefore.confirmed;
+        });
+
+        setLocalJson(self.RECENT_REDEEMS_KEY, combined.slice(0, 50));
 
         const today = getMacauDateParts(nowTs).dateStr;
         const startDate = self.LAUNCH_DATE <= today ? self.LAUNCH_DATE : today;
