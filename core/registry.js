@@ -165,6 +165,20 @@
   ];
 
   const DEFAULT_SCORE_PACKS = [
+
+
+    {
+      id: 'exam_1210_t3',
+      title: '1210 數學大測三',
+      classes: ['4C', '4D', '5B', '高階數學建模'],
+      adapter: 'exam_1210_store',
+      script: 'js/exam_1210_scores.js',
+      packType: 'major_exam',
+      bonusMode: 'correction',
+      maxCorrectionBonus: 5,
+      capScore: 120,
+      leaderboardMinScore: 70,
+    },
     {
       id: 'quiz_1204',
       title: '1204 隨堂小測（批改留痕・大測三強化）',
@@ -228,6 +242,35 @@
   ];
 
   const DEFAULT_BONUS_RULES = [
+
+
+    {
+      id: 'bonus_1210_exam3_4c',
+      targetScorePackId: 'exam_1210_t3',
+      sourceExamId: 'exam_1210_t3_correction',
+      classes: ['4C', '高階數學建模'],
+      bonusMode: 'correction',
+      maxCorrectionBonus: 5,
+      capScore: 120,
+    },
+    {
+      id: 'bonus_1210_exam3_4d',
+      targetScorePackId: 'exam_1210_t3',
+      sourceExamId: 'exam_1210_t3_correction',
+      classes: ['4D', '高階數學建模'],
+      bonusMode: 'correction',
+      maxCorrectionBonus: 5,
+      capScore: 120,
+    },
+    {
+      id: 'bonus_1210_exam3_5b',
+      targetScorePackId: 'exam_1210_t3',
+      sourceExamId: 'exam_1210_t3_correction',
+      classes: ['5B', '高階數學建模'],
+      bonusMode: 'correction',
+      maxCorrectionBonus: 5,
+      capScore: 120,
+    },
     {
       id: 'bonus_1113_exam2_4d',
       targetScorePackId: 'exam_1113_t2',
