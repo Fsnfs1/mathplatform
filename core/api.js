@@ -414,6 +414,24 @@
       }
       return null;
     }
+ 
+    function ensureExam1210StoreLoaded() {
+      const scope = typeof globalThis !== 'undefined' ? globalThis : {};
+      if (typeof scope.getStudentExam1210Record === 'function') {
+        return scope.getStudentExam1210Record;
+      }
+      if (typeof require === 'function') {
+        try {
+          const storeMod = require('../js/exam_1210_scores.js');
+          if (storeMod && typeof storeMod.getStudentExam1210Record === 'function') {
+            return storeMod.getStudentExam1210Record;
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+      return null;
+    }
 
     function ensureExam1113StoreLoaded() {
       const scope = typeof globalThis !== 'undefined' ? globalThis : {};
@@ -644,7 +662,9 @@
           id: packId,
           title: packId,
           adapter:
-            packId === 'exam_1113_t2'
+            packId === 'exam_1210_t3'
+              ? 'exam_1210_store'
+              :  packId === 'exam_1113_t2'
               ? 'exam_1113_store'
               : packId === 'quiz_1023'
                 ? 'quiz1023_store'
@@ -681,14 +701,15 @@
         }
       }
 
-      if (packDef.adapter === 'exam_1113_store') {
-        const getRec = ensureExam1113StoreLoaded();
+      if (packDef.adapter === 'exam_1113_store' || packDef.adapter === 'exam_1210_store'){
+        const is1210 = packDef.adapter === 'exam_1210_store';
+        const getRec =is1210 ? ensureExam1210StoreLoaded() :  ensureExam1113StoreLoaded();
         if (typeof getRec !== 'function' && !teacherOverride) {
           return {
             ok: false,
             packId: packDef.id,
             title: packDef.title,
-            error: 'exam_1113_scores not loaded',
+            error: is1210 ? 'exam_1210_scores not loaded' : 'exam_1113_scores not loaded',
           };
         }
         const rec =
@@ -727,7 +748,7 @@
           found: found,
           packId: packDef.id,
           title: packDef.title,
-          adapter: 'exam_1113_store',
+          adapter: packDef.adapter,
           packType: packDef.packType || 'major_exam',
           bonusMode: packDef.bonusMode || 'correction',
           maxCorrectionBonus: maxCorrectionBonus,
