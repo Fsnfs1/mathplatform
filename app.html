@@ -472,14 +472,15 @@
   <script src="js/bank_5bc_1204.js"></script>
   <script src="js/quiz1023_encrypted_store.js"></script>
   <script src="js/exam_1113_scores.js"></script>
+  <script src="js/exam_1210_scores.js?v=20261210"></script>
 
   <!-- Load Unified Modular Core -->
   <script src="core/config.js"></script>
   <script src="core/crypto.js"></script>
-  <script src="core/registry.js"></script>
+  <script src="core/registry.js?v=20261210"></script>
   <script src="core/storage.js"></script>
   <script src="core/netwatch.js"></script>
-  <script src="core/api.js"></script>
+  <script src="core/api.js?v=20261210"></script>
   <script src="core/sync.js"></script>
   <script src="core/auth.js?v=20261126b"></script>
   <script src="core/ui.js"></script>
@@ -488,7 +489,7 @@
   <script src="core/adaptive1204.js"></script>
   <script src="core/bonus.js?v=20261208a"></script>
   <script src="js/persistence.js"></script>
-  <script src="js/notices.js?v=20261208"></script>
+  <script src="js/notices.js?v=20261210"></script>
 
   <script>
     const AppUI = (function () {
@@ -2757,6 +2758,7 @@
         const packs = (reg && typeof reg.getScorePacksForClass === 'function')
           ? reg.getScorePacksForClass(currentStudent.classID)
           : ((reg && reg.scorePacks) || [
+            { id: 'exam_1210_t3', title: '1210 數學大測三', classes: ['4C', '4D', '5B'], adapter: 'exam_1210_store', packType: 'major_exam', bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120, leaderboardMinScore: 70 },
               { id: 'exam_1113_t2', title: '1113 數學大測二', classes: ['4D', '5B'], adapter: 'exam_1113_store', packType: 'major_exam', bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120, leaderboardMinScore: 70 },
               { id: 'quiz_1023', title: '1023 隨堂小測' },
               { id: 'quiz_1030', title: '1030 加密考卷' },
@@ -2936,7 +2938,7 @@
 
         const reg = window.MathPlatformRegistry;
         const packDef = (reg && Array.isArray(reg.scorePacks) && reg.scorePacks.find(p => p.id === packId)) || null;
-        const isMajorExam = Boolean(packDef && (packDef.bonusMode === 'correction' || packDef.packType === 'major_exam')) || packId === 'exam_1113_t2';
+        const isMajorExam = Boolean(packDef && (packDef.bonusMode === 'correction' || packDef.packType === 'major_exam')) || packId === 'exam_1113_t2' || packId === 'exam_1210_t3';
         const maxCorrectionBonus = (packDef && packDef.maxCorrectionBonus !== undefined) ? Number(packDef.maxCorrectionBonus) : 5;
 
         let rawScore = 0;
@@ -2966,6 +2968,14 @@
         }
 
         if (activeScorePackId !== packId) return;
+        if (!hasRecord && packId === 'exam_1210_t3' && typeof window.getStudentExam1210Record === 'function') {
+          const r = window.getStudentExam1210Record({ classID: currentStudent.classID, studentID: currentStudent.studentID, name: currentStudent.name });
+          if (r && r.score !== undefined && r.score !== null) {
+            rawScore = Number(r.score);
+            hasRecord = true;
+            if (r.correctionBonus !== undefined) loadedCorrectionBonus = Number(r.correctionBonus);
+          }
+        }
 
         if (!hasRecord && packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
           const r = window.getStudentExam1113Record({ classID: currentStudent.classID, studentID: currentStudent.studentID, name: currentStudent.name });
@@ -3043,6 +3053,16 @@
             correctionBonus: corrVal,
             rule: { bonusMode: 'correction', maxCorrectionBonus: maxCorrectionBonus, capScore: capVal }
           });
+          let trendHtml = '';
+          if (packId === 'exam_1210_t3') {
+            const rec1210 = (loadedPack && loadedPack.record) || (typeof window.getStudentExam1210Record === 'function' ? window.getStudentExam1210Record({ classID: currentStudent.classID, studentID: currentStudent.studentID, name: currentStudent.name }) : null);
+            if (rec1210 && (rec1210.exam1 !== null || rec1210.exam2 !== null)) {
+              const e1Txt = rec1210.exam1 !== null && rec1210.exam1 !== undefined ? rec1210.exam1 : '—';
+              const e2Txt = rec1210.exam2Adjusted !== null && rec1210.exam2Adjusted !== undefined ? rec1210.exam2Adjusted : (rec1210.exam2 !== null && rec1210.exam2 !== undefined ? rec1210.exam2 : '—');
+              const e2RawNote = (rec1210.exam2Bonus && Number(rec1210.exam2Bonus) > 0) ? ` (原始 ${rec1210.exam2} +${rec1210.exam2Bonus})` : '';
+              trendHtml = `<div class="mt-2 pt-2 border-top d-flex flex-wrap justify-content-center gap-2 small"><span class="badge bg-light text-dark border">大測一：${esc(e1Txt)}</span><span class="badge bg-light text-dark border">大測二調整：${esc(e2Txt)}${esc(e2RawNote)}</span><span class="badge bg-primary-subtle text-primary border border-primary-subtle">大測三：${esc(calc.rawScore)}</span></div>`;
+            }}
+            
 
           document.getElementById('scoreDetailBox').innerHTML = `
             <div class="row text-center">
@@ -3050,7 +3070,7 @@
               <div class="col-3"><div class="small text-muted">大測訂正加分（最多加${maxCorrectionBonus}分）</div><div class="fs-4 fw-bold text-primary">+${calc.correctionBonus}${calc.appliedBonus < calc.correctionBonus ? ` <span class="small text-muted">(實加 +${calc.appliedBonus})</span>` : ''}</div></div>
               <div class="col-3"><div class="small text-muted">封頂上限 (老師設定)</div><div class="fs-4 fw-bold text-warning">${calc.capScore}</div></div>
               <div class="col-3"><div class="small text-muted">最終核定成績</div><div class="fs-3 fw-bold text-success">${calc.finalScore}</div></div>
-            </div>
+            </div>${trendHtml}
           `;
         } else {
           const drillScore = Number(localStorage.getItem('MP_V2_BEST_DRILL_' + sid) || 0);
@@ -3119,7 +3139,13 @@
           let sRaw = 0;
           let sRecCorr = 0;
           if (encScoreMap && encScoreMap[sSid] !== undefined) {
-            sRaw = encScoreMap[sSid];
+            sRaw = encScoreMap[sSid]; 
+            } else if (packId === 'exam_1210_t3' && typeof window.getStudentExam1210Record === 'function') {
+            const rec = window.getStudentExam1210Record({ classID: s.classID, studentID: s.id, name: s.name });
+            if (rec && rec.score !== undefined && rec.score !== null) {
+              sRaw = Number(rec.score);
+              if (rec.correctionBonus !== undefined) sRecCorr = Number(rec.correctionBonus);
+            }
           } else if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
             const rec = window.getStudentExam1113Record({ classID: s.classID, studentID: s.id, name: s.name });
             if (rec && rec.score !== undefined && rec.score !== null) {
