@@ -356,6 +356,7 @@
   <script src="js/roster.js"></script>
   <script src="js/notices.js"></script>
   <script src="js/exam_1113_scores.js"></script>
+  <script src="js/exam_1210_scores.js?v=20261210"></script>
   <script src="core/config.js"></script>
   <script src="core/crypto.js"></script>
   <script src="core/registry.js"></script>
@@ -576,6 +577,7 @@
         document.getElementById('cfgBonusCap').value = localStorage.getItem('MP_V2_BONUS_CAP') || '60';
 
         const packs = (window.MathPlatformRegistry && MathPlatformRegistry.scorePacks) || [
+          { id: 'exam_1210_t3', title: '1210 數學大測三', classes: ['4C', '4D', '5B'], bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120 },
           { id: 'exam_1113_t2', title: '1113 數學大測二', classes: ['4D', '5B'], bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120 },
           { id: 'quiz_1023', title: '1023 隨堂小測' },
           { id: 'quiz_1030', title: '1030 加密考卷' },
@@ -629,7 +631,7 @@
         }
 
         const sid = stuSel.value;
-        const isMajorExam = Boolean(packDef && (packDef.bonusMode === 'correction' || packDef.packType === 'major_exam')) || packId === 'exam_1113_t2';
+        const isMajorExam = Boolean(packDef && (packDef.bonusMode === 'correction' || packDef.packType === 'major_exam')) || packId === 'exam_1113_t2' || packId === 'exam_1210_t3';
         const maxCorr = (packDef && packDef.maxCorrectionBonus !== undefined) ? Number(packDef.maxCorrectionBonus) : 5;
         const corrRow = document.getElementById('tuneCorrectionRow');
         const maxLabel = document.getElementById('tuneMaxCorrLabel');
@@ -644,7 +646,11 @@
           const overrides = JSON.parse(localStorage.getItem('MP_V2_TEACHER_OVERRIDES') || '{}');
           const overrides2 = JSON.parse(localStorage.getItem('MP_V2_TEACHER_SCORE_OVERRIDES') || '{}');
           let currentRaw = null;
-          if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
+          if (packId === 'exam_1210_t3' && typeof window.getStudentExam1210Record === 'function') {
+            const parts = sid.split('_');
+            const rec = window.getStudentExam1210Record({ classID: parts[0], studentID: parts[1] });
+            if (rec && rec.score !== undefined && rec.score !== null) currentRaw = Number(rec.score);
+          } else if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
             const parts = sid.split('_');
             const rec = window.getStudentExam1113Record({ classID: parts[0], studentID: parts[1] });
             if (rec && rec.score !== undefined && rec.score !== null) currentRaw = Number(rec.score);
