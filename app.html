@@ -302,6 +302,7 @@
       </div>
       <div id="scorePackTabs" class="d-flex gap-2 flex-wrap mb-3"></div>
       <div id="scoreDetailBox" class="p-3 bg-light rounded border mb-3"></div>
+      <div id="reconcile1211Box" class="mb-3"></div>
       <div id="scorePaperTraceBox" class="mb-3"></div>
       <h6 class="fw-bold">🏆 測驗成績排名（依教師設定呈現姓名格式）</h6>
       <div id="examLeaderboardBox"></div>
@@ -2770,7 +2771,200 @@
           <button class="btn btn-sm ${idx === 0 ? 'btn-primary' : 'btn-outline-primary'}" data-pack-id="${esc(p.id)}" onclick="AppUI.renderScorePack('${esc(p.id)}')">${esc(p.title)}</button>
         `).join('');
         renderScorePack(safePacks[0].id);
+        loadAndRenderReconcile1211Box(currentStudent);
         showScreen('screen-me');
+      }
+
+      // === P-1 1211 過往清算核定卡（GAS 個人密鑰 + GitHub AES-256-GCM 本機解密）===
+      const RECONCILE_1211_CONFIG = {
+        GAS_URL: 'https://script.google.com/macros/s/AKfycbxFnPFfZ3YPeMK1PzxG88a5Uvf-QUgfuKiyj2QB4MG_jiKfn7qQGttvukxAzWg1A0Pe/exec',
+        ENC_URLS: [
+          './reconcile_1211_enc.json',
+          'https://fsnfs1.github.io/mathplatform/reconcile_1211_enc.json'
+        ],
+        ROSTER_CLASSES: ['4C', '4D', '5B', '5C']
+      };
+
+      function b64ToUint8_1211(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+
+      async function decryptAesGcm1211(aesKeyB64, ivB64, ctB64) {
+        const cryptoKey = await crypto.subtle.importKey(
+          'raw',
+          b64ToUint8_1211(aesKeyB64),
+          { name: 'AES-GCM' },
+          false,
+          ['decrypt']
+        );
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: b64ToUint8_1211(ivB64) },
+          cryptoKey,
+          b64ToUint8_1211(ctB64)
+        );
+        return JSON.parse(new TextDecoder('utf-8').decode(plainBuf));
+      }
+
+      async function fetchReconcile1211Bundle() {
+        if (window.__MP_RECONCILE_1211_BUNDLE__) return window.__MP_RECONCILE_1211_BUNDLE__;
+        let lastErr = null;
+        for (const url of RECONCILE_1211_CONFIG.ENC_URLS) {
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (res.ok) {
+              const data = await res.json();
+              window.__MP_RECONCILE_1211_BUNDLE__ = data;
+              return data;
+            }
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr || new Error('無法讀取 1211 加密清算檔');
+      }
+
+      function renderReconcile1211RecordHtml(rec) {
+        const flags = Array.isArray(rec.flags) ? rec.flags : [];
+        const statusBadge = flags.length === 0
+          ? '<span class="badge bg-success-subtle text-success border border-success-subtle">全數正常核定</span>'
+          : `<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">已依規則修訂（${flags.length} 項標記）</span>`;
+
+        const descMap = {
+          BURST_SUBMIT: '系統偵測到短時間內重複點擊交卷，已自動去重並保留有效作答。',
+          INVALID_GAME_PURGED: '已剔除遊玩時長少於 10 秒或得分為 0 的無效遊戲對局。',
+          DAILY_CAP_TRIMMED: '已依單日能力分上限 600 分規則進行截斷核定。',
+          FAST_ANOMALY_REVIEW: '部分題目作答速度異常偏快，已標記供課堂抽查複核（目前未直接歸零）。',
+          MISMATCH_REVIEW: '原始匯總與清算結果落差較大，已同步留存稽核紀錄。'
+        };
+
+        const deltaVal = Number(rec.deltaPoints || 0);
+        const deltaStr = deltaVal > 0 ? `+${deltaVal}` : `${deltaVal}`;
+        const noteHtml = flags.length === 0
+          ? '<div class="small text-success mt-2 pt-2 border-top">✅ 核定說明：你的 12/11 前過往小測與遊戲紀錄均符合規範，無任何扣減項目。</div>'
+          : '<div class="small text-muted mt-2 pt-2 border-top"><strong class="text-dark">本次清算規則說明：</strong><ul class="mb-0 ps-3 mt-1">' +
+              flags.map(f => `<li><code>${esc(f)}</code>：${esc(descMap[f] || '已依 P-1 規則核定。')}</li>`).join('') +
+            '</ul></div>';
+
+        return `
+          <div class="card border-primary-subtle shadow-sm">
+            <div class="card-header bg-primary-subtle bg-opacity-50 d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="fw-bold text-primary-emphasis">🔒 1211 過往加分清算核定卡</span>
+                <span class="badge bg-dark text-white" style="font-size:0.7rem;">AES-256-GCM 個人解密</span>
+                ${statusBadge}
+              </div>
+              <a href="mathplatform_1211.html" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.78rem;">完整獨立查詢頁 ↗</a>
+            </div>
+            <div class="card-body py-3">
+              <div class="row g-2 small">
+                <div class="col-12 col-md-4">
+                  <div class="p-2 rounded border bg-white h-100">
+                    <div class="fw-bold text-secondary mb-1">1. 上次原始紀錄</div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>原始小測提交</span><span class="fw-semibold">${esc(rec.rawQuizRows)} 次</span></div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>原始遊戲局數</span><span class="fw-semibold">${esc(rec.rawGameRows)} 局</span></div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>原始能力分</span><span class="fw-semibold">${esc(rec.rawAbilityPoints)}</span></div>
+                    <div class="d-flex justify-content-between pt-1"><span>原始平台總分</span><span class="fw-semibold">${esc(rec.rawPlatformPoints)}</span></div>
+                  </div>
+                </div>
+                <div class="col-12 col-md-4">
+                  <div class="p-2 rounded border border-warning-subtle bg-white h-100">
+                    <div class="fw-bold text-warning-emphasis mb-1">2. 最新清算修訂</div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>剔除重複連點</span><span class="fw-semibold text-danger">${Number(rec.burstDropped) > 0 ? '-' + esc(rec.burstDropped) + ' 筆' : '0 筆'}</span></div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>剔除無效遊戲</span><span class="fw-semibold text-danger">${Number(rec.invalidGamesDropped) > 0 ? '-' + esc(rec.invalidGamesDropped) + ' 局' : '0 局'}</span></div>
+                    <div class="d-flex justify-content-between border-bottom py-1"><span>單日超 600 截斷</span><span class="fw-semibold text-warning-emphasis">${Number(rec.dailyCapTrimmed) > 0 ? '-' + esc(rec.dailyCapTrimmed) + ' 分' : '0 分'}</span></div>
+                    <div class="d-flex justify-content-between pt-1"><span>平台積分差額</span><span class="fw-semibold">${esc(deltaStr)}</span></div>
+                  </div>
+                </div>
+                <div class="col-12 col-md-4">
+                  <div class="p-2 rounded border border-primary-subtle bg-primary-subtle bg-opacity-25 h-100">
+                    <div class="fw-bold text-primary-emphasis mb-1">3. 最終核定結果</div>
+                    <div class="d-flex justify-content-between border-bottom border-primary-subtle py-1"><span>核定有效小測</span><span class="fw-bold">${esc(rec.reconciledQuizTasks)} 次</span></div>
+                    <div class="d-flex justify-content-between border-bottom border-primary-subtle py-1"><span>核定有效遊戲</span><span class="fw-bold">${esc(rec.reconciledGameTasks)} 局 (+${esc(rec.reconciledGamePoints)}分)</span></div>
+                    <div class="d-flex justify-content-between border-bottom border-primary-subtle py-1"><span>核定能力分</span><span class="fw-bold text-primary">${esc(rec.reconciledAbilityPoints)}</span></div>
+                    <div class="d-flex justify-content-between align-items-baseline pt-1"><span class="fw-bold">最終核定總積分</span><span class="fs-5 fw-bold text-primary">${esc(rec.reconciledPlatformPoints)}</span></div>
+                  </div>
+                </div>
+              </div>
+              ${noteHtml}
+            </div>
+          </div>
+        `;
+      }
+
+      async function loadAndRenderReconcile1211Box(student) {
+        const box = document.getElementById('reconcile1211Box');
+        if (!box || !student) return;
+        const classID = String(student.classID || '').trim().toUpperCase();
+        const studentID = String(student.studentID || '').trim().replace(/^0+/, '');
+        const sid = classID + '_' + studentID;
+        const isSeat98Test = studentID === '98' || !!student.isTeacherTest;
+
+        if (isSeat98Test || !RECONCILE_1211_CONFIG.ROSTER_CLASSES.includes(classID)) {
+          box.innerHTML = `
+            <div class="alert alert-light border py-2 px-3 small d-flex justify-content-between align-items-center mb-0">
+              <span class="text-muted">🔒 1211 過往清算核定卡僅針對 4C / 4D / 5B / 5C 正式名單學生開放。</span>
+              <a href="mathplatform_1211.html" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0 px-2">獨立查詢頁 ↗</a>
+            </div>`;
+          return;
+        }
+
+        window.__MP_RECONCILE_1211_CACHE__ = window.__MP_RECONCILE_1211_CACHE__ || {};
+        if (window.__MP_RECONCILE_1211_CACHE__[sid]) {
+          box.innerHTML = renderReconcile1211RecordHtml(window.__MP_RECONCILE_1211_CACHE__[sid]);
+          return;
+        }
+
+        box.innerHTML = `
+          <div class="p-3 bg-white rounded border small text-muted d-flex align-items-center justify-content-between">
+            <span>🔐 正在連線 GAS 核對個人專屬密鑰並解密 1211 過往清算核定結果...</span>
+            <a href="mathplatform_1211.html" target="_blank" rel="noopener" class="text-decoration-none">獨立查詢頁 ↗</a>
+          </div>`;
+
+        try {
+          const tryVerifyList = [];
+          if (student.name && String(student.name).trim()) tryVerifyList.push(String(student.name).trim());
+          tryVerifyList.push(sid);
+
+          let keyData = null;
+          for (const v of tryVerifyList) {
+            const qs = new URLSearchParams({ action: 'get_reconcile_key', classID, studentID, verify: v });
+            const resp = await fetch(`${RECONCILE_1211_CONFIG.GAS_URL}?${qs.toString()}`);
+            const json = await resp.json();
+            keyData = json;
+            if (json && json.ok) break;
+            if (json && json.error !== 'VERIFY_FAILED') break;
+          }
+
+          if (!keyData || !keyData.ok) {
+            throw new Error((keyData && keyData.error) || '無法取得個人解密密鑰');
+          }
+
+          const bundle = await fetchReconcile1211Bundle();
+          const entry = bundle && bundle.records && bundle.records[keyData.lookupHash];
+          if (!entry) {
+            throw new Error('加密檔中查無此學生的清算紀錄');
+          }
+
+          const rec = await decryptAesGcm1211(keyData.aesKeyB64, entry.iv, entry.ct);
+          window.__MP_RECONCILE_1211_CACHE__[sid] = rec;
+
+          if (!currentStudent || (String(currentStudent.classID || '').trim().toUpperCase() + '_' + String(currentStudent.studentID || '').trim().replace(/^0+/, '')) !== sid) {
+            return;
+          }
+          box.innerHTML = renderReconcile1211RecordHtml(rec);
+        } catch (err) {
+          if (!currentStudent || (String(currentStudent.classID || '').trim().toUpperCase() + '_' + String(currentStudent.studentID || '').trim().replace(/^0+/, '')) !== sid) {
+            return;
+          }
+          box.innerHTML = `
+            <div class="alert alert-warning py-2 px-3 small d-flex flex-wrap justify-content-between align-items-center gap-2 mb-0">
+              <span>⚠️ 1211 過往清算核定卡暫時無法載入（${esc((err && err.message) || '連線逾時')}）</span>
+              <a href="mathplatform_1211.html" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark py-0 px-2">前往獨立查詢頁 ↗</a>
+            </div>`;
+        }
       }
 
       let activeTraceUrls = [];
@@ -3042,6 +3236,7 @@
               <div class="col-6 col-md-2"><div class="small text-muted">加分上限</div><div class="fs-4 fw-bold text-warning">${calc.capScore} 合格</div></div>
               <div class="col-12 col-md-2"><div class="small text-muted">核定成績</div><div class="fs-3 fw-bold text-success">${calc.finalScore}</div></div>
             </div>
+            <div class="mt-2 pt-2 border-top small text-muted text-center">🔒 上述為本機即時累計；12/11 前過往小測與遊戲核定總積分請以「1211 過往加分清算核定卡」為準。</div>
           `;
         } else if (isMajorExam) {
           const corrVal = corrBonuses[packId + ':' + sid] !== undefined
