@@ -1463,6 +1463,12 @@
           btnChangePwd.classList.toggle('d-none', isSeat98Test);
         }
 
+        // P-1 1211 核定基準線防回灌攔截與登入自動校準
+        installReconcile1211SyncGuards();
+        if (!isSeat98Test) {
+          applyReconcile1211Baseline(student).catch(function () {});
+        }
+
         // Daily login reward: +1 point, at most once per day (Macau date, UTC+8)
         if (!isSeat98Test) awardDailyLoginPoint(sid);
 
@@ -2894,6 +2900,180 @@
         `;
       }
 
+      const RECONCILE_1211_CUTOFF_MS = Date.parse('2026-12-11T23:59:59+08:00');
+      const RECONCILE_1211_LOCK_VER = 'P1_LOCKED_20261211_v1';
+
+      function installReconcile1211SyncGuards() {
+        if (window.__MP_R1211_GUARDS_INSTALLED__) return;
+        window.__MP_R1211_GUARDS_INSTALLED__ = true;
+        try {
+          if (window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker && typeof MathCoreBonus.Bonus1204Tracker.syncRemoteBonus1204 === 'function') {
+            const origSync1204 = MathCoreBonus.Bonus1204Tracker.syncRemoteBonus1204.bind(MathCoreBonus.Bonus1204Tracker);
+            MathCoreBonus.Bonus1204Tracker.syncRemoteBonus1204 = function (sid) {
+              const normSid = String(sid || '').trim().toUpperCase();
+              const recBefore = MathCoreBonus.Bonus1204Tracker.getRecord(normSid);
+              if (recBefore && recBefore.reconcile1211Version === RECONCILE_1211_LOCK_VER) {
+                return Promise.resolve(MathCoreBonus.Bonus1204Tracker.getStudentBonus1204(normSid));
+              }
+              return origSync1204(sid);
+            };
+          }
+          if (window.MathCoreBonus && MathCoreBonus.PointsLedger && typeof MathCoreBonus.PointsLedger.syncRemoteBalance === 'function') {
+            const origSyncBal = MathCoreBonus.PointsLedger.syncRemoteBalance.bind(MathCoreBonus.PointsLedger);
+            MathCoreBonus.PointsLedger.syncRemoteBalance = function (sid) {
+              const normSid = String(sid || '').trim().toUpperCase();
+              const ledger = MathCoreBonus.PointsLedger.getLedger(normSid);
+              const hasLock = (ledger && Array.isArray(ledger.entries)) && ledger.entries.some(function (e) {
+                return e && e.id === 'P1_RECONCILE_1211_LOCK_' + normSid;
+              });
+              if (hasLock) {
+                return Promise.resolve(MathCoreBonus.PointsLedger.getBalance(normSid));
+              }
+              return origSyncBal(sid);
+            };
+          }
+        } catch (_) {}
+      }
+
+      async function fetchAndDecryptReconcile1211(student) {
+        if (!student) return null;
+        const classID = String(student.classID || '').trim().toUpperCase();
+        const studentID = String(student.studentID || '').trim().replace(/^0+/, '');
+        const sid = classID + '_' + studentID;
+        const isSeat98Test = studentID === '98' || !!student.isTeacherTest;
+        if (isSeat98Test || !RECONCILE_1211_CONFIG.ROSTER_CLASSES.includes(classID)) return null;
+
+        window.__MP_RECONCILE_1211_CACHE__ = window.__MP_RECONCILE_1211_CACHE__ || {};
+        if (window.__MP_RECONCILE_1211_CACHE__[sid]) return window.__MP_RECONCILE_1211_CACHE__[sid];
+
+        window.__MP_RECONCILE_1211_INFLIGHT__ = window.__MP_RECONCILE_1211_INFLIGHT__ || {};
+        if (window.__MP_RECONCILE_1211_INFLIGHT__[sid]) return window.__MP_RECONCILE_1211_INFLIGHT__[sid];
+
+        const task = (async function () {
+          const tryVerifyList = [];
+          if (student.name && String(student.name).trim()) tryVerifyList.push(String(student.name).trim());
+          tryVerifyList.push(sid);
+
+          let keyData = null;
+          for (const v of tryVerifyList) {
+            const qs = new URLSearchParams({ action: 'get_reconcile_key', classID, studentID, verify: v });
+            const resp = await fetch(`${RECONCILE_1211_CONFIG.GAS_URL}?${qs.toString()}`);
+            const json = await resp.json();
+            keyData = json;
+            if (json && json.ok) break;
+            if (json && json.error !== 'VERIFY_FAILED') break;
+          }
+          if (!keyData || !keyData.ok) {
+            throw new Error((keyData && keyData.error) || '無法取得個人解密密鑰');
+          }
+          const bundle = await fetchReconcile1211Bundle();
+          const entry = bundle && bundle.records && bundle.records[keyData.lookupHash];
+          if (!entry) throw new Error('加密檔中查無此學生的清算紀錄');
+          const rec = await decryptAesGcm1211(keyData.aesKeyB64, entry.iv, entry.ct);
+          window.__MP_RECONCILE_1211_CACHE__[sid] = rec;
+          return rec;
+        })();
+
+        window.__MP_RECONCILE_1211_INFLIGHT__[sid] = task;
+        try {
+          return await task;
+        } finally {
+          delete window.__MP_RECONCILE_1211_INFLIGHT__[sid];
+        }
+      }
+
+      function enforceReconcile1211LocalBaseline(sid, rec) {
+        if (!sid || !rec) return false;
+        const normSid = String(sid).trim().toUpperCase();
+        let changed = false;
+
+        // 1) 覆蓋 PointsLedger 12/11 前基準分（保留 12/11 之後的新增入帳與兌換）
+        try {
+          if (window.MathCoreBonus && MathCoreBonus.PointsLedger) {
+            const PL = MathCoreBonus.PointsLedger;
+            const key = PL._key(normSid);
+            const ledger = PL.getLedger(normSid);
+            const lockId = 'P1_RECONCILE_1211_LOCK_' + normSid;
+            const alreadyLocked = (ledger.entries || []).some(function (e) { return e && e.id === lockId; });
+            if (!alreadyLocked) {
+              const postCutoffEntries = (ledger.entries || []).filter(function (e) {
+                return e && Number(e.ts || 0) > RECONCILE_1211_CUTOFF_MS;
+              });
+              const basePts = Math.max(0, Math.round(Number(rec.reconciledPlatformPoints || 0)));
+              const baseEntry = {
+                id: lockId,
+                ts: RECONCILE_1211_CUTOFF_MS,
+                dateStr: '2026-12-11',
+                sourceType: 'reconcile_1211_baseline',
+                amount: basePts,
+                status: 'confirmed',
+                meta: {
+                  version: RECONCILE_1211_LOCK_VER,
+                  reason: '1211 過往清算核定基準總積分',
+                  rawPlatformPoints: Number(rec.rawPlatformPoints || 0),
+                  deltaPoints: Number(rec.deltaPoints || 0)
+                }
+              };
+              ledger.entries = [baseEntry].concat(postCutoffEntries);
+              localStorage.setItem(key, JSON.stringify(ledger));
+
+              const newBal = PL.getBalance(normSid);
+              const gmap = JSON.parse(localStorage.getItem('MP_V2_POINTS_GLOBAL_MAP') || '{}');
+              gmap[normSid] = { confirmed: newBal.confirmed, pending: newBal.pending, ts: Date.now() };
+              localStorage.setItem('MP_V2_POINTS_GLOBAL_MAP', JSON.stringify(gmap));
+              changed = true;
+            }
+          }
+        } catch (_) {}
+
+        // 2) 覆蓋 Bonus1204Tracker 12/11 前基準分（同步至 1204 刷題加分與核定成績）
+        try {
+          if (window.MathCoreBonus && MathCoreBonus.Bonus1204Tracker) {
+            const BT = MathCoreBonus.Bonus1204Tracker;
+            const bKey = BT._key(normSid);
+            const bRec = BT.getRecord(normSid);
+            if (bRec.reconcile1211Version !== RECONCILE_1211_LOCK_VER) {
+              bRec.drillPoints = Math.max(0, Math.round(Number(rec.reconciledAbilityPoints || 0)));
+              if (Number(rec.reconciledGameTasks || 0) === 0 && Number(rec.invalidGamesDropped || 0) > 0) {
+                bRec.gamePoints = 0;
+              }
+              bRec.reconcile1211Version = RECONCILE_1211_LOCK_VER;
+              bRec.reconcile1211At = Date.now();
+              bRec.updatedAt = Date.now();
+              localStorage.setItem(bKey, JSON.stringify(bRec));
+              changed = true;
+            }
+          }
+        } catch (_) {}
+
+        return changed;
+      }
+
+      async function applyReconcile1211Baseline(student) {
+        if (!student) return null;
+        const classID = String(student.classID || '').trim().toUpperCase();
+        const studentID = String(student.studentID || '').trim().replace(/^0+/, '');
+        const sid = classID + '_' + studentID;
+        const rec = await fetchAndDecryptReconcile1211(student);
+        if (!rec) return null;
+
+        const changed = enforceReconcile1211LocalBaseline(sid, rec);
+        if (!currentStudent || (String(currentStudent.classID || '').trim().toUpperCase() + '_' + String(currentStudent.studentID || '').trim().replace(/^0+/, '')) !== sid) {
+          return rec;
+        }
+        refreshTopBadges();
+        try { render1204SelectorBanner(sid); } catch (_) {}
+        if (changed) {
+          if (activeScorePackId && document.getElementById('screen-me') && !document.getElementById('screen-me').classList.contains('d-none')) {
+            try { renderScorePack(activeScorePackId); } catch (_) {}
+          }
+          if (window.MathCoreUI && typeof MathCoreUI.showToast === 'function' && Number(rec.deltaPoints || 0) !== 0) {
+            try { MathCoreUI.showToast('🔒 已同步 1211 核定基準總積分：' + rec.reconciledPlatformPoints + ' 分', 'info'); } catch (_) {}
+          }
+        }
+        return rec;
+      }
+
       async function loadAndRenderReconcile1211Box(student) {
         const box = document.getElementById('reconcile1211Box');
         if (!box || !student) return;
@@ -2924,32 +3104,8 @@
           </div>`;
 
         try {
-          const tryVerifyList = [];
-          if (student.name && String(student.name).trim()) tryVerifyList.push(String(student.name).trim());
-          tryVerifyList.push(sid);
-
-          let keyData = null;
-          for (const v of tryVerifyList) {
-            const qs = new URLSearchParams({ action: 'get_reconcile_key', classID, studentID, verify: v });
-            const resp = await fetch(`${RECONCILE_1211_CONFIG.GAS_URL}?${qs.toString()}`);
-            const json = await resp.json();
-            keyData = json;
-            if (json && json.ok) break;
-            if (json && json.error !== 'VERIFY_FAILED') break;
-          }
-
-          if (!keyData || !keyData.ok) {
-            throw new Error((keyData && keyData.error) || '無法取得個人解密密鑰');
-          }
-
-          const bundle = await fetchReconcile1211Bundle();
-          const entry = bundle && bundle.records && bundle.records[keyData.lookupHash];
-          if (!entry) {
-            throw new Error('加密檔中查無此學生的清算紀錄');
-          }
-
-          const rec = await decryptAesGcm1211(keyData.aesKeyB64, entry.iv, entry.ct);
-          window.__MP_RECONCILE_1211_CACHE__[sid] = rec;
+          const rec = await applyReconcile1211Baseline(student);
+          if (!rec) throw new Error('查無 1211 清算紀錄');
 
           if (!currentStudent || (String(currentStudent.classID || '').trim().toUpperCase() + '_' + String(currentStudent.studentID || '').trim().replace(/^0+/, '')) !== sid) {
             return;
