@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MathPlatform｜1211 過往加分清算與核定查詢</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    body { font-family: "Inter", "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <header class="bg-indigo-950 text-white border-b border-indigo-900">
+    <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 text-[11px] font-bold rounded bg-emerald-400 text-slate-950">AES-256-GCM 加密核驗</span>
+          <h1 class="text-base sm:text-lg font-bold">1211 過往加分修訂與核定查詢</h1>
+        </div>
+        <p class="text-xs text-indigo-200 mt-0.5">雲端核對專屬密鑰 → 本機解密個人紀錄（僅本人可見）</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-3xl w-full mx-auto px-4 py-6 space-y-5 flex-1">
+    <!-- Login & Unlock Form -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div class="flex items-center justify-between flex-wrap gap-2">
+        <h2 class="text-sm font-bold text-slate-800">學生身分驗證與解鎖</h2>
+        <button id="btnDemoDecrypt" type="button" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 underline">
+          體驗 AES-256-GCM 本地解密示範
+        </button>
+      </div>
+
+      <form id="unlockForm" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label for="stuClass" class="block text-xs font-medium text-slate-600 mb-1">班別</label>
+          <select id="stuClass" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="4C">4C</option>
+            <option value="4D">4D</option>
+            <option value="5B">5B</option>
+            <option value="5C">5C</option>
+          </select>
+        </div>
+        <div>
+          <label for="stuNo" class="block text-xs font-medium text-slate-600 mb-1">學號（座號）</label>
+          <input id="stuNo" type="text" inputmode="numeric" placeholder="例如：1 或 25" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="stuVerify" class="block text-xs font-medium text-slate-600 mb-1">姓名或專屬驗證碼</label>
+          <input id="stuVerify" type="text" placeholder="請輸入姓名或班號" required
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div class="sm:col-span-3 flex flex-wrap items-center justify-between gap-2 pt-1">
+          <p id="statusMsg" class="text-xs text-slate-500">請輸入班別、學號與姓名解鎖個人紀錄。</p>
+          <button id="btnUnlock" type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition">
+            驗證密鑰並解密查看
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Decrypted Student Report Card -->
+    <section id="resultSection" class="hidden space-y-4">
+      <!-- Identity Header -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div>
+          <div class="text-xs text-slate-400">1211 過往清算核定書（已透過 AES-256-GCM 解密）</div>
+          <div id="resIdentity" class="text-xl font-bold mt-0.5">--</div>
+        </div>
+        <div id="resStatusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          核定完成
+        </div>
+      </div>
+
+      <!-- 3-Column Comparison: 上次加分 / 最新修訂 / 最終核定 -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <!-- 1. 上次加分情況 -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+          <div class="text-xs font-bold text-slate-500 uppercase tracking-wider">1. 上次原始紀錄</div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">原始小測提交</span>
+            <span id="rawQuiz" class="font-mono font-semibold text-slate-800">0 次</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">原始遊戲局數</span>
+            <span id="rawGame" class="font-mono font-semibold text-slate-800">0 局</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">原始能力分</span>
+            <span id="rawAbility" class="font-mono font-semibold text-slate-800">0</span>
+          </div>
+          <div class="flex justify-between text-sm">
+            <span class="text-slate-600">原始平台總分</span>
+            <span id="rawTotal" class="font-mono font-semibold text-slate-800">0</span>
+          </div>
+        </div>
+
+        <!-- 2. 最新加分修訂情況 -->
+        <div class="bg-white rounded-2xl border border-amber-200 p-4 shadow-sm space-y-2.5">
+          <div class="text-xs font-bold text-amber-700 uppercase tracking-wider">2. 最新清算修訂明細</div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">剔除重複連點</span>
+            <span id="diffBurst" class="font-mono font-semibold text-rose-600">0 筆</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">剔除無效遊戲(&lt;10s/0分)</span>
+            <span id="diffInvalidGame" class="font-mono font-semibold text-rose-600">0 局</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-slate-100 pb-1.5">
+            <span class="text-slate-600">單日超 600 分截斷</span>
+            <span id="diffCap" class="font-mono font-semibold text-amber-700">0 分</span>
+          </div>
+          <div class="flex justify-between text-sm">
+            <span class="text-slate-600">平台積分修訂差額</span>
+            <span id="diffDelta" class="font-mono font-semibold text-slate-900">0</span>
+          </div>
+        </div>
+
+        <!-- 3. 最終核定結果 -->
+        <div class="bg-indigo-50 rounded-2xl border border-indigo-200 p-4 shadow-sm space-y-2.5">
+          <div class="text-xs font-bold text-indigo-800 uppercase tracking-wider">3. 最終核定小測與積分</div>
+          <div class="flex justify-between text-sm border-b border-indigo-100 pb-1.5">
+            <span class="text-indigo-900">核定有效小測任務</span>
+            <span id="finalQuiz" class="font-mono font-bold text-indigo-950">0 次</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-indigo-100 pb-1.5">
+            <span class="text-indigo-900">核定有效遊戲任務</span>
+            <span id="finalGame" class="font-mono font-bold text-indigo-950">0 局（+0 分）</span>
+          </div>
+          <div class="flex justify-between text-sm border-b border-indigo-100 pb-1.5">
+            <span class="text-indigo-900">核定能力分</span>
+            <span id="finalAbility" class="font-mono font-bold text-indigo-700">0</span>
+          </div>
+          <div class="flex justify-between items-baseline pt-1">
+            <span class="text-xs font-bold text-indigo-900">最終核定平台總積分</span>
+            <span id="finalTotal" class="text-2xl font-extrabold font-mono text-indigo-700">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audit Note / Flags -->
+      <div id="flagsBox" class="bg-white rounded-2xl border border-slate-200 p-4 text-xs text-slate-600 space-y-1.5"></div>
+    </section>
+  </main>
+
+  <footer class="max-w-3xl w-full mx-auto px-4 py-4 text-[11px] text-slate-400 text-center">
+    MathPlatform P-1 過往清算查詢系統｜採用一人一鑰 AES-256-GCM 端對端瀏覽器解密，原始 Google Sheet 資料全程保留。
+  </footer>
+
+  <script>
+    (function () {
+      const CONFIG = {
+        GAS_URL: 'https://script.google.com/macros/s/AKfycbxFnPFfZ3YPeMK1PzxG88a5Uvf-QUgfuKiyj2QB4MG_jiKfn7qQGttvukxAzWg1A0Pe/exec',
+        // 上傳至 GitHub Pages 根目錄後會直接讀取同目錄的 reconcile_1211_enc.json
+        ENC_JSON_URLS: [
+          './reconcile_1211_enc.json',
+          'https://fsnfs1.github.io/mathplatform/reconcile_1211_enc.json'
+        ]
+      };
+
+      const el = (id) => document.getElementById(id);
+
+      function b64ToBytes(b64) {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      async function decryptAesGcm(aesKeyB64, ivB64, ctB64) {
+        const keyBytes = b64ToBytes(aesKeyB64);
+        const ivBytes = b64ToBytes(ivB64);
+        const ctBytes = b64ToBytes(ctB64);
+        const cryptoKey = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+        const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, cryptoKey, ctBytes);
+        return JSON.parse(new TextDecoder('utf-8').decode(plainBuf));
+      }
+
+      async function fetchEncryptedBundle() {
+        let lastErr = null;
+        for (const url of CONFIG.ENC_JSON_URLS) {
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (res.ok) return await res.json();
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr || new Error('無法讀取 GitHub 加密檔 reconcile_1211_enc.json');
+      }
+
+      function renderStudentRecord(rec, isDemo = false) {
+        el('resultSection').classList.remove('hidden');
+        el('resIdentity').textContent = `${rec.classID}-${String(rec.studentID).padStart(2, '0')} ${rec.name || ''}${isDemo ? '（解密示範）' : ''}`;
+
+        const flags = rec.flags || [];
+        const badge = el('resStatusBadge');
+        if (flags.length === 0) {
+          badge.textContent = '全數正常核定';
+          badge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        } else {
+          badge.textContent = `已依規則修訂（${flags.length} 項標記）`;
+          badge.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40';
+        }
+
+        el('rawQuiz').textContent = `${rec.rawQuizRows} 次`;
+        el('rawGame').textContent = `${rec.rawGameRows} 局`;
+        el('rawAbility').textContent = `${rec.rawAbilityPoints}`;
+        el('rawTotal').textContent = `${rec.rawPlatformPoints}`;
+
+        el('diffBurst').textContent = rec.burstDropped > 0 ? `-${rec.burstDropped} 筆` : '0 筆';
+        el('diffInvalidGame').textContent = rec.invalidGamesDropped > 0 ? `-${rec.invalidGamesDropped} 局` : '0 局';
+        el('diffCap').textContent = rec.dailyCapTrimmed > 0 ? `-${rec.dailyCapTrimmed} 分` : '0 分';
+        const d = Number(rec.deltaPoints || 0);
+        el('diffDelta').textContent = d > 0 ? `+${d}` : `${d}`;
+
+        el('finalQuiz').textContent = `${rec.reconciledQuizTasks} 次`;
+        el('finalGame').textContent = `${rec.reconciledGameTasks} 局（+${rec.reconciledGamePoints} 分）`;
+        el('finalAbility').textContent = `${rec.reconciledAbilityPoints}`;
+        el('finalTotal').textContent = `${rec.reconciledPlatformPoints}`;
+
+        const descMap = {
+          BURST_SUBMIT: '系統偵測到短時間內重複點擊交卷，已自動去重並保留有效作答。',
+          INVALID_GAME_PURGED: '已剔除遊玩時長少於 10 秒或得分為 0 的無效遊戲對局。',
+          DAILY_CAP_TRIMMED: '已依單日能力分上限 600 分規則進行截斷核定。',
+          FAST_ANOMALY_REVIEW: '部分題目作答速度異常偏快，已標記供課堂抽查複核（目前未直接歸零）。',
+          MISMATCH_REVIEW: '原始匯總與清算結果落差較大，已同步留存稽核紀錄。'
+        };
+
+        if (flags.length === 0) {
+          el('flagsBox').innerHTML = '<strong class="text-emerald-700">核定說明：</strong>你的過往小測與遊戲紀錄均符合規範，無任何扣減項目。';
+        } else {
+          el('flagsBox').innerHTML = '<strong class="text-slate-800">本次清算規則說明：</strong><ul class="list-disc pl-5 mt-1 space-y-1">' +
+            flags.map((f) => `<li><span class="font-mono font-semibold text-slate-700">${f}</span>：${descMap[f] || '已依 P-1 規則核定。'}</li>`).join('') +
+            '</ul>';
+        }
+      }
+
+      el('unlockForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const classID = el('stuClass').value;
+        const studentID = el('stuNo').value.trim();
+        const verify = el('stuVerify').value.trim();
+        const status = el('statusMsg');
+
+        status.textContent = '1/2 正在連線 GAS 核對專屬密鑰...';
+        status.className = 'text-xs text-indigo-600 font-medium';
+
+        try {
+          const qs = new URLSearchParams({ action: 'get_reconcile_key', classID, studentID, verify });
+          const keyResp = await fetch(`${CONFIG.GAS_URL}?${qs.toString()}`);
+          const keyData = await keyResp.json();
+          if (!keyData.ok) {
+            throw new Error(keyData.error === 'VERIFY_FAILED' ? '姓名或驗證碼不符，請重新確認' :
+                            keyData.error === 'STUDENT_NOT_FOUND' ? '查無此班別座號的清算紀錄' : keyData.error);
+          }
+
+          status.textContent = '2/2 已取得專屬密鑰，正在解密 GitHub 靜態加密檔...';
+          const bundle = await fetchEncryptedBundle();
+          const encEntry = bundle.records && bundle.records[keyData.lookupHash];
+          if (!encEntry) throw new Error('加密檔中找不到對應的個人密文區塊');
+
+          const decrypted = await decryptAesGcm(keyData.aesKeyB64, encEntry.iv, encEntry.ct);
+          renderStudentRecord(decrypted, false);
+          status.textContent = '解鎖成功！以下為你的 1211 最終核定紀錄。';
+          status.className = 'text-xs text-emerald-700 font-semibold';
+        } catch (err) {
+          status.textContent = '解鎖失敗：' + err.message;
+          status.className = 'text-xs text-rose-600 font-semibold';
+        }
+      });
+
+      // 本地 Web Crypto AES-256-GCM 實測示範（即時加密再解密，驗證瀏覽器加解密流程）
+      el('btnDemoDecrypt').addEventListener('click', async () => {
+        const status = el('statusMsg');
+        try {
+          const demoObj = {
+            sid: '4C_99', classID: '4C', studentID: '99', name: '示範同學',
+            rawQuizRows: 12, reconciledQuizTasks: 4, burstDropped: 8,
+            rawGameRows: 10, reconciledGameTasks: 7, invalidGamesDropped: 3,
+            rawAbilityPoints: 420, reconciledAbilityPoints: 260, dailyCapTrimmed: 0,
+            reconciledGamePoints: 35, rawPlatformPoints: 455, reconciledPlatformPoints: 330,
+            deltaPoints: -125, flags: ['BURST_SUBMIT', 'INVALID_GAME_PURGED']
+          };
+          const rawKey = crypto.getRandomValues(new Uint8Array(32));
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const key = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+          const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(demoObj)));
+          const keyB64 = btoa(String.fromCharCode(...rawKey));
+          const ivB64 = btoa(String.fromCharCode(...iv));
+          const ctB64 = btoa(String.fromCharCode(...new Uint8Array(ct)));
+
+          const decrypted = await decryptAesGcm(keyB64, ivB64, ctB64);
+          renderStudentRecord(decrypted, true);
+          status.textContent = '已完成本地 AES-256-GCM 加解密測試（此為示範資料，上線後將自動連線 GAS）。';
+          status.className = 'text-xs text-indigo-700 font-medium';
+        } catch (err) {
+          status.textContent = '示範解密失敗：' + err.message;
+          status.className = 'text-xs text-rose-600 font-medium';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
