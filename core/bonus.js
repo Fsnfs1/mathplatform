@@ -39,6 +39,45 @@
     defaultCapScore: 60,
   };
 
+  // P0 Anti-F12-Farming Closure Guards (not exposed on window)
+  const _awardCooldownMap = {};
+  const _gameReportCooldownMap = {};
+  const PUSHED_KEYS_STORAGE = 'MP_V2_PUSHED_GAME_KEYS';
+
+  function _isDevToolsSuspect() {
+    try {
+      if (typeof window === 'undefined') return false;
+      const dw = Math.abs((window.outerWidth || 0) - (window.innerWidth || 0));
+      const dh = Math.abs((window.outerHeight || 0) - (window.innerHeight || 0));
+      return dw > 180 || dh > 180;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function _loadPushedKeys() {
+    return getLocalJson(PUSHED_KEYS_STORAGE, {});
+  }
+
+  function _savePushedKey(k) {
+    const map = _loadPushedKeys();
+    map[k] = Date.now();
+    const keys = Object.keys(map);
+    if (keys.length > 400) {
+      keys.sort((a, b) => (map[a] || 0) - (map[b] || 0));
+      keys.slice(0, keys.length - 300).forEach(oldK => { delete map[oldK]; });
+    }
+    setLocalJson(PUSHED_KEYS_STORAGE, map);
+  }
+
+  function _lockMethod(obj, prop) {
+    try {
+      if (obj && typeof obj[prop] === 'function') {
+        Object.defineProperty(obj, prop, { value: obj[prop], writable: false, configurable: false });
+      }
+    } catch (_) {}
+  }
+
   const POINTS_RULES = (CONFIG && CONFIG.pointsRules) || {
     practiceCorrect: 1,
     drillCorrect: 2,
@@ -262,14 +301,36 @@
     },
 
     awardPoints: function (sid, sourceType, customAmount, meta) {
+      const now = Date.now();
+      const cooldownKey = String(sid || '') + '|' + String(sourceType || '');
+      const lastTs = _awardCooldownMap[cooldownKey] || 0;
+      if (now - lastTs < 2500) {
+        return { awarded: 0, reason: 'rate_limited', balance: this.getBalance(sid) };
+      }
+
       const ledger = this.getLedger(sid);
       const today = getMacauDateParts().dateStr;
-      const baseAmount =
+      const oncePerDayTypes = { dailyLogin: true, gameTop10Daily: true, game1204Play: true };
+      if (oncePerDayTypes[sourceType]) {
+        const alreadyToday = ledger.entries.some(
+          e => !e.revoked && e.sourceType === sourceType && e.dateStr === today
+        );
+        if (alreadyToday) {
+          return { awarded: 0, reason: 'already_awarded_today', balance: this.getBalance(sid) };
+        }
+      }
+
+      const rawBase =
         typeof customAmount === 'number'
           ? customAmount
           : POINTS_RULES[sourceType] !== undefined
           ? POINTS_RULES[sourceType]
           : 1;
+      const baseAmount = Number.isFinite(rawBase) ? Math.min(50, Math.max(0, rawBase)) : 0;
+      if (baseAmount <= 0) {
+        return { awarded: 0, reason: 'invalid_amount', balance: this.getBalance(sid) };
+      }
+      _awardCooldownMap[cooldownKey] = now;
 
       // Enforce daily earn cap against point farming
       const earnedToday = ledger.entries
@@ -731,7 +792,23 @@
       const stu = p.student || this.getCurrentStudent();
       const sid = stu.classID + '_' + stu.studentID;
       const gameId = p.gameId || 'trig-ratio';
-      const durationMs = Math.max(1000, Number(p.durationMs || 15000));
+      const nowReport = Date.now();
+      const reportKey = sid + '|' + gameId;
+      if (nowReport - (_gameReportCooldownMap[reportKey] || 0) < 5000) {
+        return {
+          sid: sid,
+          gameId: gameId,
+          score: 0,
+          blocked: true,
+          reason: 'rate_limited',
+          inTop10: false,
+          top10: this.getTop10(gameId),
+          playtime: this.getPlaytimeStatus(sid),
+          bonus1204: null,
+        };
+      }
+      _gameReportCooldownMap[reportKey] = nowReport;
+      const durationMs = Math.min(660000, Math.max(1000, Number(p.durationMs || 15000)));
 
       let skipRecord = !!p.skipDurationRecord;
       if (!skipRecord && typeof window !== 'undefined' && window.parent && window.parent !== window) {
@@ -750,6 +827,15 @@
         durationMs: durationMs,
       });
 
+      const durSec = Math.max(1, durationMs / 1000);
+      const isAbsurdScore =
+        !Number.isFinite(finalScore) ||
+        finalScore < 0 ||
+        finalScore > 300000 ||
+        (finalScore > 500 && durationMs < 3000) ||
+        finalScore / durSec > 600;
+      const dtSuspect = _isDevToolsSuspect();
+
       const board = getLocalJson(this._boardKey(gameId), []);
       const newEntry = {
         sid: sid,
@@ -761,17 +847,21 @@
         durationMs: durationMs,
         dateStr: getMacauDateParts().dateStr,
         ts: Date.now(),
+        flagged: isAbsurdScore,
+        dtSuspect: dtSuspect,
       };
-      board.push(newEntry);
-      board.sort((a, b) => b.score - a.score || a.durationMs - b.durationMs);
-      setLocalJson(this._boardKey(gameId), board.slice(0, 500));
+      if (!isAbsurdScore) {
+        board.push(newEntry);
+        board.sort((a, b) => b.score - a.score || a.durationMs - b.durationMs);
+        setLocalJson(this._boardKey(gameId), board.slice(0, 500));
+      }
       // Upload to Google Form so every device sees it (all 1204 games leave a trace even at score 0)
       if (finalScore > 0 || p.recordZeroScore || gameId === 'drill3-4cd' || gameId === 'drill3-5bc') {
         this._postRemote(Object.assign({ gameId: gameId }, newEntry));
       }
       const top10 = this.getTop10(gameId);
 
-      const inTop10 = top10.some(item => item.sid === sid && item.score === finalScore && finalScore > 0);
+      const inTop10 = !isAbsurdScore && top10.some(item => item.sid === sid && item.score === finalScore && finalScore > 0);
       let awardRes = null;
       if (inTop10) {
         awardRes = PointsLedger.awardPoints(sid, 'gameTop10Daily', POINTS_RULES.gameTop10Daily, {
@@ -779,9 +869,11 @@
           score: finalScore,
         });
       }
-      Bonus1204Tracker.markGamePlayed(sid, gameId);
+      if (!isAbsurdScore) {
+        Bonus1204Tracker.markGamePlayed(sid, gameId);
+      }
       let bonus1204Status = null;
-      if (gameId === 'drill3-4cd' || gameId === 'drill3-5bc') {
+      if (!isAbsurdScore && (gameId === 'drill3-4cd' || gameId === 'drill3-5bc')) {
         const minQual = (CONFIG && CONFIG.bonus1204 && CONFIG.bonus1204.gameMinQualifyingScore) || 500;
         if (finalScore >= minQual && !inTop10) {
           awardRes = PointsLedger.awardPoints(sid, 'game1204Play', POINTS_RULES.game1204Play || 5, {
@@ -935,7 +1027,8 @@
         if (!formUrl || !f || typeof fetch !== 'function') return;
         const name = String(entry.name || '').replace(/\|/g, ' ');
         const dateID = 'GAME|' + entry.gameId + '|S:' + entry.score + '|D:' + entry.durationMs +
-          '|W:' + (entry.win ? 1 : 0) + '|T:' + entry.ts + '|N:' + name;
+          '|W:' + (entry.win ? 1 : 0) + '|T:' + entry.ts + '|N:' + name +
+          (entry.flagged ? '|F:1' : '') + (entry.dtSuspect ? '|DT:1' : '');
         const body = new URLSearchParams();
         body.set(f.classID, entry.classID);
         body.set(f.studentID, String(entry.studentID));
@@ -997,14 +1090,18 @@
           // Backfill local/offline leaderboard entries that are not yet in the cloud Sheet
           const gidsToCheck = ['trig-ratio', 'bash-nim', 'ring-nim', 'drill3-4cd', 'drill3-5bc'];
           if (gameId && gidsToCheck.indexOf(gameId) === -1) gidsToCheck.push(gameId);
+          const persistedPushed = _loadPushedKeys();
+          const nowMs = Date.now();
           gidsToCheck.forEach(function (gid) {
             const localList = getLocalJson(self._boardKey(gid), []);
             const allowZero = gid === 'drill3-4cd' || gid === 'drill3-5bc';
             (localList || []).forEach(function (r) {
-              if (!r || (!allowZero && Number(r.score || 0) <= 0) || !r.classID) return;
+              if (!r || r.flagged || (!allowZero && Number(r.score || 0) <= 0) || !r.classID) return;
+              if (nowMs - Number(r.ts || 0) > 86400000) return;
               const fullKey = gid + '|' + self._entryKey(r);
-              if (remoteKeys[fullKey] || self._pushedBoardKeys[fullKey]) return;
+              if (remoteKeys[fullKey] || self._pushedBoardKeys[fullKey] || persistedPushed[fullKey]) return;
               self._pushedBoardKeys[fullKey] = true;
+              _savePushedKey(fullKey);
               self._postRemote(Object.assign({ gameId: gid }, r));
             });
           });
@@ -1848,6 +1945,16 @@
       }).catch(function () { return self.getCatalogWithPricing(nowTs); });
     },
   };
+
+  try {
+    Object.freeze(POINTS_RULES);
+    Object.freeze(GameBridge);
+    _lockMethod(PointsLedger, 'awardPoints');
+    _lockMethod(PointsLedger, 'confirmPendingPoints');
+    _lockMethod(Bonus1204Tracker, 'recordGameScore');
+    _lockMethod(Bonus1204Tracker, 'recordDrillPoints');
+    _lockMethod(Drill1204TimeBridge, 'recordPlayDuration');
+  } catch (_) {}
 
   return {
     calculateQuizFinalScore: calculateQuizFinalScore,
