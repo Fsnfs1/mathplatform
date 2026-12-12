@@ -1,0 +1,228 @@
+/* ==========================================================================
+   新華 29 週年博弈遊戲：開局拋硬幣先手動畫 + 29/90/2/9/0「取0個」限時功能卡
+   ========================================================================== */
+
+.coin-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 160;
+    background: rgba(4, 10, 22, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+.coin-overlay.coin-mobile {
+    top: calc(var(--mgs-hud-h, 0px) + env(safe-area-inset-top, 0px));
+    padding: 16px;
+}
+.coin-card {
+    background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 75, 0.94));
+    border: 2.5px solid var(--accent, #FACC15);
+    border-radius: 24px;
+    padding: 26px 32px;
+    text-align: center;
+    box-shadow: 0 0 50px rgba(250, 204, 21, 0.28);
+    max-width: 420px;
+    width: 90%;
+    box-sizing: border-box;
+}
+.coin-overlay.coin-mobile .coin-card {
+    border-radius: 20px;
+    padding: 20px 22px;
+    max-width: 340px;
+    width: 92%;
+}
+.coin-title {
+    font-size: clamp(1.15rem, 2.4vw, 1.65rem);
+    font-weight: 800;
+    color: var(--accent, #FACC15);
+    margin: 0 0 16px 0;
+}
+.coin-overlay.coin-mobile .coin-title {
+    font-size: clamp(1.05rem, 4.4vw, 1.35rem);
+    margin-bottom: 12px;
+}
+.coin-stage {
+    perspective: 900px;
+    width: 128px;
+    height: 128px;
+    margin: 12px auto 20px auto;
+}
+.coin-overlay.coin-mobile .coin-stage {
+    width: 106px;
+    height: 106px;
+    margin: 10px auto 16px auto;
+}
+.coin-3d {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+}
+.coin-3d.flip-player {
+    animation: coinFlipPlayer 1.45s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+.coin-3d.flip-ai {
+    animation: coinFlipAI 1.45s cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+.coin-face {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.45), 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+.coin-front {
+    background: radial-gradient(circle at 30% 28%, #FEF08A 0%, #F59E0B 58%, #B45309 100%);
+    border: 5px solid #FFFBEB;
+    color: #451A03;
+}
+.coin-back {
+    background: radial-gradient(circle at 30% 28%, #F3E8FF 0%, #9333EA 58%, #581C87 100%);
+    border: 5px solid #FDE68A;
+    color: #FFFBEB;
+    transform: rotateY(180deg);
+}
+.coin-emoji {
+    font-size: 2.4rem;
+    line-height: 1;
+    margin-bottom: 4px;
+}
+.coin-overlay.coin-mobile .coin-emoji {
+    font-size: 2rem;
+}
+.coin-label {
+    font-size: 0.98rem;
+    letter-spacing: 1px;
+}
+.coin-overlay.coin-mobile .coin-label {
+    font-size: 0.86rem;
+}
+.coin-result {
+    font-size: clamp(1.05rem, 2.2vw, 1.4rem);
+    font-weight: 800;
+    min-height: 1.7em;
+    color: #FDE68A;
+}
+.coin-overlay.coin-mobile .coin-result {
+    font-size: clamp(0.98rem, 4.2vw, 1.18rem);
+}
+.coin-sub {
+    font-size: 0.84rem;
+    color: #94A3B8;
+    margin-top: 8px;
+}
+.coin-overlay.coin-mobile .coin-sub {
+    font-size: 0.78rem;
+    margin-top: 6px;
+}
+@keyframes coinFlipPlayer {
+    0% { transform: translateY(0) rotateY(0deg) scale(1); }
+    35% { transform: translateY(-72px) rotateY(720deg) scale(1.18); }
+    70% { transform: translateY(-24px) rotateY(1440deg) scale(1.07); }
+    100% { transform: translateY(0) rotateY(1800deg) scale(1); }
+}
+@keyframes coinFlipAI {
+    0% { transform: translateY(0) rotateY(0deg) scale(1); }
+    35% { transform: translateY(-72px) rotateY(810deg) scale(1.18); }
+    70% { transform: translateY(-24px) rotateY(1530deg) scale(1.07); }
+    100% { transform: translateY(0) rotateY(1980deg) scale(1); }
+}
+
+/* 校慶彩蛋「取0個（不取）」限時 10 秒功能卡 */
+.zero-card-wrap {
+    width: 100%;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+    animation: zeroCardIn 0.35s ease-out;
+}
+.zero-card-btn {
+    width: 100%;
+    box-sizing: border-box;
+    background: linear-gradient(135deg, rgba(185, 28, 28, 0.94), rgba(217, 119, 6, 0.94));
+    border: 2.5px solid #FACC15;
+    border-radius: 14px;
+    padding: 9px 12px;
+    color: #FFFBEB;
+    cursor: pointer;
+    text-align: left;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 0 22px rgba(250, 204, 21, 0.45);
+    transition: transform 0.15s, box-shadow 0.15s;
+    touch-action: manipulation;
+}
+.zero-card-btn:hover {
+    transform: scale(1.015);
+    box-shadow: 0 0 30px rgba(250, 204, 21, 0.7);
+}
+.zero-card-btn:active {
+    transform: scale(0.97);
+}
+.zero-card-btn.urgent {
+    border-color: #FCA5A5;
+    animation: zeroPulseUrgent 0.55s infinite alternate;
+}
+.zero-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: #FEF08A;
+    font-weight: 800;
+}
+.zero-card-timer {
+    background: rgba(0, 0, 0, 0.45);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.86rem;
+    color: #FACC15;
+    white-space: nowrap;
+}
+.zero-card-btn.urgent .zero-card-timer {
+    color: #FCA5A5;
+}
+.zero-card-main {
+    font-size: clamp(0.92rem, 1.8vw, 1.15rem);
+    font-weight: 900;
+    margin: 4px 0 6px 0;
+    color: #FFFFFF;
+}
+.zero-card-bar-bg {
+    width: 100%;
+    height: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.zero-card-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #FEF08A, #34D399);
+    transition: width 0.95s linear;
+    border-radius: 999px;
+}
+.zero-card-btn.urgent .zero-card-bar-fill {
+    background: linear-gradient(90deg, #FCA5A5, #EF4444);
+}
+@keyframes zeroCardIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.94); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes zeroPulseUrgent {
+    from { box-shadow: 0 0 12px rgba(239, 68, 68, 0.55); }
+    to { box-shadow: 0 0 26px rgba(239, 68, 68, 0.95); }
+}
