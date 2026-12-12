@@ -13,6 +13,7 @@
     <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
     <link rel="stylesheet" href="./mobile-shell.css">
     <link rel="stylesheet" href="./net-pvp.css?v=20261205c">
+    <link rel="stylesheet" href="./ai-fairness-card.css?v=20261211a">
 
     <style>
         :root {
@@ -505,7 +506,8 @@
                 <li>每次必須點選一條禮柱操作（可點禮柱或下方編號）。</li>
                 <li>只能選擇 <strong style="color: var(--accent);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--accent);">「拿走整條柱的全部」</strong>。</li>
                 <li><strong style="color: #FB7185;">拿到全場最後一個光環的玩家獲勝！</strong></li>
-                <li>系統將隨機擲硬幣決定誰先手。</li>
+                <li>開局將進行<strong style="color: var(--accent);">「拋硬幣」</strong>動畫，公平決定由你或 AI 導師先手。</li>
+            <li><strong style="color: #FACC15;">校慶彩蛋功能卡：</strong>對局中剩餘數量出現含 <strong>29、90、2、9、0</strong> 的數字時，限時 <strong>10 秒</strong>獎勵【取 0 個（不取）】功能卡（每局僅出現 1 次，逾時即消失）。</li>
                 <li><strong style="color: #C084FC;">警告：AI 導師採用無死角必勝邏輯。</strong>戰勝它即可解鎖校慶獲獎珍藏！</li>
             </ul>
         </div>
@@ -556,6 +558,7 @@
 <script src="../core/bonus.js?v=20261114e"></script>
 <script src="./mobile-shell.js?v=20261114e"></script>
 <script src="./net-pvp.js?v=20261205c"></script>
+<script src="./ai-fairness-card.js?v=20261211a"></script>
 <script>
     const GAME_ID = "ring-nim";
 
@@ -798,7 +801,35 @@
         if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
         if (endTimerId !== null) { clearTimeout(endTimerId); endTimerId = null; }
         if (errorFlashTimerId !== null) { clearTimeout(errorFlashTimerId); errorFlashTimerId = null; }
+        if (typeof fairnessCtrl !== 'undefined' && fairnessCtrl) fairnessCtrl.clearTimers();
     }
+
+    const fairnessCtrl = window.AIFairnessCard ? window.AIFairnessCard.createController({
+        isMobile: true,
+        remLabel: '剩餘套圈',
+        soundManager: SoundManager,
+        isMuted: isMuted,
+        getRemaining: () => columns.reduce((a, b) => a + b, 0),
+        canTrigger: () => !isPvpMode && !pvpPaused && gameState === 'PLAYING' && currentTurn === 'player',
+        isRoundAlive: () => gameState === 'PLAYING' && !isPvpMode && currentTurn === 'player',
+        isPaused: () => pvpPaused,
+        onUIUpdate: () => updateUI(),
+        onFloat: (text, color) => showFloatingText(text, color),
+        onUseZeroCard: () => {
+            const myRound = roundId;
+            selectedCol = -1;
+            if (typeof createRipple === 'function') createRipple(cssWidth / 2, cssHeight / 2);
+            currentTurn = 'ai';
+            updateUI();
+            aiTimerId = setTimeout(() => {
+                aiTimerId = null;
+                if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                aiLogic();
+            }, (Math.random() * 700 + 700));
+        }
+    }) : null;
+    function isCoinTossPending() { return !!(fairnessCtrl && fairnessCtrl.isCoinPending()); }
+
 
     function haltRound() {
         roundId++;
@@ -900,7 +931,7 @@
         if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) {
             return;
         }
-        isPvpMode = false; pvpDrawPending = false; pvpPaused = false;
+        isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll();
 
         roundId++;
         clearAllTimers();
@@ -941,19 +972,27 @@
 
         updateUI();
         adaptCanvas();
-        if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
-
-        if (currentTurn === "ai" && !pvpPaused && !isPvpMode) {
-            aiTimerId = setTimeout(() => {
-                aiTimerId = null;
-                if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
-                aiLogic();
-            }, 1400);
-        }
+        const beginAfterCoin = () => {
+            if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+            _roundStartTs = Date.now();
+            updateUI();
+            if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
+            if (currentTurn === "ai") {
+                aiTimerId = setTimeout(() => {
+                    aiTimerId = null;
+                    if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+                    aiLogic();
+                }, 1000);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
+            }
+        };
+        if (fairnessCtrl) fairnessCtrl.runCoinToss(currentTurn, currentPlayer, beginAfterCoin);
+        else beginAfterCoin();
     }
 
     function selectPillar(colIdx) {
-        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending) return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending || isCoinTossPending()) return;
         if (colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
         selectedCol = colIdx;
         const m = getSceneMetrics();
@@ -973,7 +1012,7 @@
             pill.type = "button";
             pill.className = "pillar-pill" + (i === selectedCol ? " active-pillar" : "");
             pill.setAttribute("data-pillar-col", String(i));
-            pill.disabled = (currentTurn !== "player" || pvpDrawPending || columns[i] <= 0);
+            pill.disabled = (isCoinTossPending() || currentTurn !== "player" || pvpDrawPending || columns[i] <= 0);
             pill.innerHTML = `柱 ${i + 1} <span class="pill-count">(${columns[i]})</span>`;
             pill.onclick = () => selectPillar(i);
             pillsEl.appendChild(pill);
@@ -981,7 +1020,7 @@
 
         grid.innerHTML = "";
 
-        if (currentTurn !== "player" || pvpDrawPending || selectedCol === -1 || columns[selectedCol] <= 0) {
+        if (isCoinTossPending() || currentTurn !== "player" || pvpDrawPending || selectedCol === -1 || columns[selectedCol] <= 0) {
             hint.style.display = "block";
             if (isPvpMode && pvpDrawPending) hint.innerText = "正在抽籤決定先手...";
             else if (currentTurn !== "player") hint.innerText = isPvpMode ? `等待對手（${pvpOppCode}）操作...` : "等待 AI 操作...";
@@ -1031,7 +1070,13 @@
         const turnDisplay = document.getElementById("turn-display");
         const fZone = document.getElementById("formula-zone");
 
-        if (currentTurn === "player") {
+        if (isCoinTossPending()) {
+            turnDisplay.innerText = "🪙 拋硬幣決定先手中...";
+            turnDisplay.style.color = "var(--accent)";
+            remDisplay.className = "rem-box";
+            fZone.classList.add("locked");
+            selectedCol = -1;
+        } else if (currentTurn === "player") {
             turnDisplay.innerText = isPvpMode ? `🟢 輪到你了（${pvpMyCode}）！` : `🟢 輪到你了，${currentPlayer}！`;
             turnDisplay.style.color = "var(--success)";
             remDisplay.className = "rem-box";
@@ -1187,7 +1232,7 @@
 
     function onPointerUp(e) {
         if (e.target !== canvas) return;
-        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending) return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending || isCoinTossPending()) return;
         const pos = getCanvasCoords(e.clientX, e.clientY);
         const m = getSceneMetrics();
 
@@ -1279,6 +1324,8 @@
                     if (myRound !== roundId || gameState !== "PLAYING") return;
                     aiLogic();
                 }, Math.random() * 700 + 700);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
             }
         }
     }
@@ -1424,7 +1471,8 @@
     }
 
     function playerRingTake(colIdx, type) {
-        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused) return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || isCoinTossPending()) return;
+        if (!isPvpMode && fairnessCtrl) fairnessCtrl.dismissCard();
         if (!isPvpMode) {
             executeTake(colIdx, type, true);
             return;
@@ -1504,18 +1552,19 @@
                 }
             },
             onOpponentLeft: function () {
-                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; clearPvpTurnTimer();
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
                 showFloatingText('對手已離開對戰', '#FACC15');
                 returnToMenu();
             },
             onExitToSinglePlayer: function () {
-                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; clearPvpTurnTimer();
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
                 returnToMenu();
             }
         });
     }
 
     function startRingPvpMatch(cfg) {
+        if (fairnessCtrl) fairnessCtrl.resetAll();
         if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) return;
         roundId++;
         clearAllTimers();
