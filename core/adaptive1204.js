@@ -470,11 +470,61 @@
     return { action: 'none', swapped: 0 };
   }
 
+  const _evalCooldownBySid = {};
+
+  function _getLastEvalTs(key) {
+    const mem = _evalCooldownBySid[key] || 0;
+    let sess = 0;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sess = Number(sessionStorage.getItem('MP_1204_EVAL_' + key) || 0);
+      }
+    } catch (_) {}
+    return Math.max(mem, sess);
+  }
+
+  function _setLastEvalTs(key, ts) {
+    _evalCooldownBySid[key] = ts;
+    try {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem('MP_1204_EVAL_' + key, String(ts));
+      }
+    } catch (_) {}
+  }
+
   function evaluateSession(sid, bankId, sessionRecords, meta) {
     const records = Array.isArray(sessionRecords) ? sessionRecords : [];
     const info = meta || {};
     const st = getState(sid, bankId);
     const today = getMacauDateStr();
+    const evalKey = String(sid || '') + '|' + String(bankId || '');
+    const nowEval = Date.now();
+    if (nowEval - _getLastEvalTs(evalKey) < 15000) {
+      return {
+        sid: sid,
+        bankId: bankId,
+        blocked: true,
+        reason: 'cooldown_active',
+        totalPoints: 0,
+        cumulativeAbilityPoints: st.abilityPoints,
+        cumulativeGrowthPoints: st.growthPoints,
+      };
+    }
+    const rawElapsedSum = records.reduce(function (acc, r) {
+      return acc + Math.max(0, Number((r && r.elapsedSec) || 0));
+    }, 0);
+    if (records.length > 0 && rawElapsedSum < Math.max(3, records.length * 1.2)) {
+      return {
+        sid: sid,
+        bankId: bankId,
+        blocked: true,
+        reason: 'invalid_timing',
+        totalPoints: 0,
+        cumulativeAbilityPoints: st.abilityPoints,
+        cumulativeGrowthPoints: st.growthPoints,
+      };
+    }
+    _setLastEvalTs(evalKey, nowEval);
     const nextSessionIdx = (st.sessionCount || 0) + 1;
     const wasDiagnostic = st.currentTier === null || st.sessionCount === 0;
     const prevTier = st.currentTier || 3;
@@ -823,7 +873,13 @@
       .catch(function () { return getDualLeaderboards(bankId); });
   }
 
-  return {
+  try {
+    Object.freeze(LEVEL_SPECS);
+    Object.freeze(TIER_QUOTAS);
+    Object.freeze(DIAGNOSTIC_QUOTAS);
+  } catch (_) {}
+
+  const _api = {
     LEVEL_SPECS: LEVEL_SPECS,
     TIER_QUOTAS: TIER_QUOTAS,
     DIAGNOSTIC_QUOTAS: DIAGNOSTIC_QUOTAS,
@@ -835,4 +891,10 @@
     getDualLeaderboards: getDualLeaderboards,
     syncRemoteLeaderboards: syncRemoteLeaderboards,
   };
+  try {
+    ['evaluateSession', 'applyInSessionGuardrail', 'buildSessionQuestions'].forEach(function (fn) {
+      Object.defineProperty(_api, fn, { value: _api[fn], writable: false, configurable: false });
+    });
+  } catch (_) {}
+  return _api;
 });
