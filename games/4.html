@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="套圈博弈">
+    
+    <title>新華 29 週年 · 數韻禮柱疊環（高級套圈博弈）</title>
+    <link rel="stylesheet" href="./net-pvp.css?v=20261205c">
+    <link rel="stylesheet" href="./ai-fairness-card.css?v=20261211a">
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+
+    <style>
+        :root {
+            --primary: #B91C1C; --success: #10B981; --danger: #EF4444;
+            --dark: #071426; --light: #FFFBEB; --accent: #FACC15;
+            --glowing-cyan: #FDE68A; --ai-color: #C084FC;
+        }
+
+        html { font-size: 16px; transition: background-color 0.3s ease-out; }
+        html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+        body { font-family: 'Segoe UI', "PingFang TC", "Microsoft JhengHei", sans-serif; background: radial-gradient(circle at 30% 20%, #172554 0%, #071426 70%); color: var(--light); user-select: none; touch-action: none; }
+
+        .game-wrapper { display: flex; width: 100%; height: 100%; overflow: hidden; }
+
+        .geometry-pane { position: relative; flex: 2; height: 100%; border-right: 4px solid #334155; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; cursor: crosshair;}
+        .viz-layer { flex: 1; min-height: 0; width: 100%; position: relative; }
+
+        #main-canvas, #particle-canvas, #ripple-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+        #particle-canvas { z-index: 2; pointer-events: none; }
+        #ripple-canvas { z-index: 3; pointer-events: none; }
+
+        .q-floating-header { 
+            position: absolute; top: 30px; left: 50%; transform: translateX(-50%);
+            width: 95%; z-index: 10; display: flex; flex-direction: column; 
+            align-items: center; pointer-events: none; 
+        }
+        
+        .question-stem { 
+            font-size: clamp(1.2rem, 2.5vw, 1.8rem); font-weight: bold; 
+            background: rgba(15, 23, 42, 0.9); padding: 10px 30px; 
+            border-radius: 12px; border: 2px solid #475569; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4); color: var(--accent); text-align: center;
+        }
+        
+        .instruction-text { 
+            font-size: clamp(1rem, 2vw, 1.3rem); color: var(--light); margin-top: 5px; 
+            font-weight: bold; padding: 6px 20px; background: rgba(0,0,0,0.75); 
+            border-radius: 8px; text-align: center;
+        }
+
+        .info-pane { flex: 1; height: 100%; background: radial-gradient(circle at top right, #1f2937 0%, #030712 100%); display: flex; flex-direction: column; padding: 3%; box-sizing: border-box; justify-content: flex-start; align-items: stretch; border-left: 2px solid #1f2937; z-index: 10; overflow-y: auto; }
+
+        .info-card { background: rgba(255,255,255,0.03); border: 3px solid #334155; border-radius: 20px; padding: 20px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.4); margin-bottom: 20px;}
+        .player-info { font-size: clamp(1.2rem, 1.8vw, 1.8rem); color: var(--glowing-cyan); margin-bottom: 10px; font-weight: bold; }
+        .rem-label { font-size: 1.2rem; color: #64748B; }
+        
+        .rem-box { font-size: clamp(3rem, 5vw, 5rem); color: var(--success); font-weight: bold; font-family: monospace; text-shadow: 0 0 20px rgba(16,185,129,0.5); margin: 10px 0;}
+        .rem-box.ai-turn { color: var(--ai-color); text-shadow: 0 0 20px rgba(168,85,247,0.5); }
+
+        .formula-zone { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; background: rgba(0,0,0,0.2); border-radius: 20px; border: 4px solid var(--primary); padding: 5%; box-shadow: 0 0 40px rgba(59, 130, 246, 0.2); transition: filter 0.3s; box-sizing: border-box; }
+        .formula-zone.locked { filter: grayscale(100%) opacity(0.3); pointer-events: none;}
+        .formula-title { font-size: clamp(1.3rem, 2.5vw, 2rem); color: #94A3B8; margin-top: 0; margin-bottom: 20px; letter-spacing: 2px;}
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            width: 100%;
+        }
+
+        .take-btn {
+            background: rgba(15, 23, 42, 0.8); border: 3px solid #475569; color: var(--light);
+            padding: 15px 10px; border-radius: 12px; font-size: clamp(1.2rem, 2vw, 1.5rem);
+            font-weight: bold; cursor: pointer; transition: all 0.2s;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .take-btn:hover { border-color: var(--primary); background: rgba(59, 130, 246, 0.2); transform: scale(1.05); }
+        .take-btn:active { transform: scale(0.95); }
+
+        @keyframes bgShake { 0% { transform: translate(0,0); } 20% { transform: translate(-15px, 10px) rotate(-1deg); } 40% { transform: translate(15px, -10px) rotate(1deg); } 60% { transform: translate(-15px, -10px) rotate(-1deg); } 80% { transform: translate(15px, 10px) rotate(1deg); } 100% { transform: translate(0,0); } }
+        @keyframes pulseRank { from { transform: scale(1); } to { transform: scale(1.03); } }
+        .main-error { animation: bgShake 0.35s ease-in-out both; border-right: 15px solid var(--danger) !important; box-shadow: inset 0 0 250px rgba(239,68,68,0.7) !important; }
+        .main-success { border-right: 15px solid var(--success); box-shadow: inset 0 0 150px rgba(16,185,129,0.3); transition: all 0.3s; }
+
+        .overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(7, 11, 20, 0.95); display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(10px); overflow-y: auto; padding: 14px 12px; box-sizing: border-box; }
+        .hidden { display: none !important; }
+        @media (max-height: 760px) {
+            .overlay { justify-content: flex-start; padding-top: 46px; }
+            #start-screen h1 { font-size: clamp(1.5rem, 4vw, 2.6rem) !important; }
+            #start-screen p { font-size: clamp(0.9rem, 1.8vw, 1.15rem) !important; margin-top: 4px !important; }
+            #start-screen ul { font-size: clamp(0.82rem, 1.4vw, 0.96rem) !important; line-height: 1.38 !important; margin: 4px 0 !important; }
+            #start-screen > div { margin-top: 10px !important; padding: 10px 14px !important; }
+            .player-input { padding: 10px 14px; font-size: 1rem; }
+            .mega-btn { padding: 10px 18px; font-size: 1.05rem; }
+        }
+
+        .player-input { font-size: clamp(1rem, 2vw, 1.5rem); padding: 15px 20px; border-radius: 15px; border: 4px solid #475569; background: rgba(15,23,42,0.8); color: var(--light); text-align: center; outline: none; }
+        .player-input:focus { border-color: var(--primary); box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); }
+        .mega-btn { font-size: clamp(1.2rem, 2.5vw, 1.5rem); padding: 12px 24px; background: var(--primary); color: white; border: none; border-radius: 15px; cursor: pointer; box-shadow: 0 10px 25px rgba(37, 99, 235, 0.4); transition: all 0.2s; white-space: nowrap; outline: none; }
+        .mega-btn:hover, .mega-btn:active { transform: scale(1.05) translateY(-2px); background: #1D4ED8; }
+
+        .ritual-text { position: absolute; font-size: clamp(3rem, 6vw, 6rem); font-weight: bold; font-style: italic; opacity: 0; z-index: 50; text-shadow: 0 0 30px rgba(0,0,0,0.9); pointer-events: none; }
+        @keyframes flyUp { 0% { opacity: 1; transform: translateY(40px) scale(0.5); } 20% { opacity: 1; transform: translateY(0) scale(1.2); } 80% { opacity: 1; transform: translateY(-100px) scale(1); } 100% { opacity: 0; transform: translateY(-150px) scale(0.8); } }
+
+        .fullscreen-btn { position: fixed; top: 10px; right: 10px; background: rgba(15, 23, 42, 0.8); border: 2px solid #475569; color: var(--light); padding: 8px 16px; border-radius: 10px; cursor: pointer; font-size: clamp(0.9rem, 1.5vw, 1.2rem); font-weight: bold; z-index: 1000; transition: all 0.2s; }
+        .fullscreen-btn:hover { border-color: var(--accent); color: var(--accent); transform: scale(1.05); }
+
+        .controls-top-left { position: fixed; top: 10px; left: 10px; z-index: 1000; display: flex; gap: 10px; }
+        .layout-btn { background: rgba(15, 23, 42, 0.8); border: 2px solid #475569; color: var(--light); padding: 8px 16px; border-radius: 10px; cursor: pointer; font-size: clamp(0.9rem, 1.5vw, 1.2rem); font-weight: bold; transition: all 0.2s; }
+        .layout-btn.active-layout { border-color: var(--accent); color: var(--accent); }
+
+        @media (max-width: 1024px), (max-height: 650px) {
+            .controls-top-left { top: 8px; left: 8px; gap: 6px; }
+            .layout-btn, .fullscreen-btn { padding: 5px 10px; font-size: 0.85rem; border-radius: 8px; }
+            .fullscreen-btn { top: 8px; right: 8px; }
+            .q-floating-header { top: 44px; }
+            .info-pane { padding: 44px 12px 10px; }
+            .info-card { padding: 8px 10px; margin-bottom: 8px; border-radius: 14px; border-width: 2px; }
+            .player-info { font-size: clamp(0.95rem, 1.6vw, 1.25rem); margin-bottom: 4px; }
+            .rem-label { font-size: 0.85rem; }
+            .rem-box { font-size: clamp(1.8rem, 3.6vw, 2.8rem); margin: 2px 0; }
+            .formula-zone { padding: 8px 10px; border-radius: 14px; border-width: 3px; }
+            .formula-title { font-size: clamp(1rem, 1.8vw, 1.35rem); margin-bottom: 6px; }
+            .action-grid { gap: 8px; }
+            .take-btn { padding: 10px 8px; font-size: clamp(1rem, 1.8vw, 1.3rem); border-width: 2px; }
+        }
+
+        .game-wrapper.portrait { flex-direction: column; }
+        .game-wrapper.portrait .geometry-pane { flex: 1.4; border-right: none; border-bottom: 4px solid #334155; width: 100%; position: relative; }
+        .game-wrapper.portrait .info-pane { flex: 1; border-left: none; width: 100%; padding: 10px 14px; overflow-y: auto; }
+        .game-wrapper.portrait .q-floating-header { top: 44px; }
+        .game-wrapper.portrait .question-stem { padding: 5px 18px; font-size: clamp(1rem, 2.2vw, 1.35rem); }
+        .game-wrapper.portrait .instruction-text { padding: 4px 14px; font-size: clamp(0.85rem, 1.8vw, 1.05rem); margin-top: 4px; }
+        .game-wrapper.portrait #stats-card {
+            display: flex; flex-direction: row; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 6px 14px; margin: 0; border-radius: 0; border: none;
+            border-top: 1px solid #334155; background: rgba(15, 23, 42, 0.92); box-shadow: none; flex-shrink: 0;
+        }
+        .game-wrapper.portrait #stats-card .player-info { margin: 0; font-size: clamp(0.95rem, 2vw, 1.2rem); text-align: left; }
+        .game-wrapper.portrait #stats-card .rem-label { font-size: 0.85rem; margin-left: auto; }
+        .game-wrapper.portrait #stats-card .rem-box { font-size: clamp(1.3rem, 3vw, 1.8rem); margin: 0; }
+        .game-wrapper.portrait .formula-zone { padding: 8px 12px; }
+        .game-wrapper.portrait .formula-title { margin-bottom: 6px; font-size: 1.05rem; }
+        .game-wrapper.portrait .take-btn { padding: 10px 8px; font-size: clamp(1rem, 2vw, 1.25rem); }
+    </style>
+</head>
+<body>
+
+<div class="controls-top-left">
+    <button id="btn-return" class="layout-btn hidden" style="background: rgba(239, 68, 68, 0.8); border-color: #B91C1C;" onclick="returnToMenu()">🏠 返回</button>
+    <button id="btn-portrait" class="layout-btn" onclick="setLayout('portrait')">📱 竪屏</button>
+    <button id="btn-landscape" class="layout-btn" onclick="setLayout('landscape')">💻 橫屏</button>
+</div>
+
+<div id="start-screen" class="overlay">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;padding:6px 18px;border-radius:999px;background:rgba(159,18,57,0.28);border:1.5px solid rgba(250,204,21,0.55);">
+        <img src="../anniversary29/assets/sunwah_logo.png" alt="澳門新華學校" style="height:32px;width:auto;background:#FFFBEB;padding:2px 6px;border-radius:6px;" onerror="this.style.display='none'">
+        <span style="color:#FDE68A;font-weight:800;letter-spacing:1.2px;font-size:clamp(0.85rem,1.5vw,1.05rem);">澳門新華學校 29 週年校慶暨長征勝利 90 週年特別版</span>
+    </div>
+    <h1 style="font-size: clamp(2.2rem, 5.2vw, 4.2rem); margin: 4px 0 0 0; text-shadow: 0 0 40px rgba(250,204,21,0.45); color: var(--accent); text-align: center;">🏛️ 數韻禮柱疊環 🏛️</h1>
+    <p style="font-size: clamp(1.1rem, 2.2vw, 1.6rem); color: #FDE68A; margin-top: 8px; font-weight: bold; text-align: center;">新華 29 週年 · 高級博弈 (Sprague-Grundy)</p>
+
+    <div style="background: rgba(15, 23, 42, 0.85); border: 2px solid var(--accent); border-radius: 15px; padding: 18px; margin-top: 16px; max-width: 600px; width: 85%; text-align: left; color: var(--light);">
+        <h3 style="color: var(--accent); margin-top: 0; text-align: center;">📜 校慶禮柱規則</h3>
+        <ul style="font-size: clamp(0.95rem, 1.8vw, 1.15rem); line-height: 1.55;">
+            <li>校慶禮台設有 <strong style="color: var(--success);"><i>n</i> 條榮譽禮柱</strong>，第 <i>n</i> 柱疊有 <i>n</i> 枚光環。</li>
+            <li>每次必須點選一條禮柱操作。</li>
+            <li>只能選擇 <strong style="color: var(--accent);">「拿取最上方 1 個」</strong> 或 <strong style="color: var(--accent);">「拿走整條柱的全部」</strong>。</li>
+            <li><strong style="color: #FB7185;">取走全場最後一個光環者即贏得校慶禮讚！</strong></li>
+            <li>開局將進行<strong style="color: var(--accent);">「拋硬幣」</strong>動畫，公平決定由你或 AI 導師先手。</li>
+            <li><strong style="color: #FACC15;">校慶彩蛋功能卡：</strong>對局中剩餘數量出現含 <strong>29、90、2、9、0</strong> 的數字時，限時 <strong>10 秒</strong>獎勵【取 0 個（不取）】功能卡（每局僅出現 1 次，逾時即消失）。</li>
+            <li><strong style="color: #C084FC;">警告：AI 導師採用 Sprague-Grundy 必勝邏輯。</strong>戰勝它即可解鎖校慶獲獎珍藏影像！</li>
+        </ul>
+    </div>
+
+    <div style="display: flex; flex-direction: row; justify-content: center; align-items: stretch; gap: 10px; margin-top: 24px; width: 85%; max-width: 500px; position: relative; z-index: 20;">
+        <input type="text" id="player-name" class="player-input" placeholder="輸入挑戰者代號..." autocomplete="off" maxlength="12" style="flex: 1; width: 0; min-width: 100px;">
+        <button class="mega-btn" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()" style="margin: 0; background: linear-gradient(135deg, #BE123C, #D97706);">🚀 挑戰確認</button>
+    </div>
+</div>
+
+<div class="game-wrapper hidden" id="main-wrapper">
+    <div class="geometry-pane" id="geometry-pane">
+        <div class="q-floating-header">
+            <div class="question-stem" id="question-text">載入中...</div>
+            <div class="instruction-text" id="instruction">點選一條柱子</div>
+        </div>
+        <div class="viz-layer" id="viz-layer">
+            <div id="three-stage" style="position:absolute;inset:0;z-index:0;pointer-events:none;"></div>
+            <canvas id="main-canvas"></canvas>
+            <canvas id="particle-canvas"></canvas>
+            <canvas id="ripple-canvas"></canvas>
+        </div>
+    </div>
+
+    <div class="info-pane" id="right-pane">
+        <div class="info-card" id="stats-card">
+            <div class="player-info" id="turn-display">輪到誰？</div>
+            <div class="rem-label">剩餘套圈</div>
+            <div class="rem-box" id="rem-display">0</div>
+        </div>
+
+        <div class="formula-zone" id="formula-zone">
+            <h3 class="formula-title">執行動作</h3>
+            <div id="selection-hint" style="color: var(--accent); margin-bottom: 15px; font-weight: bold;">請先點擊畫面中的柱子</div>
+            <div class="action-grid" id="action-grid">
+                <!-- 按鈕會由 JS 動態生成 -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<button id="fullscreen-toggle" class="fullscreen-btn hidden" onclick="toggleFullScreen()">退出全屏 ⛶</button>
+
+<script src="../core/config.js"></script>
+<script src="../core/bonus.js"></script>
+<script src="./net-pvp.js?v=20261205c"></script>
+<script src="./ai-fairness-card.js?v=20261211a"></script>
+<script>
+    // ==========================================
+    // 音效與視覺特效引擎 (繼承自原版)
+    // ==========================================
+    const SoundManager = {
+        ctx: null, _sfxGain: null, _bgmGain: null, _bgmTimer: null, _bgmBeat: 0,
+        init() {
+            if (!this.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext || window.mozAudioContext;
+                try { if (AC) this.ctx = new AC(); } catch (e) { this.ctx = null; }
+            }
+            if (!this.ctx) return;
+            if (this.ctx.state === 'suspended') this.ctx.resume().catch(function () {});
+            if (!this._sfxGain) { this._sfxGain = this.ctx.createGain(); this._sfxGain.gain.value = 0.8; this._sfxGain.connect(this.ctx.destination); }
+            if (!this._bgmGain) { this._bgmGain = this.ctx.createGain(); this._bgmGain.gain.value = 0.15; this._bgmGain.connect(this.ctx.destination); }
+        },
+        _connectToSFX(fromNode) {
+            if (!this.ctx || !this._sfxGain) return;
+            fromNode.connect(this._sfxGain);
+        },
+        startBGM() {
+            this.init(); if (!this.ctx || this._bgmTimer != null) return;
+            const self = this; const ac = this.ctx; const chords = [[130.81, 164.81, 196.0], [116.54, 146.83, 174.61], [98.0, 123.47, 146.83], [110.0, 138.59, 164.81]];
+            this._bgmBeat = 0;
+            this._bgmTimer = setInterval(function () {
+                if (gameState === 'GAMEOVER') { self.stopBGM(); return; }
+                const t = ac.currentTime; const beat = self._bgmBeat++; const chord = chords[Math.floor(beat / 8) % chords.length];
+                if (beat % 2 === 0) {
+                    const o = ac.createOscillator(); const g = ac.createGain(); const filt = ac.createBiquadFilter();
+                    filt.type = 'lowpass'; filt.frequency.setValueAtTime(300, t); o.type = 'triangle'; o.frequency.setValueAtTime(chord[0] * 0.5, t);
+                    o.connect(filt); filt.connect(g); g.connect(self._bgmGain); g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+                    o.start(t); o.stop(t + 0.23);
+                }
+            }, 350);
+        },
+        stopBGM() { if (this._bgmTimer != null) { clearInterval(this._bgmTimer); this._bgmTimer = null; } },
+        play(type) {
+            this.init(); if (!this.ctx) return;
+            const ac = this.ctx; const t = ac.currentTime;
+            function layerChord(freqs, types, vol, dur) {
+                const t0 = ac.currentTime;
+                freqs.forEach(function (f, i) {
+                    const o = ac.createOscillator(); const g = ac.createGain(); o.type = types[i] || 'sine'; o.frequency.setValueAtTime(f, t0);
+                    o.connect(g); g.connect(SoundManager._sfxGain);
+                    g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol * (0.35 + i * 0.15), t0 + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                    o.start(t0); o.stop(t0 + dur + 0.05);
+                });
+            }
+            switch (type) {
+                case 'start': layerChord([261.63, 329.63, 392.0, 523.25], ['sine', 'triangle', 'sine', 'triangle'], 0.1, 0.55); break;
+                case 'take': layerChord([523.25, 659.25], ['triangle', 'sine'], 0.1, 0.2); break;
+                case 'ai_take': layerChord([392, 311.13], ['square', 'sine'], 0.08, 0.3); break;
+                case 'success': layerChord([392, 493.88, 587.33, 698.46, 783.99], ['sine', 'triangle', 'sine', 'triangle', 'sine'], 0.12, 0.8); break;
+                case 'gameover': { const o = ac.createOscillator(); const g = ac.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(40, t + 1.0); g.gain.setValueAtTime(0.15, t); g.gain.linearRampToValueAtTime(0, t + 1.1); o.connect(g); this._connectToSFX(g, 0); o.start(t); o.stop(t + 1.1); break; }
+                case 'select': layerChord([440], ['sine'], 0.1, 0.1); break;
+            }
+        }
+    };
+
+    let particles = []; let ripples = [];
+    function createExplosion(x, y, color) { for (let i = 0; i < 25; i++) { particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20 - 5, radius: Math.random() * 6 + 2, color: color, alpha: 1, decay: Math.random() * 0.03 + 0.02 }); } }
+    function animateParticles() { pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height); for (let i = particles.length - 1; i >= 0; i--) { let p = particles[i]; p.x += p.vx; p.y += p.vy; p.vy += 0.8; p.alpha -= p.decay; if (p.alpha <= 0) { particles.splice(i, 1); continue; } pCtx.globalAlpha = p.alpha; pCtx.fillStyle = p.color; pCtx.beginPath(); pCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); pCtx.fill(); } pCtx.globalAlpha = 1; requestAnimationFrame(animateParticles); }
+    function createRipple(x, y) { ripples.push({ x: x, y: y, radius: 0, alpha: 0.6 }); }
+    function animateRipples() { rCtx.clearRect(0, 0, rCanvas.width, rCanvas.height); for (let i = ripples.length - 1; i >= 0; i--) { let r = ripples[i]; r.radius += 6; r.alpha -= 0.04; if (r.alpha <= 0) { ripples.splice(i, 1); continue; } rCtx.globalAlpha = r.alpha; rCtx.strokeStyle = "#06B6D4"; rCtx.lineWidth = 3; rCtx.beginPath(); rCtx.arc(r.x, r.y, r.radius, 0, Math.PI * 2); rCtx.stroke(); } rCtx.globalAlpha = 1; requestAnimationFrame(animateRipples); }
+    function getCanvasCoords(clientX, clientY) { const rect = canvas.getBoundingClientRect(); return { x: clientX - rect.left, y: clientY - rect.top }; }
+
+    // ==========================================
+    // 遊戲核心邏輯 (Rings Nim Game)
+    // ==========================================
+    let gameState = "MENU", currentPlayer = "挑戰者";
+    let numPillars = 0, columns = [], selectedCol = -1;
+    let currentTurn = ""; 
+    let ctx, canvas, pCtx, pCanvas, rCtx, rCanvas;
+
+    function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.lineTo(x + w - radius, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + radius);
+        c.lineTo(x + w, y + h - radius);
+        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        c.lineTo(x + radius, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - radius);
+        c.lineTo(x, y + radius);
+        c.quadraticCurveTo(x, y, x + radius, y);
+        c.closePath();
+    }
+
+    let roundId = 0, aiTimerId = null, endTimerId = null, errorFlashTimerId = null;
+    let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false, pvpDrawPending = false;
+    let pvpTurnTimerId = null, pvpTurnRemainSec = 10;
+    function getPvpTurnLimitSec() {
+        const cfg = window.MathCoreConfig && window.MathCoreConfig.multiplayer;
+        return (cfg && Number.isFinite(cfg.turnTimeoutSec)) ? cfg.turnTimeoutSec : 10;
+    }
+    function clearPvpTurnTimer() {
+        if (pvpTurnTimerId !== null) { clearInterval(pvpTurnTimerId); pvpTurnTimerId = null; }
+    }
+    function startPvpTurnTimer() {
+        clearPvpTurnTimer();
+        if (!isPvpMode || gameState !== 'PLAYING' || pvpDrawPending) return;
+        pvpTurnRemainSec = getPvpTurnLimitSec();
+        if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+        const myRound = roundId;
+        pvpTurnTimerId = setInterval(() => {
+            if (!isPvpMode || myRound !== roundId || gameState !== 'PLAYING' || pvpDrawPending) {
+                clearPvpTurnTimer();
+                return;
+            }
+            pvpTurnRemainSec = Math.max(0, pvpTurnRemainSec - 1);
+            if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+            if (pvpTurnRemainSec <= 0) {
+                clearPvpTurnTimer();
+                if (pvpRole === 'host') {
+                    const validCols = [];
+                    for (let i = 0; i < numPillars; i++) { if (columns[i] > 0) validCols.push(i); }
+                    if (validCols.length === 0) return;
+                    const actorRole = (currentTurn === 'player') ? 'host' : 'guest';
+                    const colIdx = validCols[Math.floor(Math.random() * validCols.length)];
+                    const mvType = (columns[colIdx] > 1 && Math.random() < 0.5) ? 'all' : 'one';
+                    const takeCount = (mvType === 'one') ? 1 : columns[colIdx];
+                    const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+                    const winnerRole = remAfter <= 0 ? actorRole : null;
+                    const nextRole = winnerRole ? null : (actorRole === 'host' ? 'guest' : 'host');
+                    window.MathNetPVP.send('RING_STATE', { colIdx, type: mvType, takeCount, actorRole, nextRole, winnerRole, autoTimeout: true });
+                    applyRingPvpMove(colIdx, mvType, takeCount, actorRole === 'host', nextRole, winnerRole, true);
+                }
+            }
+        }, 1000);
+    }
+    function clearAllTimers() {
+        if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
+        if (endTimerId !== null) { clearTimeout(endTimerId); endTimerId = null; }
+        if (errorFlashTimerId !== null) { clearTimeout(errorFlashTimerId); errorFlashTimerId = null; }
+        if (typeof fairnessCtrl !== 'undefined' && fairnessCtrl) fairnessCtrl.clearTimers();
+    }
+
+    const fairnessCtrl = window.AIFairnessCard ? window.AIFairnessCard.createController({
+        isMobile: false,
+        remLabel: '剩餘套圈',
+        soundManager: SoundManager,
+        isMuted: () => false,
+        getRemaining: () => columns.reduce((a, b) => a + b, 0),
+        canTrigger: () => !isPvpMode && !pvpPaused && gameState === 'PLAYING' && currentTurn === 'player',
+        isRoundAlive: () => gameState === 'PLAYING' && !isPvpMode && currentTurn === 'player',
+        isPaused: () => pvpPaused,
+        onUIUpdate: () => updateUI(),
+        onFloat: (text, color) => showFloatingText(text, color),
+        onUseZeroCard: () => {
+            const myRound = roundId;
+            selectedCol = -1;
+            if (typeof createRipple === 'function') createRipple(canvas.width / 2, canvas.height / 2);
+            currentTurn = 'ai';
+            updateUI();
+            aiTimerId = setTimeout(() => {
+                aiTimerId = null;
+                if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                aiLogic();
+            }, (Math.random() * 1000 + 800));
+        }
+    }) : null;
+    function isCoinTossPending() { return !!(fairnessCtrl && fairnessCtrl.isCoinPending()); }
+
+
+    function initSystem() {
+        canvas = document.getElementById('main-canvas'); ctx = canvas.getContext('2d'); 
+        pCanvas = document.getElementById('particle-canvas'); pCtx = pCanvas.getContext('2d'); 
+        rCanvas = document.getElementById('ripple-canvas'); rCtx = rCanvas.getContext('2d');
+        window.addEventListener('resize', () => { adaptCanvas(); checkDeviceLayout(); }); 
+        checkDeviceLayout(); adaptCanvas();
+        requestAnimationFrame(animateParticles); requestAnimationFrame(animateRipples);
+        document.getElementById('player-name').addEventListener('keypress', function (e) { if (e.key === 'Enter') startGame(); });
+
+        canvas.addEventListener('pointerup', onPointerUp);
+        initRingPVP();
+    }
+
+    function checkDeviceLayout() { 
+        const isPortrait = window.innerHeight > window.innerWidth; 
+        setLayout(isPortrait ? 'portrait' : 'landscape'); 
+    }
+
+    function setLayout(mode) {
+        const wrapper = document.getElementById('main-wrapper');
+        const btnP = document.getElementById('btn-portrait');
+        const btnL = document.getElementById('btn-landscape');
+        const statsCard = document.getElementById('stats-card');
+        const rightPane = document.getElementById('right-pane');
+        const geoPane = document.getElementById('geometry-pane');
+
+        if(mode === 'portrait') {
+            wrapper.classList.add('portrait');
+            btnP.classList.add('active-layout'); btnL.classList.remove('active-layout');
+            if(statsCard && geoPane) geoPane.appendChild(statsCard);
+        } else {
+            wrapper.classList.remove('portrait');
+            btnL.classList.add('active-layout'); btnP.classList.remove('active-layout');
+            if(statsCard && rightPane) rightPane.insertBefore(statsCard, rightPane.firstChild);
+        }
+        setTimeout(adaptCanvas, 50);
+    }
+
+    function enterFullScreen() { try { const elem = document.documentElement; if (elem.requestFullscreen) { let p = elem.requestFullscreen(); if(p) p.catch(()=>{}); } } catch (e) {} }
+    function exitFullScreen() { try { if (document.exitFullscreen) document.exitFullscreen(); } catch (e) {} }
+    function toggleFullScreen() { if (!document.fullscreenElement) enterFullScreen(); else exitFullScreen(); }
+    document.addEventListener('fullscreenchange', () => {
+        const btn = document.getElementById('fullscreen-toggle'); if(!btn) return;
+        btn.innerText = !document.fullscreenElement ? "進入全屏 ⛶" : "退出全屏 ⛶";
+    });
+
+    window.forceUnlockAudio = function() {
+        SoundManager.init(); if (!SoundManager.ctx) return;
+        if (SoundManager.ctx.state === 'suspended') SoundManager.ctx.resume().catch(()=>{});
+        const buffer = SoundManager.ctx.createBuffer(1, 1, 22050); const source = SoundManager.ctx.createBufferSource(); source.buffer = buffer; source.connect(SoundManager.ctx.destination); source.start(0);
+    };
+
+    function adaptCanvas() {
+        const viz = document.getElementById('viz-layer') || document.getElementById('geometry-pane');
+        if(!viz) return;
+        let cw = viz.clientWidth; let ch = viz.clientHeight; if (cw === 0 || ch === 0) return;
+        canvas.width = cw; canvas.height = ch; pCanvas.width = cw; pCanvas.height = ch; rCanvas.width = cw; rCanvas.height = ch;
+        if (window.__GAME3D && typeof window.__GAME3D.resize === 'function') window.__GAME3D.resize();
+        if(gameState === "PLAYING") {
+            drawScene();
+        }
+    }
+
+    function showFloatingText(text, color) { 
+        const el = document.createElement('div'); el.className = 'ritual-text'; el.innerText = text; el.style.color = color; 
+        el.style.left = '50%'; el.style.top = '40%'; el.style.transform = 'translate(-50%, -50%)'; el.style.animation = 'flyUp 1s ease-out forwards'; 
+        document.getElementById('geometry-pane').appendChild(el); setTimeout(() => el.remove(), 1000); 
+    }
+
+    function startGame() {
+        isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll();
+        roundId++;
+        clearAllTimers();
+        const myRound = roundId;
+        const gp = document.getElementById("geometry-pane"); if (gp) gp.classList.remove("main-error");
+
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+        enterFullScreen(); document.getElementById('fullscreen-toggle').classList.remove('hidden'); document.getElementById('btn-return').classList.remove('hidden'); 
+        
+        const nameInput = document.getElementById('player-name').value.trim(); 
+        currentPlayer = nameInput !== "" ? nameInput : "挑戰者";
+
+        document.getElementById("start-screen").classList.add("hidden"); 
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        const goScreen = document.getElementById("game-over-screen"); if(goScreen) goScreen.remove();
+        
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+        
+        // 隨機生成 5~7 條柱
+        numPillars = Math.floor(Math.random() * 3) + 5; 
+        columns = [];
+        for (let i = 1; i <= numPillars; i++) {
+            columns.push(i);
+        }
+        
+        selectedCol = -1;
+        currentTurn = Math.random() > 0.5 ? "player" : "ai";
+
+        document.getElementById("question-text").innerText = `共有 ${numPillars} 條柱子`;
+        
+        adaptCanvas();
+        updateUI();
+        const beginAfterCoin = () => {
+            if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+            _roundStartTs = Date.now();
+            updateUI();
+            if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
+            if (currentTurn === "ai") {
+                aiTimerId = setTimeout(() => {
+                    aiTimerId = null;
+                    if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+                    aiLogic();
+                }, 1100);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
+            }
+        };
+        if (fairnessCtrl) fairnessCtrl.runCoinToss(currentTurn, currentPlayer, beginAfterCoin);
+        else beginAfterCoin();
+    }
+
+    function buildActionButtons() {
+        const grid = document.getElementById("action-grid");
+        const hint = document.getElementById("selection-hint");
+        grid.innerHTML = "";
+        
+        if (isCoinTossPending() || currentTurn !== "player" || pvpDrawPending || selectedCol === -1 || columns[selectedCol] === 0) {
+            hint.style.display = "block";
+            if (isPvpMode && pvpDrawPending) hint.innerText = "正在抽籤決定先手...";
+            else if (currentTurn !== "player") hint.innerText = isPvpMode ? `等待對手（${pvpOppCode}）操作...` : "等待 AI 操作...";
+            else if (selectedCol === -1) hint.innerText = "請先點擊畫面中要操作的柱子";
+            else hint.innerText = "這根柱子已經空了";
+            return;
+        }
+
+        hint.style.display = "none";
+        
+        // 按鈕: 拿 1 個
+        const btnOne = document.createElement("button");
+        btnOne.className = "take-btn";
+        btnOne.innerText = "拿 1 個";
+        btnOne.onclick = () => playerRingTake(selectedCol, 'one');
+        grid.appendChild(btnOne);
+
+        // 如果柱子大於1個，才顯示全拿
+        if (columns[selectedCol] > 1) {
+            const btnAll = document.createElement("button");
+            btnAll.className = "take-btn";
+            btnAll.innerText = "全部拿走";
+            btnAll.style.background = "rgba(16, 185, 129, 0.2)";
+            btnAll.style.borderColor = "var(--success)";
+            btnAll.onclick = () => playerRingTake(selectedCol, 'all');
+            grid.appendChild(btnAll);
+        }
+    }
+
+    function updateUI() {
+        const remDisplay = document.getElementById("rem-display");
+        let totalRemaining = columns.reduce((a, b) => a + b, 0);
+        remDisplay.innerText = totalRemaining;
+        
+        const turnDisplay = document.getElementById("turn-display");
+        const fZone = document.getElementById("formula-zone");
+
+        if (isCoinTossPending()) {
+            turnDisplay.innerText = "🪙 拋硬幣決定先手中...";
+            turnDisplay.style.color = "var(--accent)";
+            remDisplay.className = "rem-box";
+            fZone.classList.add("locked");
+            selectedCol = -1;
+        } else if (currentTurn === "player") {
+            turnDisplay.innerText = isPvpMode ? `🟢 輪到你了（${pvpMyCode}）！` : `🟢 輪到你了，${currentPlayer}！`;
+            turnDisplay.style.color = "var(--success)";
+            remDisplay.className = "rem-box";
+            fZone.classList.remove("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟢 你的回合' });
+        } else {
+            turnDisplay.innerText = isPvpMode ? `🟣 等待對手（${pvpOppCode}）...` : `🟣 AI 思考中...`;
+            turnDisplay.style.color = "var(--ai-color)";
+            remDisplay.className = "rem-box ai-turn";
+            fZone.classList.add("locked");
+            selectedCol = -1; // AI/對手 回合取消玩家選取
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟣 對手回合' });
+        }
+        
+        buildActionButtons();
+        drawScene();
+    }
+
+    function getSceneMetrics() {
+        const W = canvas.width || 600;
+        const H = canvas.height || 400;
+        const hdr = document.querySelector('#geometry-pane .q-floating-header');
+        const groundY = H * 0.86;
+        const headerClearance = hdr ? Math.min(groundY - 48, hdr.offsetTop + hdr.offsetHeight + 8) : Math.min(groundY - 48, 110);
+        const sideMargin = Math.max(24, W * 0.08);
+        const usableW = Math.max(120, W - 2 * sideMargin);
+        const spacingX = numPillars > 1 ? usableW / (numPillars - 1) : usableW;
+        const ringW = Math.max(24, Math.min(60, spacingX * 0.80));
+        const padX = (W - spacingX * Math.max(0, numPillars - 1)) / 2;
+        const platOverhang = Math.min(40, Math.max(12, padX - 8));
+        const platformLeft = Math.max(4, padX - platOverhang);
+        const platformRight = Math.min(W - 4, padX + Math.max(0, numPillars - 1) * spacingX + platOverhang);
+        const platformW = Math.max(40, platformRight - platformLeft);
+        const availH = Math.max(40, groundY - headerClearance);
+        const pillarH = Math.max(30, Math.min(300, availH, groundY - 8));
+        const pillarTopY = groundY - pillarH;
+        const maxRings = Math.max(numPillars, 1);
+        const ringStepY = Math.min(35, (pillarH - 16) / maxRings);
+        const ringH = Math.max(10, Math.min(24, ringStepY * 0.78));
+        return { W, H, padX, spacingX, ringW, ringH, ringStepY, platformLeft, platformW, groundY, pillarH, pillarTopY };
+    }
+
+    // 計算特定套圈的精確物理座標，以供爆炸特效使用
+    function getRingCoords(colIdx, ringIdx, metrics) {
+        const m = metrics || getSceneMetrics();
+        const px = m.padX + colIdx * m.spacingX;
+        const ry = m.groundY - (m.ringH * 0.5 + 8) - ringIdx * m.ringStepY;
+        return {x: px, y: ry};
+    }
+
+    function drawScene() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const m = getSceneMetrics();
+        if (window.__GAME3D && typeof window.__GAME3D.syncRings3D === 'function') {
+            window.__GAME3D.syncRings3D({ numPillars, columns, selectedCol, aiTurn: currentTurn === 'ai', metrics: m });
+        }
+
+        // 29th Anniversary subtle crest watermark
+        ctx.save();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.055)";
+        ctx.font = `900 ${Math.round(Math.min(m.W, m.H) * 0.25)}px Georgia, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("29", m.W / 2, m.H * 0.45);
+        ctx.restore();
+
+        if (!window.__GAME3D) {
+            // 漢白玉鎏金底座
+            ctx.fillStyle = "#1e293b";
+            roundRectPath(ctx, m.platformLeft, m.groundY, m.platformW, 24, 10);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(250, 204, 21, 0.65)";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        const milestones = ["IMMC", "OMC", "港澳盃", "迎春杯", "論壇", "教研", "29載"];
+        const ringPalette = ["#FACC15", "#FB7185", "#F59E0B", "#34D399", "#FDE68A", "#F43F5E", "#38BDF8"];
+
+        for (let i = 0; i < numPillars; i++) {
+            let px = m.padX + i * m.spacingX;
+            
+            // 選取高光
+            if (i === selectedCol) {
+                const boxLeft = Math.max(2, px - m.spacingX * 0.4);
+                const boxRight = Math.min(m.W - 2, px + m.spacingX * 0.4);
+                const boxTop = Math.max(4, m.pillarTopY - 10);
+                const boxH = Math.max(10, m.groundY - boxTop - 2);
+                ctx.fillStyle = "rgba(250, 204, 21, 0.16)";
+                ctx.fillRect(boxLeft, boxTop, Math.max(10, boxRight - boxLeft), boxH);
+                ctx.strokeStyle = "rgba(250, 204, 21, 0.7)";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(boxLeft, boxTop, Math.max(10, boxRight - boxLeft), boxH);
+            }
+
+            // 底座銘牌
+            ctx.fillStyle = (i === selectedCol) ? "#FACC15" : "#FDE68A";
+            ctx.font = "bold 11px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(milestones[i % milestones.length], px, m.groundY + 12);
+
+            if (!window.__GAME3D) {
+                // 鎏金禮柱
+                const pGrad = ctx.createLinearGradient(px - 7, 0, px + 7, 0);
+                pGrad.addColorStop(0, "#B45309");
+                pGrad.addColorStop(0.5, "#FDE68A");
+                pGrad.addColorStop(1, "#92400E");
+                ctx.fillStyle = pGrad;
+                roundRectPath(ctx, px - 6, m.pillarTopY, 12, m.pillarH, 6);
+                ctx.fill();
+
+                // 套圈 (由下往上疊)
+                for (let r = 0; r < columns[i]; r++) {
+                    let coords = getRingCoords(i, r, m);
+                    const rColor = ringPalette[(i + r) % ringPalette.length];
+                    ctx.fillStyle = rColor;
+                    roundRectPath(ctx, coords.x - m.ringW / 2, coords.y - m.ringH / 2, m.ringW, m.ringH, m.ringH / 2);
+                    ctx.shadowColor = rColor;
+                    ctx.shadowBlur = 10;
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                    const sheenW = Math.max(12, m.ringW * 0.66);
+                    const sheenH = Math.max(3, m.ringH * 0.25);
+                    roundRectPath(ctx, coords.x - sheenW / 2, coords.y - m.ringH * 0.25, sheenW, sheenH, sheenH / 2);
+                    ctx.fillStyle = "rgba(255,251,235,0.55)";
+                    ctx.fill();
+                }
+            }
+        }
+    }
+
+    function onPointerUp(e) {
+        if (e.target !== canvas) return;
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || pvpDrawPending || isCoinTossPending()) return;
+        const pos = getCanvasCoords(e.clientX, e.clientY);
+        const m = getSceneMetrics();
+        if (pos.x < 0 || pos.x > m.W || pos.y < m.pillarTopY - 20 || pos.y > m.groundY + 28) return;
+        
+        // 判斷點擊了哪一條柱子 (放寬點擊區域)
+        let clickedCol = -1;
+        for (let i = 0; i < numPillars; i++) {
+            let px = m.padX + i * m.spacingX;
+            if (Math.abs(pos.x - px) < m.spacingX * 0.45) {
+                clickedCol = i;
+                break;
+            }
+        }
+
+        if (clickedCol !== -1 && columns[clickedCol] > 0) {
+            selectedCol = clickedCol;
+            createRipple(pos.x, pos.y);
+            try{ SoundManager.play('select'); }catch(err){}
+            updateUI();
+        }
+    }
+
+    function executeTake(colIdx, type, isPlayer) {
+        if(gameState !== "PLAYING") return;
+        const myRound = roundId;
+        
+        let ringsCount = columns[colIdx];
+        let takeCount = (type === 'one') ? 1 : ringsCount;
+        let color = isPlayer ? '#10B981' : '#A855F7';
+        const m = getSceneMetrics();
+
+        // 特效處理：找出被拿走的套圈座標
+        for(let k = 0; k < takeCount; k++) {
+            let removedRingIdx = ringsCount - 1 - k; // 從最上面開始拿
+            let coords = getRingCoords(colIdx, removedRingIdx, m);
+            createExplosion(coords.x, coords.y, color);
+        }
+
+        const beforeXor = isPlayer ? columns.reduce((a, c) => a ^ getGrundy(c), 0) : 0;
+        columns[colIdx] -= takeCount;
+        selectedCol = -1; // 操作後取消選取
+        if (window.__GAME3D && isPlayer) {
+            const afterXor = columns.reduce((a, c) => a ^ getGrundy(c), 0);
+            const remAfter = columns.reduce((a, b) => a + b, 0);
+            if (window.__GAME3D.marchEvent) {
+                if (remAfter === 0) window.__GAME3D.marchEvent('win', 25000, '勝利會師');
+                else if (beforeXor !== 0 && afterXor === 0) window.__GAME3D.marchEvent('combo', 2800, 'SG必勝');
+                else if (beforeXor !== 0 && afterXor !== 0) window.__GAME3D.marchEvent('wrong', -1500, 'SG失誤');
+                else window.__GAME3D.marchEvent('hold', 0, '蓄力待發');
+            }
+            window.__GAME3D.triggerEncourage(columns[colIdx] > 0 ? 'steady' : 'milestone');
+        }
+
+        if(isPlayer) {
+            try{ SoundManager.play('take'); }catch(e){}
+            showFloatingText(`-${takeCount}`, '#10B981');
+        } else {
+            try{ SoundManager.play('ai_take'); }catch(e){}
+            showFloatingText(`AI 拿走 ${takeCount} 個`, '#A855F7');
+            const geometryPane = document.getElementById("geometry-pane"); 
+            geometryPane.classList.add("main-error"); 
+            if (errorFlashTimerId !== null) clearTimeout(errorFlashTimerId);
+            errorFlashTimerId = setTimeout(() => {
+                errorFlashTimerId = null;
+                geometryPane.classList.remove("main-error");
+            }, 300);
+        }
+
+        let totalRemaining = columns.reduce((a, b) => a + b, 0);
+
+        if (totalRemaining <= 0) {
+            updateUI();
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endGame(isPlayer ? "player" : "ai");
+            }, 800);
+        } else {
+            currentTurn = isPlayer ? "ai" : "player";
+            updateUI();
+            if (currentTurn === "ai") {
+                aiTimerId = setTimeout(() => {
+                    aiTimerId = null;
+                    if (myRound !== roundId || gameState !== "PLAYING") return;
+                    aiLogic();
+                }, Math.random() * 1000 + 800);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
+            }
+        }
+    }
+
+    // ------------------------------------------
+    // SG 定理：完美 AI 運算核心
+    // ------------------------------------------
+    function getGrundy(x) {
+        // 從數量 x，可以轉移到 x-1 (拿1個)，或轉移到 0 (拿全部)
+        if (x === 0) return 0;
+        return (x % 2 !== 0) ? 1 : 2;
+    }
+
+    function aiLogic() {
+        if(gameState !== "PLAYING") return;
+        
+        let nimSum = 0;
+        for (let x of columns) {
+            nimSum ^= getGrundy(x);
+        }
+
+        let moveFound = false;
+
+        // 如果處於必勝態 (nimSum != 0)，找出必勝轉移
+        if (nimSum !== 0) {
+            for (let i = 0; i < numPillars; i++) {
+                if (columns[i] === 0) continue;
+                
+                let currentG = getGrundy(columns[i]);
+                
+                // 測試動作 1：拿走 1 個 (轉移至 columns[i]-1)
+                let gAfterOne = getGrundy(columns[i] - 1);
+                if ((nimSum ^ currentG ^ gAfterOne) === 0) {
+                    executeTake(i, 'one', false);
+                    moveFound = true; 
+                    break;
+                }
+                
+                // 測試動作 2：拿走全部 (轉移至 0)
+                let gAfterAll = getGrundy(0);
+                if ((nimSum ^ currentG ^ gAfterAll) === 0) {
+                    executeTake(i, 'all', false);
+                    moveFound = true; 
+                    break;
+                }
+            }
+        }
+
+        // 如果處於必敗態 (nimSum == 0) 或沒找到 (理論上不可能)，則隨機拿
+        if (!moveFound) {
+            let validCols = [];
+            for (let i = 0; i < numPillars; i++) {
+                if (columns[i] > 0) validCols.push(i);
+            }
+            let randomCol = validCols[Math.floor(Math.random() * validCols.length)];
+            let type = (columns[randomCol] > 1 && Math.random() > 0.5) ? 'all' : 'one';
+            executeTake(randomCol, type, false);
+        }
+    }
+
+    function returnToMenu() {
+        if (isPvpMode && window.MathNetPVP) {
+            isPvpMode = false;
+            window.MathNetPVP.leaveMatch(false);
+        }
+        pvpDrawPending = false; pvpPaused = false;
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch(e) {} 
+        gameState = "MENU";
+        document.getElementById("btn-return").classList.add("hidden"); 
+        document.getElementById('fullscreen-toggle').classList.add('hidden');
+        document.getElementById("main-wrapper").classList.add("hidden");
+        document.getElementById("start-screen").classList.remove("hidden");
+        
+        const goScreen = document.getElementById("game-over-screen");
+        if(goScreen) goScreen.remove();
+        if (document.fullscreenElement) exitFullScreen();
+    }
+
+    function getAnnivChallenger() {
+        try {
+            const c = JSON.parse(localStorage.getItem('SUNWAH29_CHALLENGER_V1') || 'null');
+            if (c && c.classID && c.displayName) return c;
+        } catch (e) {}
+        return null;
+    }
+    (function prefillAnnivChallenger() {
+        const c = getAnnivChallenger();
+        const inp = document.getElementById('player-name');
+        if (c && inp) {
+            inp.value = c.displayName;
+            inp.readOnly = true;
+            inp.title = '已鎖定 29 週年校慶登記身份';
+            inp.style.borderColor = '#FACC15';
+        }
+    })();
+
+    let _roundStartTs = Date.now();
+    function endGame(winner) {
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch(e){} 
+        gameState = "GAMEOVER";
+        document.getElementById('btn-return').classList.add('hidden');
+        if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
+        try {
+            if (!new URLSearchParams(window.location.search).get('demo')) {
+                const c = getAnnivChallenger();
+                if (c) currentPlayer = c.displayName;
+                if (window.GameBridge) {
+                    const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
+                    window.GameBridge.report({ gameId: 'ring-nim', win: winner === 'player', durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+                }
+            }
+        } catch(e){}
+
+        let title, subtitle, rewardHTML = "";
+
+        if (winner === "player") {
+            try { SoundManager.play('success'); } catch(e){} 
+            title = `<h1 style="font-size: clamp(2.6rem, 5.5vw, 4.8rem); margin-bottom: 8px; color: var(--accent); text-shadow: 0 0 40px rgba(250,204,21,0.7);">VICTORY!</h1>`;
+            subtitle = `<div style="font-size: clamp(1.3rem, 2.5vw, 2.2rem); margin: 8px 0 14px 0; color: #FFFBEB;">你成功破解 SG 定理，圓滿收官 29 週年禮柱！</div>`;
+            rewardHTML = `
+            <div style="background: rgba(15, 23, 42, 0.88); border: 2px solid #FACC15; border-radius: 15px; padding: 14px 16px; margin: 12px 0; max-width: 600px; width: 90%; display:flex; align-items:center; gap:16px; text-align:left;">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0;">
+                    <img src="../anniversary29/assets/thumbs/sunwah_yingchun2026_01_thumb.jpg" alt="迎春杯獲獎師生" style="height:84px;width:auto;border-radius:8px;border:1.5px solid #FACC15;" onerror="this.parentElement.style.display='none'">
+                    <div style="font-size:0.74rem;color:#cbd5e1;text-align:center;max-width:140px;line-height:1.25;">2026 迎春杯數學競賽獲獎師生</div>
+                </div>
+                <div>
+                    <h2 style="color: #FACC15; font-size: clamp(1.2rem, 2.4vw, 1.8rem); margin: 0;">🎁 校慶榮譽珍藏解鎖 🎁</h2>
+                    <p style="color: #FDE68A; font-size: clamp(0.95rem, 1.6vw, 1.2rem); margin: 6px 0 0 0; font-weight: bold;">唯有超越演算法的運算，才能獲得此殊榮！</p>
+                </div>
+            </div>`;
+        } else {
+            try { SoundManager.play('gameover'); } catch(e){} 
+            title = `<h1 style="font-size: clamp(2.6rem, 5.5vw, 4.8rem); margin-bottom: 8px; color: var(--danger); text-shadow: 0 0 40px rgba(239,68,68,0.7);">DEFEAT</h1>`;
+            subtitle = `<div style="font-size: clamp(1.3rem, 2.5vw, 2.2rem); margin: 8px 0 14px 0; color: #FDE68A;">AI 導師帶走了最後一個禮柱光環...</div>`;
+            rewardHTML = `
+            <div style="background: rgba(15, 23, 42, 0.85); border: 1.5px solid rgba(250,204,21,0.45); border-radius: 14px; padding: 12px 16px; margin: 10px 0; max-width: 580px; width: 90%; display:flex; align-items:center; gap:16px; text-align:left;">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:5px;flex-shrink:0;">
+                    <img src="../anniversary29/assets/thumbs/sunwah_omc2026_01_thumb.jpg" alt="OMC 2026" style="height:76px;width:auto;border-radius:8px;border:1px solid #FACC15;" onerror="this.parentElement.style.display='none'">
+                    <div style="font-size:0.72rem;color:#cbd5e1;text-align:center;max-width:136px;line-height:1.25;">OMC 2026 國際數學團隊</div>
+                </div>
+                <div style="color:#FDE68A;font-size:clamp(0.95rem,1.5vw,1.15rem);font-weight:bold;line-height:1.45;">💡 提示：善用奇偶 XOR 平衡（Nim-Sum），讓各禮柱數值異或歸零即可鎖定勝局！</div>
+            </div>`;
+        }
+
+        const endScreen = document.createElement('div'); 
+        endScreen.id = "game-over-screen";
+        endScreen.className = "overlay";
+        endScreen.innerHTML = `
+        ${title}
+        ${subtitle}
+        ${rewardHTML}
+        <button class="mega-btn" onclick="returnToMenu()" style="margin-top: 30px; background: #475569;">🏠 返回主選單</button>
+        <button class="mega-btn" onclick="startGame()" style="margin-top: 15px;">🔄 再次挑戰</button>`;
+        
+        document.body.appendChild(endScreen); 
+        createExplosion(window.innerWidth/2, window.innerHeight/3, winner === 'player' ? '#10B981' : '#EF4444');
+    }
+
+    function playerRingTake(colIdx, type) {
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || isCoinTossPending()) return;
+        if (!isPvpMode && fairnessCtrl) fairnessCtrl.dismissCard();
+        if (!isPvpMode) {
+            executeTake(colIdx, type, true);
+            return;
+        }
+        if (pvpDrawPending || colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
+        clearPvpTurnTimer();
+        if (pvpRole === 'host') {
+            const takeCount = (type === 'one') ? 1 : columns[colIdx];
+            const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+            const winnerRole = remAfter <= 0 ? 'host' : null;
+            const nextRole = winnerRole ? null : 'guest';
+            window.MathNetPVP.send('RING_STATE', { colIdx, type, takeCount, actorRole: 'host', nextRole, winnerRole });
+            applyRingPvpMove(colIdx, type, takeCount, true, nextRole, winnerRole);
+        } else {
+            currentTurn = 'pending';
+            updateUI();
+            window.MathNetPVP.send('RING_MOVE', { colIdx, type });
+        }
+    }
+
+    function initRingPVP() {
+        if (!window.MathNetPVP) return;
+        window.MathNetPVP.init({
+            gameId: 'ring-nim',
+            mode: 'turn',
+            onPauseSinglePlayer: function () {
+                pvpPaused = true;
+                clearAllTimers();
+            },
+            onResumeSinglePlayer: function (reason) {
+                pvpPaused = false;
+                if (reason) showFloatingText(reason, '#FACC15');
+                if (!isPvpMode && gameState === 'PLAYING' && currentTurn === 'ai') {
+                    const myRound = roundId;
+                    aiTimerId = setTimeout(() => {
+                        aiTimerId = null;
+                        if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                        aiLogic();
+                    }, 900);
+                }
+            },
+            onStartMatch: function (info) {
+                isPvpMode = true;
+                pvpRole = info.role;
+                pvpMyCode = info.myCodename;
+                pvpOppCode = info.oppCodename;
+                pvpPaused = false;
+                if (info.role === 'host') {
+                    const nPil = Math.floor(Math.random() * 3) + 5;
+                    const cols = [];
+                    for (let i = 1; i <= nPil; i++) cols.push(i);
+                    const firstRole = Math.random() < 0.5 ? 'host' : 'guest';
+                    window.MathNetPVP.send('RING_INIT', { numPillars: nPil, columns: cols, firstRole });
+                    startRingPvpMatch({ numPillars: nPil, columns: cols, firstRole });
+                } else {
+                    window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '同步對戰開局…' });
+                }
+            },
+            onMessage: function (type, payload) {
+                if (!isPvpMode) return;
+                if (type === 'RING_INIT' && pvpRole === 'guest') {
+                    startRingPvpMatch(payload);
+                } else if (type === 'RING_MOVE' && pvpRole === 'host') {
+                    if (gameState !== 'PLAYING' || pvpDrawPending || currentTurn !== 'opponent') return;
+                    const colIdx = parseInt(payload.colIdx, 10);
+                    const mvType = payload.type === 'all' ? 'all' : (payload.type === 'one' ? 'one' : null);
+                    if (!mvType || !Number.isFinite(colIdx) || colIdx < 0 || colIdx >= numPillars || columns[colIdx] <= 0) return;
+                    const takeCount = (mvType === 'one') ? 1 : columns[colIdx];
+                    const remAfter = columns.reduce((a, b) => a + b, 0) - takeCount;
+                    const winnerRole = remAfter <= 0 ? 'guest' : null;
+                    const nextRole = winnerRole ? null : 'host';
+                    window.MathNetPVP.send('RING_STATE', { colIdx, type: mvType, takeCount, actorRole: 'guest', nextRole, winnerRole });
+                    applyRingPvpMove(colIdx, mvType, takeCount, false, nextRole, winnerRole);
+                } else if (type === 'RING_STATE' && pvpRole === 'guest') {
+                    const isMe = payload.actorRole === 'guest';
+                    applyRingPvpMove(payload.colIdx, payload.type, payload.takeCount, isMe, payload.nextRole, payload.winnerRole, !!payload.autoTimeout);
+                }
+            },
+            onOpponentLeft: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
+                showFloatingText('對手已離開對戰', '#FACC15');
+                returnToMenu();
+            },
+            onExitToSinglePlayer: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
+                returnToMenu();
+            }
+        });
+    }
+
+    function startRingPvpMatch(cfg) {
+        if (fairnessCtrl) fairnessCtrl.resetAll();
+        roundId++;
+        clearAllTimers();
+        const gp = document.getElementById("geometry-pane"); if (gp) gp.classList.remove("main-error");
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+        document.getElementById('fullscreen-toggle').classList.remove('hidden');
+        document.getElementById('btn-return').classList.remove('hidden');
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        const goScreen = document.getElementById("game-over-screen"); if (goScreen) goScreen.remove();
+
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+
+        numPillars = cfg.numPillars;
+        columns = Array.isArray(cfg.columns) ? cfg.columns.slice() : [];
+        selectedCol = -1;
+        const firstIsMe = (cfg.firstRole === pvpRole);
+        currentTurn = firstIsMe ? "player" : "opponent";
+        pvpDrawPending = true;
+
+        document.getElementById("question-text").innerText = `共有 ${numPillars} 條柱子（匿名對戰）`;
+        adaptCanvas();
+        updateUI();
+        window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '🎲 抽籤決定先手…' });
+        window.MathNetPVP.showDrawOverlay(firstIsMe, pvpMyCode, pvpOppCode, function () {
+            pvpDrawPending = false;
+            updateUI();
+            startPvpTurnTimer();
+        });
+    }
+
+    function applyRingPvpMove(colIdx, mvType, takeCount, isMe, nextRole, winnerRole, autoTimeout) {
+        if (gameState !== "PLAYING") return;
+        clearPvpTurnTimer();
+        const myRound = roundId;
+        const ringsCount = columns[colIdx];
+        const actualTake = Math.min(ringsCount, takeCount || (mvType === 'one' ? 1 : ringsCount));
+        const color = isMe ? '#10B981' : '#A855F7';
+        const m = getSceneMetrics();
+        for (let k = 0; k < actualTake; k++) {
+            const coords = getRingCoords(colIdx, ringsCount - 1 - k, m);
+            createExplosion(coords.x, coords.y, color);
+        }
+        columns[colIdx] -= actualTake;
+        selectedCol = -1;
+        if (isMe) {
+            try { SoundManager.play('take'); } catch (e) {}
+            showFloatingText(autoTimeout ? `⏰ 超時隨機 -${actualTake}` : `-${actualTake}`, '#10B981');
+        } else {
+            try { SoundManager.play('ai_take'); } catch (e) {}
+            showFloatingText(autoTimeout ? `⏰ ${pvpOppCode} 超時隨機拿走 ${actualTake} 個` : `${pvpOppCode} 拿走 ${actualTake} 個`, '#A855F7');
+        }
+        const totalRemaining = columns.reduce((a, b) => a + b, 0);
+        if (totalRemaining <= 0 || winnerRole) {
+            updateUI();
+            const iWon = (winnerRole === pvpRole) || (totalRemaining <= 0 && isMe);
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endRingPvpMatch(iWon);
+            }, 700);
+        } else {
+            currentTurn = (nextRole === pvpRole) ? 'player' : 'opponent';
+            updateUI();
+            startPvpTurnTimer();
+        }
+    }
+
+    function endRingPvpMatch(iWon) {
+        clearPvpTurnTimer();
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "GAMEOVER";
+        document.getElementById('btn-return').classList.add('hidden');
+        try { SoundManager.play(iWon ? 'success' : 'gameover'); } catch (e) {}
+        try {
+            if (!new URLSearchParams(window.location.search).get('demo') && window.GameBridge) {
+                const c = getAnnivChallenger();
+                const stu = c ? { classID: c.classID, studentID: String(c.studentID || '1'), name: c.displayName } : undefined;
+                window.GameBridge.report({ gameId: 'ring-nim', win: iWon, durationMs: Date.now() - _roundStartTs, student: stu, skipDurationRecord: window.parent !== window });
+            }
+        } catch (e) {}
+        isPvpMode = false;
+        window.MathNetPVP.showResult({
+            won: iWon,
+            winSeconds: iWon ? Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) : null,
+            title: iWon ? '🏆 VICTORY! 對戰勝利' : '⚔️ 惜敗對手',
+            subtitle: iWon ? '你拿下了最後一組禮柱光環！' : `${pvpOppCode} 拿走了最後一個禮柱光環`,
+            myScore: iWon ? ('WIN ' + Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) + 's') : '負',
+            oppScore: iWon ? '負' : '勝',
+            onReturnSingle: function () { returnToMenu(); }
+        });
+    }
+
+    initSystem();
+    if (new URLSearchParams(window.location.search).get('demo') === '1') {
+        setTimeout(() => {
+            if (gameState === 'MENU') startGame();
+            setInterval(() => {
+                if (gameState === 'PLAYING' && currentTurn === 'player' && !isCoinTossPending()) {
+                    const idx = columns.findIndex((c) => c > 0);
+                    if (idx !== -1) playerRingTake(idx, columns[idx] <= 2 ? 'all' : 'one');
+                }
+            }, 1500);
+        }, 450);
+    }
+</script>
+<script type="module">
+    import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
+    window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'rings', mobile: false });
+</script>
+</body>
+</html>

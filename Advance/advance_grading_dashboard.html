@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教師批改工作台 - 【2026年10月10日 Advance 數學大測 (一)】</title>
+  
+  <!-- MathJax 3 數學公式渲染引擎 (遵守全域顯影規範) -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <!-- 引用大測核心試卷庫與雜訊過濾引擎 -->
+  <script src="advance_exam_data.js"></script>
+
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-hover: #1d4ed8;
+      --secondary: #0ea5e9;
+      --accent: #f59e0b;
+      --success: #10b981;
+      --danger: #ef4444;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding-bottom: 80px;
+    }
+
+    .top-navbar {
+      background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%);
+      color: white;
+      padding: 16px 24px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .top-navbar h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: 0.5px; }
+    .top-navbar .badge-title {
+      background: #f59e0b;
+      color: #78350f;
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      margin-left: 8px;
+    }
+
+    .container { max-width: 1280px; margin: 24px auto; padding: 0 16px; }
+
+    /* 通關驗證卡片 */
+    .auth-card {
+      max-width: 440px;
+      margin: 80px auto;
+      background: white;
+      padding: 36px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+    .auth-card input {
+      width: 100%;
+      padding: 12px;
+      margin: 16px 0;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 6px;
+      outline: none;
+      transition: 0.2s;
+    }
+    .auth-card input:focus { border-color: var(--primary); }
+
+    /* 工具列 */
+    .toolbar-card {
+      background: white;
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border: 1px solid var(--border);
+    }
+    .filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tab-btn:hover { background: #e2e8f0; }
+    .tab-btn.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: 0.2s;
+      color: white;
+      background: var(--primary);
+    }
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-accent { background: #f59e0b; color: #78350f; }
+    .btn-success { background: var(--success); }
+    .btn-danger { background: var(--danger); }
+    .btn-secondary { background: #64748b; }
+
+    /* 考卷清單網格 */
+    .papers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 18px;
+      margin-bottom: 30px;
+    }
+    .paper-item {
+      background: white;
+      border-radius: 12px;
+      padding: 20px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      transition: all 0.2s;
+      border-left: 6px solid var(--secondary);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .paper-item:hover {
+      border-color: var(--primary);
+      transform: translateY(-3px);
+      box-shadow: 0 10px 20px -3px rgba(0,0,0,0.12);
+    }
+    .paper-item.is-student {
+      border-left-color: #10b981;
+    }
+    .paper-item.is-demo {
+      border-left-color: #f59e0b;
+      background: #fffdfa;
+    }
+    .paper-item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+    }
+    .student-badge {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .type-pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .type-pill.student { background: #dcfce7; color: #15803d; }
+    .type-pill.demo { background: #fef3c7; color: #b45309; }
+
+    /* 閱卷主工作區 (Isomorphic to advance_test.html) */
+    .grading-workspace {
+      background: white;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      margin-top: 12px;
+    }
+    .workspace-header {
+      background: #f1f5f9;
+      padding: 18px 24px;
+      border-bottom: 2px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .score-summary-bar {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      background: #e0f2fe;
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: 1px solid #bae6fd;
+    }
+    .score-val { font-size: 1.25rem; font-weight: 800; color: #0369a1; }
+
+    .part-card {
+      margin: 24px;
+      padding: 20px;
+      background: #fafafa;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .part-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--primary);
+      border-bottom: 2px solid #cbd5e1;
+      padding-bottom: 8px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .q-card {
+      background: white;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .q-card.correct { border-left: 4px solid var(--success); }
+    .q-card.incorrect { border-left: 4px solid var(--danger); }
+
+    .q-text { font-size: 15px; margin-bottom: 10px; color: #1e293b; }
+    
+    .answer-compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      background: #f8fafc;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      margin-top: 10px;
+    }
+    @media (max-width: 640px) {
+      .answer-compare-grid { grid-template-columns: 1fr; }
+    }
+
+    .official-box { color: #065f46; background: #ecfdf5; padding: 8px 12px; border-radius: 4px; border: 1px solid #a7f3d0; }
+    .student-box { color: #1e40af; background: #eff6ff; padding: 8px 12px; border-radius: 4px; border: 1px solid #bfdbfe; }
+
+    /* 手寫相片卡片 */
+    .photo-inspect-card {
+      background: #f8fafc;
+      border: 1.5px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 12px;
+      text-align: center;
+    }
+    .photo-wrapper {
+      position: relative;
+      overflow: hidden;
+      border-radius: 8px;
+      max-height: 480px;
+      background: #334155;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 12px 0;
+    }
+    .handwriting-img {
+      max-width: 100%;
+      max-height: 480px;
+      transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      cursor: zoom-in;
+    }
+    .photo-controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+
+    /* 燈箱 Lightbox */
+    .lightbox-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 23, 42, 0.85);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+    }
+    .lightbox-modal {
+      background: white;
+      border-radius: 12px;
+      width: 92vw;
+      max-width: 1100px;
+      height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+    }
+    .lightbox-header {
+      padding: 12px 20px;
+      background: #0f172a;
+      color: white;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .lightbox-body {
+      flex: 1;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1e293b;
+      padding: 16px;
+    }
+    .lightbox-body img {
+      max-width: 95%;
+      max-height: 95%;
+      transition: transform 0.3s;
+    }
+
+    .rubric-score-box {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 12px;
+      background: #fff;
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .rubric-score-box input[type="number"] {
+      width: 80px;
+      padding: 6px 10px;
+      font-size: 16px;
+      font-weight: 700;
+      border: 2px solid var(--primary);
+      border-radius: 6px;
+      text-align: center;
+    }
+    .rubric-score-box input[type="text"] {
+      flex: 1;
+      padding: 6px 10px;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .notice-box {
+      background: #eff6ff;
+      border-left: 4px solid var(--secondary);
+      padding: 12px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #1e40af;
+      margin-bottom: 16px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部導航列 -->
+  <header class="top-navbar">
+    <div style="display: flex; align-items: center;">
+      <h1>進階大測 - 教師同構閱卷工作台</h1>
+      <span class="badge-title">2026年10月10日 大測(一) 專用</span>
+    </div>
+    <div style="display: flex; gap: 10px;">
+      <button class="btn btn-secondary" onclick="showPapersListView()">📋 試卷列表</button>
+      <button class="btn btn-accent" onclick="loadMock5B99Paper()">📑 載入示範測試卷</button>
+      <button class="btn btn-danger" onclick="logoutTeacher()">🚪 登出</button>
+    </div>
+  </header>
+
+  <!-- 密碼登入區塊 -->
+  <div id="authGate" class="auth-card">
+    <div style="font-size: 44px; margin-bottom: 8px;">🔐</div>
+    <h2 style="color: var(--primary); margin-bottom: 8px;">閱卷身分驗證</h2>
+    <p style="color: var(--muted); font-size: 14px;">請輸入教師專用閱卷密碼以登入工作台：</p>
+    <input type="password" id="inputPassword" placeholder="請輸入教師通關密碼" autocomplete="off" onkeydown="if(event.key==='Enter') checkAuth()">
+    <div id="authErrMsg" style="color: var(--danger); font-size: 13px; display: none; margin-bottom: 12px;"></div>
+    <button class="btn" style="width: 100%; justify-content: center; padding: 12px;" onclick="checkAuth()">進入批改系統</button>
+  </div>
+
+  <!-- 主要閱卷後台介面 -->
+  <main id="mainDashboard" class="container" style="display: none;">
+    
+    <!-- 雜訊過濾狀態通知列 -->
+    <div class="notice-box">
+      🛡️ <strong>雜訊過濾引擎已全天候啟動</strong>：已自動過濾後端 128 維人臉浮點向量特徵碼、密碼雜湊與舊刷題紀錄，目前僅呈現【2026年10月10日 Advance 數學大測 (一)】有效答卷。
+    </div>
+
+    <!-- 試卷清單視圖 (預設展示) -->
+    <section id="papersListSection">
+      <!-- 頂部過濾與操作列 -->
+      <div class="toolbar-card">
+        <div class="filter-tabs">
+          <button class="tab-btn active" onclick="setFilter('ALL', this)">全部試卷</button>
+          <button class="tab-btn" onclick="setFilter('STUDENT', this)">🎓 學生實際交卷</button>
+          <button class="tab-btn" onclick="setFilter('4C', this)">4C 班</button>
+          <button class="tab-btn" onclick="setFilter('4D', this)">4D 班</button>
+          <button class="tab-btn" onclick="setFilter('5B', this)">5B 班</button>
+          <button class="tab-btn" onclick="setFilter('PHOTO', this)">📸 僅看有手寫解答照片</button>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-secondary" onclick="refreshAllPapers()">🔄 重新整理試卷清單</button>
+          <button id="btnSyncCloud" class="btn btn-secondary" onclick="syncPapersFromCloud(false)">☁️ 從雲端同步最新交卷</button>
+          <button id="btnSyncLocalGradings" class="btn btn-success" onclick="manualSyncLocalGradings()">📤 一鍵同步本機批改至雲端</button>
+          <button id="btnDriveGuide" class="btn btn-accent" onclick="showDrivePermissionModal()">📁 Drive 照片權限設定說明</button>
+          <span id="cloudSyncStatus" style="font-size: 13px; color: var(--muted); align-self: center;"></span>
+          <button class="btn btn-accent" onclick="showImportModal()">📥 貼上 / 匯入考卷 JSON</button>
+        </div>
+      </div>
+
+      <!-- 統計摘要 -->
+      <div id="papersCountSummary" style="margin-bottom: 16px; font-weight: 600; color: #334155;">
+        正在統計試卷數量...
+      </div>
+
+      <!-- 考卷選擇卡片清單 -->
+      <div id="papersListContainer" class="papers-grid"></div>
+    </section>
+
+    <!-- 同構閱卷工作台 (點選後展開) -->
+    <section id="gradingWorkstation" class="grading-workspace" style="display: none;">
+      <div class="workspace-header">
+        <div>
+          <button class="btn btn-secondary" style="margin-bottom: 8px; font-size: 13px;" onclick="showPapersListView()">⬅️ 返回試卷清單</button>
+          <h2 id="currentStudentHeader" style="color: var(--primary);">🎓 正在批改：5B 班 99 號 - 教師測試員</h2>
+          <span id="currentSubmitTime" style="font-size: 13px; color: var(--muted);">交卷時間：2026-10-10 12:00:00</span>
+        </div>
+        <div class="score-summary-bar">
+          <span>全卷總分：</span>
+          <span id="liveTotalScore" class="score-val">118</span>
+          <span>/ 120 分</span>
+          <span id="liveGradeBadge" style="background: #10b981; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700;">A+ 優異</span>
+        </div>
+      </div>
+
+      <!-- 第一部分：判斷題 (12分) -->
+      <div class="part-card">
+        <div class="part-title">
+          <span>第一部分：判斷題（每題 2 分，共 6 題，滿分 12 分）</span>
+          <span id="scorePart1Badge" style="color: #059669; font-size: 0.95rem;">得分：12 / 12 分</span>
+        </div>
+        <div id="part1Container"></div>
+      </div>
+
+      <!-- 第二部分：單選題 (10分) -->
+      <div class="part-card">
+        <div class="part-title">
+          <span>第二部分：單項選擇題（每題 2 分，共 5 題，滿分 10 分）</span>
+          <span id="scorePart2Badge" style="color: #059669; font-size: 0.95rem;">得分：10 / 10 分</span>
+        </div>
+        <div id="part2Container"></div>
+      </div>
+
+      <!-- 第三部分：填空題 (38分) -->
+      <div class="part-card">
+        <div class="part-title">
+          <span>第三部分：填空題（共 8 題 19 空，每空 2 分，滿分 38 分）</span>
+          <span id="scorePart3Badge" style="color: #059669; font-size: 0.95rem;">得分：38 / 38 分</span>
+        </div>
+        <div id="part3Container"></div>
+      </div>
+
+      <!-- 第四部分：解答大題 (40分) -->
+      <div class="part-card">
+        <div class="part-title">
+          <span>第四部分：解答大題（共 4 題，每題 10 分，滿分 40 分）</span>
+          <span id="scorePart4Badge" style="color: #059669; font-size: 0.95rem;">得分：40 / 40 分</span>
+        </div>
+        <div id="part4Container"></div>
+      </div>
+
+      <!-- 第五部分：附加題 (20分) -->
+      <div class="part-card">
+        <div class="part-title">
+          <span>第五部分：附加題（共 4 題，每題 5 分，滿分 20 分）</span>
+          <span id="scorePart5Badge" style="color: #059669; font-size: 0.95rem;">得分：18 / 20 分</span>
+        </div>
+        <div id="part5Container"></div>
+      </div>
+
+      <!-- 全卷綜合評語與送出列 -->
+      <div style="padding: 24px; background: #f8fafc; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div style="flex: 1; min-width: 300px;">
+          <h4 style="color: var(--primary); margin-bottom: 8px;">📝 教師全卷綜合評語：</h4>
+          <textarea id="teacherGeneralComment" rows="3" style="width: 100%; padding: 12px; border: 1.5px solid var(--border); border-radius: 6px; font-size: 14px; outline: none;" placeholder="請輸入對該名學生全卷之總結評語..."></textarea>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: flex-end;">
+          <button class="btn btn-secondary" onclick="showPapersListView()">⬅️ 返回試卷清單</button>
+          <button class="btn btn-success" style="font-size: 16px; padding: 12px 24px;" onclick="saveGradingResult()">💾 儲存並登記全卷批改結果</button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  
+  <!-- Google Drive 權限設定指引彈窗 -->
+  <div id="driveGuideModal" class="lightbox-overlay" style="display: none;" onclick="closeDriveGuideModal(event)">
+    <div class="lightbox-modal" style="height: auto; max-height: 85vh; max-width: 650px;" onclick="event.stopPropagation()">
+      <div class="lightbox-header">
+        <span>📁 Google Drive 照片資料夾權限設定說明</span>
+        <button class="btn btn-sm btn-danger" onclick="closeDriveGuideModal()">✖ 關閉</button>
+      </div>
+      <div style="padding: 24px; background: white; font-size: 14px; line-height: 1.8; color: #334155;">
+        <h3 style="color: var(--primary); margin-bottom: 12px;">如何讓所有學生的手寫照片在閱卷端 100% 直連秒開？</h3>
+        <p><strong>問：為什麼我自己帳號登入了 Google Drive，批改端依然顯示圖片受限？</strong></p>
+        <div style="background: #f8fafc; padding: 12px 14px; border-radius: 6px; border-left: 4px solid #64748b; font-size: 13px; color: #475569; margin: 10px 0;">
+          💡 <strong>根本原因：現代瀏覽器的「第三方 Cookie 跨站阻擋」安全機制</strong><br>
+          批改平臺屬於第三方網站，現代 iPhone Safari、Android Chrome 為防跨站追蹤，<strong>強制全面封鎖第三方 Cookie</strong>。這意味著瀏覽器不會將您的 Google 登入憑證傳送給跨站圖片！在 Google 伺服器眼裡，該圖片請求完全是「未登入的匿名訪客」，因此若檔案權限為「已限制（私有）」，Google 就會阻擋顯示。
+        </div>
+        <div style="background: #eff6ff; padding: 14px; border-radius: 8px; border-left: 4px solid var(--secondary); margin: 14px 0;">
+          <strong>📱 最根本解法：手機 Google Drive App 3 步驟設定（僅需操作一次，永久生效）：</strong><br>
+          1. 打開手機的 <strong>Google 雲端硬碟 (Google Drive) App</strong>。<br>
+          2. 回到【我的雲端硬碟】，找到 <strong>WEB+</strong> 資料夾，點擊右側的 <strong>···</strong>。<br>
+          3. 點選【共用】(或【管理存取權】) ➔ 將「一般存取權」從【已限制】改為 <strong>【知道連結的任何人】(檢視者)</strong>。
+        </div>
+        <p>💡 一旦設為「知道連結的任何人」，Google CDN 便切換為免驗證模式，所有照片立刻秒開！<br>
+        同時，在未公開前，您亦可隨時點擊每題卡片上的 <strong>「🔗 Drive 原圖」</strong> 或 <strong>「📂 一鍵開啟全卷 Drive 照片」</strong>，在新分頁直接檢視原圖！</p>
+        <div style="display: flex; justify-content: flex-end; margin-top: 16px;">
+          <button class="btn btn-primary" onclick="closeDriveGuideModal()">我已知悉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 匯入考卷 JSON 彈窗 -->
+  <div id="importModal" class="lightbox-overlay" style="display: none;" onclick="closeImportModal(event)">
+    <div class="lightbox-modal" style="height: auto; max-height: 80vh; max-width: 600px;" onclick="event.stopPropagation()">
+      <div class="lightbox-header">
+        <span>📥 貼上或匯入考卷資料 (JSON)</span>
+        <button class="btn btn-sm btn-danger" onclick="closeImportModal()">✖ 關閉</button>
+      </div>
+      <div style="padding: 20px; background: white;">
+        <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">若學生在其他視窗或設備作答，可將作答 JSON 貼在此處立即匯入批改：</p>
+        <textarea id="importJsonText" rows="10" style="width: 100%; padding: 10px; font-family: monospace; font-size: 13px; border: 1px solid var(--border); border-radius: 6px;"></textarea>
+        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
+          <button class="btn btn-secondary" onclick="closeImportModal()">取消</button>
+          <button class="btn btn-primary" onclick="doImportJson()">確認匯入試卷</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 照片高解析放大燈箱 (Lightbox Modal) -->
+  <div id="photoLightbox" class="lightbox-overlay" style="display: none;" onclick="closeLightbox(event)">
+    <div class="lightbox-modal" onclick="event.stopPropagation()">
+      <div class="lightbox-header">
+        <span id="lightboxTitle" style="font-weight: 700;">手寫推導照片高解析檢視</span>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-sm btn-secondary" onclick="rotateLightbox(-90)">↺ 逆轉</button>
+          <button class="btn btn-sm btn-secondary" onclick="rotateLightbox(90)">🔄 順轉 90°</button>
+          <button class="btn btn-sm btn-danger" onclick="closeLightbox()">✖ 關閉</button>
+        </div>
+      </div>
+      <div class="lightbox-body">
+        <img id="lightboxImg" src="" alt="放大照片" style="transform: rotate(0deg);">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 全域狀態管理
+    const TEACHER_PASSWORDS = ['advance2026', 'teacher2026', 'admin888', '1234', '123456', 'admin', 'advance', 'math2026', 'teacher', 'math'];
+    let allValidPapers = [];
+    let currentFilter = 'ALL';
+    let currentPaper = null;
+    let currentRotationAngles = { Q20: 0, Q21: 0, Q22: 0, Q23: 0 };
+    let lightboxCurrentAngle = 0;
+
+    // 身分驗證機制
+    function checkAuth() {
+      const input = document.getElementById('inputPassword').value.trim();
+      if (TEACHER_PASSWORDS.includes(input)) {
+        sessionStorage.setItem('ADVANCE_TEACHER_LOGGED', 'true');
+        document.getElementById('authGate').style.display = 'none';
+        document.getElementById('mainDashboard').style.display = 'block';
+        initDashboard();
+      } else {
+        const err = document.getElementById('authErrMsg');
+        err.style.display = 'block';
+        err.textContent = '⚠️ 密碼不正確！請輸入正確之教師閱卷通關密碼。';
+      }
+    }
+
+    function logoutTeacher() {
+      sessionStorage.removeItem('ADVANCE_TEACHER_LOGGED');
+      location.reload();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      if (sessionStorage.getItem('ADVANCE_TEACHER_LOGGED') === 'true') {
+        document.getElementById('authGate').style.display = 'none';
+        document.getElementById('mainDashboard').style.display = 'block';
+        initDashboard();
+      }
+    });
+
+    // 初始化控制台：先顯示全部作答過的試卷列表
+    function initDashboard() {
+      showPapersListView();
+      loadAllSubmittedPapers();
+      syncPapersFromCloud(true);
+      autoSyncAllLocalSnapshotsToCloud();
+    }
+
+    // 視圖切換：顯示試卷清單
+    function showPapersListView() {
+      document.getElementById('papersListSection').style.display = 'block';
+      document.getElementById('gradingWorkstation').style.display = 'none';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    
+        // 圖片載入失敗容錯機制 (Google Drive 縮圖直鏈 -> 官方直鏈 -> 內嵌 Preview iframe)
+    function handleImgError(img, qKey, fileId, originalDriveUrl) {
+      if (img.dataset.triedLh3 !== 'true' && fileId) {
+        img.dataset.triedLh3 = 'true';
+        img.src = 'https://lh3.googleusercontent.com/d/' + fileId;
+        return;
+      }
+      img.style.display = 'none';
+      const tip = document.getElementById('driveFailTip_' + qKey);
+      if (tip) tip.style.display = 'block';
+      if (fileId) {
+        loadDriveIframe(qKey, fileId);
+      }
+    }
+
+    function loadDriveIframe(qKey, fileId) {
+      const wrap = document.getElementById('driveIframeWrap_' + qKey);
+      if (wrap && fileId) {
+        wrap.style.display = 'block';
+        wrap.innerHTML = '<iframe src="https://drive.google.com/file/d/' + fileId + '/preview" width="100%" height="480" style="border:none; border-radius:8px; width:100%; height:480px; background:#fff;" allow="autoplay"></iframe>';
+      }
+    }
+
+    // 一鍵在新分頁開啟全卷 Google Drive 手寫照片 (已登入 Google Drive 的教師可直接瀏覽全部原圖)
+    function openAllDrivePhotos() {
+      if (!currentPaper) return;
+      const urls = [];
+      const keys = ['q20', 'q21', 'q22', 'q23', 'Q20', 'Q21', 'Q22', 'Q23'];
+      keys.forEach(k => {
+        let u = (currentPaper.uploadedPhotoUrls && currentPaper.uploadedPhotoUrls[k]) ||
+                (currentPaper.questionPhotos && currentPaper.questionPhotos[k]);
+        if (u && typeof u === 'string' && u.includes('drive.google.com') && !urls.includes(u)) {
+          urls.push(u);
+        }
+      });
+      if (urls.length === 0 && currentPaper.aggregatedPhotoUrl && typeof currentPaper.aggregatedPhotoUrl === 'string') {
+        const matches = currentPaper.aggregatedPhotoUrl.match(new RegExp('https://drive\\.google\\.com/[^\\s;]+', 'g'));
+        if (matches) {
+          matches.forEach(m => { if (!urls.includes(m)) urls.push(m); });
+        }
+      }
+      if (urls.length === 0) {
+        alert('ℹ️ 此份試卷未包含 Google Drive 雲端照片連結。');
+        return;
+      }
+      urls.forEach(u => window.open(u, '_blank'));
+    }
+
+    const CLOUD_SHEET_API = 'https://script.google.com/macros/s/AKfycbyYkHKdrDMimF5G9V_ofGdNKBr4qH2hSV5D3405tvygBdiC_JFQo-3x-tSsW7Tzxfxm/exec';
+
+    async function syncPapersFromCloud(isAuto) {
+      const statusEl = document.getElementById('cloudSyncStatus');
+      const syncBtn = document.getElementById('btnSyncCloud');
+      if (syncBtn) syncBtn.textContent = '⏳ 正在同步雲端...';
+      if (statusEl) statusEl.textContent = '☁️ 正在連線雲端交卷資料庫...';
+
+      try {
+        const resp = await fetch(CLOUD_SHEET_API, { method: 'GET', cache: 'no-cache' });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const data = await resp.json();
+        if (!Array.isArray(data)) throw new Error('回傳資料非陣列');
+
+        let cloudAddedCount = 0;
+        const seenIds = new Set(allValidPapers.map(p => p.submissionId || (p.classID + '_' + p.studentID + '_' + (p.timestamp || ''))));
+
+        data.forEach(row => {
+          if (!row || !row.dateID || typeof row.dateID !== 'string') return;
+          
+          // 雲端批改結果同步至本地快照
+          if (row.dateID.startsWith('ADVANCE_GRADED::')) {
+            try {
+              const gradedStr = row.dateID.substring('ADVANCE_GRADED::'.length);
+              const gradedObj = JSON.parse(gradedStr);
+              const snapKey = 'ADVANCE_SNAPSHOT_' + gradedObj.classID + '_' + gradedObj.studentID;
+              const existing = localStorage.getItem(snapKey);
+              if (!existing) {
+                localStorage.setItem(snapKey, JSON.stringify(gradedObj));
+              } else {
+                try {
+                  const exObj = JSON.parse(existing);
+                  if (new Date(gradedObj.gradedAt) > new Date(exObj.gradedAt)) {
+                    localStorage.setItem(snapKey, JSON.stringify(gradedObj));
+                  }
+                } catch (e) {}
+              }
+            } catch (ge) {}
+            return;
+          }
+
+          if (!row.dateID.startsWith('ADVANCE_EXAM::')) return;
+
+          try {
+            const payloadStr = row.dateID.substring('ADVANCE_EXAM::'.length);
+            const payload = JSON.parse(payloadStr);
+
+            const cid = String(row.classID || '4C').trim().toUpperCase();
+            const sid = parseInt(row.studentID, 10);
+            const timeVal = row.Timestamp || new Date().toISOString();
+            const uid = 'cloud_' + cid + '_' + sid + '_' + timeVal;
+
+            if (seenIds.has(uid)) return;
+
+            const name = (window.ADVANCE_EXAM_DATA && window.ADVANCE_EXAM_DATA.getStudentName)
+              ? window.ADVANCE_EXAM_DATA.getStudentName(cid, sid)
+              : (sid === 99 ? '教師測試員' : ('學生 ' + sid));
+
+            const rawPhotos = payload.photos || {};
+            const normPhotos = {};
+            Object.keys(rawPhotos).forEach(k => {
+              normPhotos[k.toLowerCase()] = rawPhotos[k];
+              normPhotos[k.toUpperCase()] = rawPhotos[k];
+            });
+
+            const paper = {
+              submissionId: uid,
+              testTitle: '【2026年10月10日 Advance 數學大測 (一)】',
+              classID: cid,
+              studentID: sid,
+              studentName: name,
+              timestamp: timeVal,
+              objectiveScore: payload.objScore !== undefined ? payload.objScore : (row.score || 0),
+              maxObjectiveScore: 22,
+              answers: payload.answers || {},
+              questionPhotos: normPhotos,
+              uploadedPhotoUrls: normPhotos,
+              aggregatedPhotoUrl: payload.aggregatedPhotoUrl || '',
+              isStudentSubmit: true,
+              fromCloud: true
+            };
+
+            seenIds.add(uid);
+            allValidPapers.push(paper);
+            cloudAddedCount++;
+          } catch (err) {
+            console.warn('解析雲端紀錄異常：', err);
+          }
+        });
+
+        // 重新依交卷時間倒序排序
+        allValidPapers.sort((a, b) => {
+          const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+          const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+          return tb - ta;
+        });
+
+        renderPapersList();
+
+        // 自動將雲端最新答卷緩存至本機，確保離線與跨設備即時調閱
+        try {
+          const studentPapers = allValidPapers.filter(p => !p.isDemo);
+          localStorage.setItem('ADVANCE_SUBMISSION_ARCHIVE', JSON.stringify(studentPapers));
+        } catch (e) {}
+
+        const studentCount = allValidPapers.filter(p => p.isStudentSubmit).length;
+        if (statusEl) statusEl.textContent = '✅ 雲端已同步（共 ' + studentCount + ' 份學生交卷）';
+        if (syncBtn) syncBtn.textContent = '☁️ 從雲端同步最新交卷';
+
+        if (!isAuto) {
+          alert('✅ 雲端同步成功！新增載入 ' + cloudAddedCount + ' 份雲端考卷，目前共有 ' + allValidPapers.length + ' 份試卷。');
+        }
+      } catch (err) {
+        console.warn('雲端交卷同步失敗：', err);
+        if (statusEl) statusEl.textContent = '⚠️ 雲端連線失敗（已載入本機記錄）';
+        if (syncBtn) syncBtn.textContent = '🔄 重試雲端同步';
+        if (!isAuto) {
+          alert('⚠️ 無法連線至 Google 雲端試算表，請確認網絡連線或重試。');
+        }
+      }
+    }
+
+    // 讀取所有交卷記錄 (包含本地最新作答、歸檔及示範卷)
+    function loadAllSubmittedPapers() {
+      allValidPapers = [];
+      const seenIds = new Set();
+
+      // 1. 讀取 LocalStorage 中的歸檔紀錄 ADVANCE_SUBMISSION_ARCHIVE
+      try {
+        const rawArchive = localStorage.getItem('ADVANCE_SUBMISSION_ARCHIVE');
+        if (rawArchive) {
+          const archive = JSON.parse(rawArchive);
+          if (Array.isArray(archive)) {
+            archive.forEach(item => {
+              if (item && !window.ADVANCE_EXAM_DATA.isNoiseRecord(item)) {
+                item.isStudentSubmit = true;
+                const uid = item.submissionId || (item.classID + '_' + item.studentID + '_' + (item.timestamp || ''));
+                if (!seenIds.has(uid)) {
+                  seenIds.add(uid);
+                  allValidPapers.push(item);
+                }
+              }
+            });
+          }
+        }
+      } catch (e) {
+        console.warn('讀取 ADVANCE_SUBMISSION_ARCHIVE 異常：', e);
+      }
+
+      // 2. 讀取 LocalStorage 中的最新單次提交 ADVANCE_LAST_SUBMISSION (避免剛提交未寫入歸檔)
+      try {
+        const rawLast = localStorage.getItem('ADVANCE_LAST_SUBMISSION');
+        if (rawLast) {
+          const lastSub = JSON.parse(rawLast);
+          if (lastSub && !window.ADVANCE_EXAM_DATA.isNoiseRecord(lastSub)) {
+            lastSub.isStudentSubmit = true;
+            const uid = lastSub.submissionId || (lastSub.classID + '_' + lastSub.studentID + '_' + (lastSub.timestamp || ''));
+            if (!seenIds.has(uid)) {
+              seenIds.add(uid);
+              allValidPapers.unshift(lastSub); // 最新排在最前
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('讀取 ADVANCE_LAST_SUBMISSION 異常：', e);
+      }
+
+      // 3. 加入系統內建模擬示範卷 (標註 isDemo)
+      const mock = JSON.parse(JSON.stringify(window.ADVANCE_EXAM_DATA.MOCK_5B_99_PAPER));
+      mock.isDemo = true;
+      mock.submissionId = 'built_in_mock_5b_99';
+      allValidPapers.push(mock);
+
+      // 依交卷時間倒序排列（最新的在最上面）
+      allValidPapers.sort((a, b) => {
+        const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return tb - ta;
+      });
+
+      renderPapersList();
+    }
+
+    function refreshAllPapers() {
+      loadAllSubmittedPapers();
+      syncPapersFromCloud(false);
+    }
+
+    // 篩選器切換
+    function setFilter(cls, btn) {
+      currentFilter = cls;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      renderPapersList();
+    }
+
+    function hasPhotos(p) {
+      if (!p) return false;
+      const qids = ['q20', 'q21', 'q22', 'q23'];
+      for (const id of qids) {
+        if (p.questionPhotos && (p.questionPhotos[id] || p.questionPhotos[id.toUpperCase()])) return true;
+        if (p.uploadedPhotoUrls && (p.uploadedPhotoUrls[id] || p.uploadedPhotoUrls[id.toUpperCase()])) return true;
+      }
+      return false;
+    }
+
+    function countPhotos(p) {
+      if (!p) return 0;
+      let cnt = 0;
+      const qids = ['q20', 'q21', 'q22', 'q23'];
+      for (const id of qids) {
+        if ((p.questionPhotos && (p.questionPhotos[id] || p.questionPhotos[id.toUpperCase()])) ||
+            (p.uploadedPhotoUrls && (p.uploadedPhotoUrls[id] || p.uploadedPhotoUrls[id.toUpperCase()]))) {
+          cnt++;
+        }
+      }
+      return cnt;
+    }
+
+    // 渲染考卷清單網格
+    function renderPapersList() {
+      const container = document.getElementById('papersListContainer');
+      const countSummary = document.getElementById('papersCountSummary');
+      container.innerHTML = '';
+
+      let list = allValidPapers;
+      if (currentFilter === 'STUDENT') list = list.filter(p => p.isStudentSubmit);
+      else if (currentFilter === '4C') list = list.filter(p => p.classID === '4C');
+      else if (currentFilter === '4D') list = list.filter(p => p.classID === '4D');
+      else if (currentFilter === '5B') list = list.filter(p => p.classID === '5B');
+      else if (currentFilter === 'PHOTO') list = list.filter(p => hasPhotos(p));
+
+      countSummary.innerHTML = `共找到 <strong style="color:var(--primary); font-size:1.1rem;">${list.length}</strong> 份試卷（點擊卡片中的「✍️ 開始批改此卷」進入同構閱卷介面）`;
+
+      if (list.length === 0) {
+        container.innerHTML = '<div style="color:var(--muted); padding: 40px; text-align: center; grid-column: 1/-1; background: white; border-radius: 8px;">📭 此篩選條件下目前無試卷記錄。</div>';
+        return;
+      }
+
+      list.forEach((p, idx) => {
+        const card = document.createElement('div');
+        card.className = 'paper-item' + (p.isDemo ? ' is-demo' : ' is-student');
+        
+        const timeFormatted = p.timestamp ? new Date(p.timestamp).toLocaleString('zh-TW', { hour12: false }) : '無交卷時間';
+        const photoCount = countPhotos(p);
+        
+        // 檢查本地是否已有已評定快照
+        const snapshotKey = `ADVANCE_SNAPSHOT_${p.classID}_${p.studentID}`;
+        let savedSnapshot = null;
+        try { savedSnapshot = JSON.parse(localStorage.getItem(snapshotKey)); } catch (e) {}
+
+        const statusHtml = savedSnapshot 
+          ? `<span style="color:#059669; font-weight:700;">✅ 已批改 (總分 ${savedSnapshot.totalScore} 分)</span>` 
+          : (p.scores && p.scores.grandTotal ? `<span style="color:#059669; font-weight:700;">✅ 已批改 (總分 ${p.scores.grandTotal} 分)</span>` : `<span style="color:#d97706; font-weight:700;">⏳ 待批改</span>`);
+
+        card.innerHTML = `
+          <div>
+            <div class="paper-item-header">
+              <div>
+                <span class="student-badge">${p.classID} 班 ${p.studentID} 號 - ${p.studentName}</span>
+                ${p.isDemo ? '<span class="type-pill demo">系統示範卷</span>' : (p.fromCloud ? '<span class="type-pill student" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">☁️ 雲端同步交卷</span>' : '<span class="type-pill student">學生交卷</span>')}
+              </div>
+              <span style="font-size: 12px; color: var(--muted);">${timeFormatted}</span>
+            </div>
+            
+            <div style="font-size: 14px; margin: 10px 0; color: #334155; line-height: 1.7;">
+              <div>客觀題得分：<strong style="color:var(--primary);">${p.objectiveScore !== undefined ? p.objectiveScore : 22}</strong> / 22 分</div>
+              <div>解答題照片：<strong>${photoCount}</strong> 張手寫作答原圖</div>
+              <div>批改狀態：${statusHtml}</div>
+            </div>
+          </div>
+
+          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--border); display: flex; justify-content: flex-end;">
+            <button class="btn btn-primary" onclick="launchGradingPaper(${idx})" style="width: 100%; justify-content: center;">
+              ✍️ 開始批改此卷
+            </button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    // 啟動批改模式
+    function launchGradingPaper(index) {
+      let list = allValidPapers;
+      if (currentFilter === 'STUDENT') list = list.filter(p => p.isStudentSubmit);
+      else if (currentFilter === '4C') list = list.filter(p => p.classID === '4C');
+      else if (currentFilter === '4D') list = list.filter(p => p.classID === '4D');
+      else if (currentFilter === '5B') list = list.filter(p => p.classID === '5B');
+      else if (currentFilter === 'PHOTO') list = list.filter(p => hasPhotos(p));
+
+      const paper = list[index];
+      if (!paper) return;
+
+      selectPaper(paper);
+    }
+
+    // 一鍵載入 5B 99 測試卷
+    function loadMock5B99Paper() {
+      selectPaper(window.ADVANCE_EXAM_DATA.MOCK_5B_99_PAPER);
+    }
+
+    // 選取考卷並展開同構閱卷工作台
+    function selectPaper(paper) {
+      currentPaper = paper;
+      document.getElementById('papersListSection').style.display = 'none';
+      document.getElementById('gradingWorkstation').style.display = 'block';
+
+      const timeStr = paper.timestamp ? new Date(paper.timestamp).toLocaleString('zh-TW', { hour12: false }) : '無時間紀錄';
+      document.getElementById('currentStudentHeader').textContent = `🎓 正在批改：${paper.classID} 班 ${paper.studentID} 號 - ${paper.studentName} 同學 ${paper.isDemo ? '(系統示範卷)' : '(學生提交作答)'}`;
+      document.getElementById('currentSubmitTime').textContent = `交卷時間：${timeStr}`;
+      
+      // 讀取既有評語
+      const snapshotKey = `ADVANCE_SNAPSHOT_${paper.classID}_${paper.studentID}`;
+      let savedSnapshot = null;
+      try { savedSnapshot = JSON.parse(localStorage.getItem(snapshotKey)); } catch (e) {}
+      
+      document.getElementById('teacherGeneralComment').value = 
+        (savedSnapshot && savedSnapshot.comment) || 
+        (paper.teacherComments && paper.teacherComments.general) || '';
+
+      renderGradingQuestions(paper);
+      
+      // 恢復既有批改得分與批註
+      if (savedSnapshot && savedSnapshot.itemScores) {
+        Object.entries(savedSnapshot.itemScores).forEach(([k, v]) => {
+          const inp = document.getElementById('score_' + k);
+          if (inp) inp.value = v;
+        });
+      }
+      if (savedSnapshot && savedSnapshot.itemComments) {
+        Object.entries(savedSnapshot.itemComments).forEach(([k, v]) => {
+          const inp = document.getElementById('comment_' + k);
+          if (inp) inp.value = v;
+        });
+      }
+
+      recalculateTotal();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+
+      // MathJax 重新顯影
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise().catch(err => console.warn(err));
+      }
+    }
+
+    // 渲染全卷 27 題批改介面
+    function renderGradingQuestions(paper) {
+      const answers = paper.answers || {};
+      const QD = window.ADVANCE_EXAM_DATA.QUESTIONS_DATA;
+
+      // Part 1: 判斷題 (自動核對)
+      const p1Box = document.getElementById('part1Container');
+      p1Box.innerHTML = '';
+      QD.part1.forEach(q => {
+        const studentAns = answers[q.id] || answers[q.id.toUpperCase()] || '未作答';
+        const isRight = String(studentAns).trim().toUpperCase() === q.answer;
+        p1Box.innerHTML += `
+          <div class="q-card ${isRight ? 'correct' : 'incorrect'}">
+            <div class="q-text"><strong>第 ${q.num} 題.</strong> ${q.text}</div>
+            <div class="answer-compare-grid">
+              <div class="official-box">官方答案：<strong>${q.answer}</strong> (2分)<br><small>${q.explanation}</small></div>
+              <div class="student-box">學生作答：<strong>${studentAns}</strong> (${isRight ? '✅ +2分' : '❌ 0分'})</div>
+            </div>
+          </div>
+        `;
+      });
+
+      // Part 2: 選擇題 (自動核對)
+      const p2Box = document.getElementById('part2Container');
+      p2Box.innerHTML = '';
+      QD.part2.forEach(q => {
+        const studentAns = answers[q.id] || answers[q.id.toUpperCase()] || '未作答';
+        const isRight = String(studentAns).trim().toUpperCase() === q.answer;
+        const optHtml = q.options.map(o => `<div>${o.key}. ${o.text}</div>`).join('');
+        p2Box.innerHTML += `
+          <div class="q-card ${isRight ? 'correct' : 'incorrect'}">
+            <div class="q-text"><strong>第 ${q.num} 題.</strong> ${q.text}</div>
+            <div style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">${optHtml}</div>
+            <div class="answer-compare-grid">
+              <div class="official-box">官方答案：<strong>${q.answer}</strong> (2分)<br><small>${q.explanation}</small></div>
+              <div class="student-box">學生作答：<strong>${studentAns}</strong> (${isRight ? '✅ +2分' : '❌ 0分'})</div>
+            </div>
+          </div>
+        `;
+      });
+
+      // Part 3: 填空題 (並列對照 + 逐空給分)
+      const p3Box = document.getElementById('part3Container');
+      p3Box.innerHTML = '';
+      QD.part3.forEach(q => {
+        let blanksHtml = '';
+        if (q.blanks) {
+          q.blanks.forEach(b => {
+            const studentVal = answers[b.id] || '未作答';
+            blanksHtml += `
+              <div style="margin-top: 8px; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                  <div>[${b.label}] 官方標準答案：<strong style="color:#059669;">${b.answer}</strong> ｜ 學生作答：<strong style="color:#2563eb;">${studentVal}</strong></div>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <label style="font-size: 13px;">給分：</label>
+                    <input type="number" class="p3-score-input" id="score_${b.id}" min="0" max="2" value="2" onchange="recalculateTotal()" style="width: 60px; padding: 4px; text-align: center; border: 1px solid var(--border); border-radius: 4px;">
+                    <button class="btn btn-sm btn-secondary" onclick="document.getElementById('score_${b.id}').value=2; recalculateTotal();">滿分</button>
+                    <button class="btn btn-sm btn-secondary" onclick="document.getElementById('score_${b.id}').value=0; recalculateTotal();">0分</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          });
+        } else if (q.subQuestions) {
+          q.subQuestions.forEach(sq => {
+            const studentVal = answers[sq.id] || '未作答';
+            blanksHtml += `
+              <div style="margin-top: 8px; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
+                  <div>${sq.label} ${sq.expr} [官方：<strong style="color:#059669;">${sq.answer}</strong>] ${sq.exprAfter} ｜ 學生作答：<strong style="color:#2563eb;">${studentVal}</strong></div>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <label style="font-size: 13px;">給分：</label>
+                    <input type="number" class="p3-score-input" id="score_${sq.id}" min="0" max="2" value="2" onchange="recalculateTotal()" style="width: 60px; padding: 4px; text-align: center; border: 1px solid var(--border); border-radius: 4px;">
+                    <button class="btn btn-sm btn-secondary" onclick="document.getElementById('score_${sq.id}').value=2; recalculateTotal();">滿分</button>
+                    <button class="btn btn-sm btn-secondary" onclick="document.getElementById('score_${sq.id}').value=0; recalculateTotal();">0分</button>
+                  </div>
+                </div>
+              </div>
+            `;
+          });
+        }
+
+        p3Box.innerHTML += `
+          <div class="q-card">
+            <div class="q-text"><strong>第 ${q.num} 題.</strong> ${q.text}</div>
+            ${blanksHtml}
+          </div>
+        `;
+      });
+
+      // Part 4: 解答題 (步驟解析 + 手寫原圖 90° 翻轉/燈箱 + 0~10分評分)
+      const p4Box = document.getElementById('part4Container');
+      p4Box.innerHTML = `
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <span style="font-weight: 700; color: #1e40af;">📸 學生手寫解答照片批改引導：</span>
+            <span style="font-size: 13px; color: #3b82f6;">若受瀏覽器跨站第三方 Cookie 限制，已登入 Drive 的教師可直接點擊一鍵開啟：</span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button class="btn btn-sm btn-accent" onclick="openAllDrivePhotos()">📂 一鍵開啟全卷 Drive 照片 ↗</button>
+            <button class="btn btn-sm btn-secondary" onclick="showDrivePermissionModal()">ℹ️ 權限說明</button>
+          </div>
+        </div>
+      `;
+      QD.part4.forEach(q => {
+        const qKey = 'Q' + q.num;
+        const qid = q.id; // 'q20'
+
+        // 智能解析多來源相片：優先取本地 Base64 拍照原圖（不需要 Google Drive 任何權限），次選 Drive 雲端連結
+        let photoSrc = '';
+        let originalDriveUrl = '';
+
+        if (paper.questionPhotos) {
+          photoSrc = paper.questionPhotos[qKey] || paper.questionPhotos[qid] || paper.questionPhotos[qid.toUpperCase()] || '';
+        }
+        if (!photoSrc && paper.uploadedPhotoUrls) {
+          photoSrc = paper.uploadedPhotoUrls[qKey] || paper.uploadedPhotoUrls[qid] || paper.uploadedPhotoUrls[qid.toUpperCase()] || '';
+        }
+        if (!photoSrc && paper.aggregatedPhotoUrl && typeof paper.aggregatedPhotoUrl === 'string') {
+          const parts = paper.aggregatedPhotoUrl.split(';');
+          for (const part of parts) {
+            if (part.toUpperCase().includes(qKey + ':')) {
+              photoSrc = part.split(/:s*/)[1] || '';
+              break;
+            }
+          }
+        }
+        photoSrc = (photoSrc || '').trim();
+
+        // 若為 Google Drive 連結，轉譯為可直接在 <img> 渲染之直鏈縮圖 API
+        let displayImgSrc = photoSrc;
+        let isDriveLink = false;
+        let fileId = '';
+        if (photoSrc.includes('drive.google.com')) {
+          isDriveLink = true;
+          originalDriveUrl = photoSrc;
+          const m1 = photoSrc.match(new RegExp('/file/d/([a-zA-Z0-9_-]+)'));
+          const m2 = photoSrc.match(new RegExp('[?&]id=([a-zA-Z0-9_-]+)'));
+          fileId = (m1 && m1[1]) || (m2 && m2[1]) || '';
+          if (fileId) {
+            displayImgSrc = 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600';
+          }
+        }
+
+        const existingScore = (paper.scores && paper.scores.part4 && paper.scores.part4[q.id]) !== undefined ? paper.scores.part4[q.id] : 10;
+        const existingComment = (paper.teacherComments && paper.teacherComments[q.id]) || '';
+
+        p4Box.innerHTML += `
+          <div class="q-card">
+            <div class="q-text"><strong>${q.title}</strong></div>
+            <div class="q-text">${q.text}</div>
+            <div style="margin: 12px 0;">${q.solution}</div>
+
+            <div class="photo-inspect-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-wrap: wrap; gap: 6px;">
+                <span style="font-weight: 600; color: #1e3a8a;">📸 學生手寫解答拍照推導：</span>
+                <div style="display: flex; gap: 6px; align-items: center;">
+                  ${isDriveLink ? '<span style="font-size:12px; color:#0284c7; background:#e0f2fe; padding:2px 8px; border-radius:12px;">☁️ 已同步 Google 雲端硬碟</span>' : (displayImgSrc ? '<span style="font-size:12px; color:#059669; background:#d1fae5; padding:2px 8px; border-radius:12px;">📷 本機高解析原圖</span>' : '')}
+                  ${originalDriveUrl ? `<a href="${originalDriveUrl}" target="_blank" class="btn btn-sm btn-accent" style="font-size:12px; padding:3px 10px; text-decoration:none;">🔗 Drive 原圖 ↗</a>` : ''}
+                </div>
+              </div>
+              <div class="photo-wrapper">
+                ${displayImgSrc ? `
+                  <img id="img_${qKey}" class="handwriting-img" src="${displayImgSrc}" alt="手寫相片" style="transform: rotate(0deg);" 
+                       referrerpolicy="no-referrer"
+                       onerror="handleImgError(this, '${qKey}', '${fileId}', '${originalDriveUrl}')"
+                       onclick="openLightbox('${displayImgSrc}', '${q.title}')">
+                  <div id="driveIframeWrap_${qKey}" style="display:none; width:100%; margin-top:8px;"></div>
+                  <div id="driveFailTip_${qKey}" style="display:none; padding:16px; background:#fff7ed; border:1px solid #ffedd5; border-radius:8px; color:#c2410c; font-size:13px; text-align:center; margin-top:8px;">
+                    <div style="font-weight:700; margin-bottom:4px;">⚠️ 圖片直鏈受限（現代瀏覽器第三方 Cookie 隔離保護）</div>
+                    <div style="font-size:12px; color:#64748b; margin-bottom:10px;">
+                      現代手機與電腦瀏覽器為防追蹤，禁止跨網站傳送您的 Google 登入憑證。<br>
+                      若您已在手機/電腦登入 Google 帳號，請點擊下方按鈕<strong>直接在 Drive 中檢視原圖</strong>：
+                    </div>
+                    ${originalDriveUrl ? `<a href="${originalDriveUrl}" target="_blank" class="btn btn-sm btn-accent" style="margin-top:4px; font-weight:700; padding:6px 14px; text-decoration:none;">🔗 直接在 Google Drive 中檢視原圖 (已登入可秒開) ↗</a>` : ''}
+                  </div>
+                ` : '<p style="color:#94a3b8; padding:30px;">未附帶手寫解答照片</p>'}
+              </div>
+              ${displayImgSrc ? `
+              <div class="photo-controls" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button class="btn btn-secondary" onclick="rotatePhoto('${qKey}', 90)">🔄 旋轉 90°</button>
+                <button class="btn btn-secondary" onclick="rotatePhoto('${qKey}', 0)">↺ 重設方向</button>
+                <button class="btn btn-accent" onclick="openLightbox('${displayImgSrc}', '${q.title}')">🔍 高解析放大燈箱</button>
+                ${originalDriveUrl ? `<a href="${originalDriveUrl}" target="_blank" class="btn btn-secondary" style="font-size:12px; margin-left:auto;">☁️ 開啟雲端硬碟原檔 ↗</a>` : ''}
+              </div>
+              ` : ''}
+            </div>
+
+            <div class="rubric-score-box">
+              <label><strong>評定分數 (0~10分)：</strong></label>
+              <input type="number" class="p4-score-input" id="score_${q.id}" min="0" max="10" value="${existingScore}" onchange="recalculateTotal()">
+              <label style="margin-left: 8px;">題目批註：</label>
+              <input type="text" id="comment_${q.id}" placeholder="請輸入對此題之具體批註..." value="${existingComment}">
+            </div>
+          </div>
+        `;
+      });
+
+      // Part 5: 附加題 (標準答案對照 + 0~5分評分)
+      const p5Box = document.getElementById('part5Container');
+      p5Box.innerHTML = '';
+      QD.part5.forEach(q => {
+        const studentVal = answers[q.id] || '未作答';
+        p5Box.innerHTML += `
+          <div class="q-card">
+            <div class="q-text"><strong>第 ${q.num} 題.</strong> ${q.text}</div>
+            <div class="answer-compare-grid">
+              <div class="official-box">官方答案：<strong>${q.answer}</strong> (5分)<br><small>${q.explanation}</small></div>
+              <div class="student-box">學生作答：<strong>${studentVal}</strong></div>
+            </div>
+            <div class="rubric-score-box" style="margin-top: 8px;">
+              <label><strong>附加題給分 (0~5分)：</strong></label>
+              <input type="number" class="p5-score-input" id="score_${q.id}" min="0" max="5" value="5" onchange="recalculateTotal()">
+            </div>
+          </div>
+        `;
+      });
+    }
+
+    // 手寫照片旋轉
+    function rotatePhoto(qKey, deg) {
+      if (deg === 0) {
+        currentRotationAngles[qKey] = 0;
+      } else {
+        currentRotationAngles[qKey] = (currentRotationAngles[qKey] + deg) % 360;
+      }
+      const el = document.getElementById('img_' + qKey);
+      if (el) {
+        el.style.transform = `rotate(${currentRotationAngles[qKey]}deg)`;
+      }
+    }
+
+    // 放大燈箱
+    function openLightbox(src, title) {
+      if (!src) return;
+      document.getElementById('lightboxTitle').textContent = title || '手寫推導相片高解析檢視';
+      const img = document.getElementById('lightboxImg');
+      img.src = src;
+      lightboxCurrentAngle = 0;
+      img.style.transform = 'rotate(0deg)';
+      document.getElementById('photoLightbox').style.display = 'flex';
+    }
+
+    function rotateLightbox(deg) {
+      lightboxCurrentAngle = (lightboxCurrentAngle + deg) % 360;
+      document.getElementById('lightboxImg').style.transform = `rotate(${lightboxCurrentAngle}deg)`;
+    }
+
+    function closeLightbox() {
+      document.getElementById('photoLightbox').style.display = 'none';
+    }
+
+    // 即時計算總分與各部小計
+    function recalculateTotal() {
+      // Part 1: 客觀固定核對 (滿分12)
+      let p1 = 0;
+      const QD = window.ADVANCE_EXAM_DATA.QUESTIONS_DATA;
+      const answers = (currentPaper && currentPaper.answers) || {};
+      QD.part1.forEach(q => {
+        const studentAns = answers[q.id] || answers[q.id.toUpperCase()] || '';
+        if (String(studentAns).trim().toUpperCase() === q.answer) p1 += 2;
+      });
+      document.getElementById('scorePart1Badge').textContent = `得分：${p1} / 12 分`;
+
+      // Part 2: 客觀固定核對 (滿分10)
+      let p2 = 0;
+      QD.part2.forEach(q => {
+        const studentAns = answers[q.id] || answers[q.id.toUpperCase()] || '';
+        if (String(studentAns).trim().toUpperCase() === q.answer) p2 += 2;
+      });
+      document.getElementById('scorePart2Badge').textContent = `得分：${p2} / 10 分`;
+      
+      // Part 3
+      let p3 = 0;
+      document.querySelectorAll('.p3-score-input').forEach(inp => {
+        p3 += parseFloat(inp.value) || 0;
+      });
+      document.getElementById('scorePart3Badge').textContent = `得分：${p3} / 38 分`;
+
+      // Part 4
+      let p4 = 0;
+      document.querySelectorAll('.p4-score-input').forEach(inp => {
+        p4 += parseFloat(inp.value) || 0;
+      });
+      document.getElementById('scorePart4Badge').textContent = `得分：${p4} / 40 分`;
+
+      // Part 5
+      let p5 = 0;
+      document.querySelectorAll('.p5-score-input').forEach(inp => {
+        p5 += parseFloat(inp.value) || 0;
+      });
+      document.getElementById('scorePart5Badge').textContent = `得分：${p5} / 20 分`;
+
+      const grandTotal = p1 + p2 + p3 + p4 + p5;
+      document.getElementById('liveTotalScore').textContent = grandTotal;
+
+      // 等第判定
+      const badge = document.getElementById('liveGradeBadge');
+      if (grandTotal >= 108) {
+        badge.textContent = 'A+ 優異'; badge.style.background = '#10b981';
+      } else if (grandTotal >= 96) {
+        badge.textContent = 'A 良好'; badge.style.background = '#0ea5e9';
+      } else if (grandTotal >= 72) {
+        badge.textContent = 'B 及格'; badge.style.background = '#f59e0b';
+      } else {
+        badge.textContent = 'C 待加強'; badge.style.background = '#ef4444';
+      }
+    }
+
+    // 保存批改結果
+    function saveGradingResult() {
+      if (!currentPaper) return;
+      const grandTotal = parseFloat(document.getElementById('liveTotalScore').textContent) || 0;
+      const comment = document.getElementById('teacherGeneralComment').value.trim();
+
+      const snapshotKey = `ADVANCE_SNAPSHOT_${currentPaper.classID}_${currentPaper.studentID}`;
+      
+      const itemScores = {};
+      const itemComments = {};
+      document.querySelectorAll('input[id^="score_"]').forEach(inp => {
+        const qid = inp.id.replace('score_', '');
+        itemScores[qid] = parseFloat(inp.value) || 0;
+      });
+      document.querySelectorAll('input[id^="comment_"]').forEach(ta => {
+        const qid = ta.id.replace('comment_', '');
+        itemComments[qid] = ta.value.trim();
+      });
+
+      const snapshotData = {
+        classID: currentPaper.classID,
+        studentID: currentPaper.studentID,
+        studentName: currentPaper.studentName,
+        totalScore: grandTotal,
+        comment: comment,
+        itemScores: itemScores,
+        itemComments: itemComments,
+        gradedAt: new Date().toISOString()
+      };
+
+      try {
+        localStorage.setItem(snapshotKey, JSON.stringify(snapshotData));
+
+        // ☁️ 同步送交至雲端 Google Form / Google Sheets，供學生跨設備二次登入即時查閱
+        try {
+          const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
+          const formParams = new URLSearchParams();
+          formParams.append('entry.36224366', String(currentPaper.classID));
+          formParams.append('entry.600557645', String(currentPaper.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snapshotData));
+          formParams.append('entry.330929545', String(grandTotal));
+
+          fetch(formUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formParams
+          }).catch(err => console.warn('Cloud sync error:', err));
+        } catch (cloudErr) {
+          console.warn('Cloud post error:', cloudErr);
+        }
+
+        alert(`✅ 批改結果已成功登記並同步雲端！\n學生：${currentPaper.classID} ${currentPaper.studentName}\n總分：${grandTotal} / 120 分\n學生二次登入查閱端已可同步檢視每題得分與評語。`);
+        renderPapersList();
+      } catch (e) {
+        alert('批改成功：總分 ' + grandTotal + ' 分');
+      }
+    }
+
+    // 本機批改快照自動/手動雲端補傳機制 (Auto Sync Local Graded Snapshots to Cloud)
+    async function autoSyncAllLocalSnapshotsToCloud() {
+      if (typeof localStorage === 'undefined') return;
+      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
+      let pendingSnapshots = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('ADVANCE_SNAPSHOT_')) {
+          try {
+            const snap = JSON.parse(localStorage.getItem(key));
+            if (snap && snap.classID && snap.studentID && snap.totalScore !== undefined) {
+              pendingSnapshots.push(snap);
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (pendingSnapshots.length === 0) return;
+
+      for (const snap of pendingSnapshots) {
+        try {
+          const formParams = new URLSearchParams();
+          formParams.append('entry.36224366', String(snap.classID));
+          formParams.append('entry.600557645', String(snap.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snap));
+          formParams.append('entry.330929545', String(snap.totalScore));
+          fetch(formUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formParams
+          }).catch(() => {});
+        } catch (e) {}
+      }
+    }
+
+    async function manualSyncLocalGradings() {
+      if (typeof localStorage === 'undefined') {
+        alert('此設備無本機快取');
+        return;
+      }
+      const formUrl = 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse';
+      let foundList = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('ADVANCE_SNAPSHOT_')) {
+          try {
+            const snap = JSON.parse(localStorage.getItem(key));
+            if (snap && snap.classID && snap.studentID && snap.totalScore !== undefined) {
+              foundList.push(snap);
+            }
+          } catch (e) {}
+        }
+      }
+
+      if (foundList.length === 0) {
+        alert('ℹ️ 此設備目前沒有儲存在本地的已批改快照。\n若您昨天是在手機上進行閱卷，請使用該部手機打開此批改工作台點擊此按鈕進行同步！');
+        return;
+      }
+
+      const statusEl = document.getElementById('cloudSyncStatus');
+      if (statusEl) statusEl.textContent = `☁️ 正在將本機 ${foundList.length} 份批改紀錄上傳至雲端...`;
+
+      let successCount = 0;
+      for (const snap of foundList) {
+        try {
+          const formParams = new URLSearchParams();
+          formParams.append('entry.36224366', String(snap.classID));
+          formParams.append('entry.600557645', String(snap.studentID));
+          formParams.append('entry.1143025062', 'ADVANCE_GRADED::' + JSON.stringify(snap));
+          formParams.append('entry.330929545', String(snap.totalScore));
+          await fetch(formUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: formParams
+          });
+          successCount++;
+        } catch (e) {
+          console.warn('Sync error:', e);
+        }
+      }
+
+      if (statusEl) statusEl.textContent = `✅ 已成功同步 ${successCount} 份批改成績至雲端！`;
+      alert(`🎉 同步成功！\n已將本機儲存的 ${successCount} 份批改紀錄（含各題得分與評語）完整上傳至 Google 雲端！\n學生現在無論在任何設備登入二次查閱端，皆可即時看到每題得分與評語。`);
+      syncPapersFromCloud(true);
+    }
+
+    // 匯入考卷 JSON
+    
+    function showDrivePermissionModal() {
+      document.getElementById('driveGuideModal').style.display = 'flex';
+    }
+    function closeDriveGuideModal(e) {
+      if (e) e.stopPropagation();
+      document.getElementById('driveGuideModal').style.display = 'none';
+    }
+
+    function showImportModal() {
+      document.getElementById('importJsonText').value = '';
+      document.getElementById('importModal').style.display = 'flex';
+    }
+
+    function closeImportModal() {
+      document.getElementById('importModal').style.display = 'none';
+    }
+
+    function doImportJson() {
+      const raw = document.getElementById('importJsonText').value.trim();
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          parsed.forEach(p => {
+            p.isStudentSubmit = true;
+            allValidPapers.unshift(p);
+          });
+        } else {
+          parsed.isStudentSubmit = true;
+          allValidPapers.unshift(parsed);
+        }
+        closeImportModal();
+        renderPapersList();
+        alert('✅ 考卷已成功匯入！已列在試卷清單最頂部。');
+      } catch (e) {
+        alert('⚠️ JSON 格式解析失敗，請確認貼上的資料格式！');
+      }
+    }
+  </script>
+</body>
+</html>

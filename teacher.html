@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A9 教師管理與可持續擴展中控台 v2.0</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body { background: #f1f5f9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding-bottom: 60px; }
+    .topbar { background: #0f172a; color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 1000; }
+    .section-card { background: #fff; border-radius: 14px; border: 1px solid #e2e8f0; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 6px rgba(15,23,42,0.04); }
+    pre.code-out { background: #0f172a; color: #38bdf8; padding: 14px; border-radius: 10px; font-size: 13px; max-height: 280px; overflow: auto; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="d-flex align-items-center gap-2">
+      <strong>👩‍🏫 A9 教師中控台 & 可持續擴展配置中心</strong>
+      <span id="backendRoleBadge" class="badge bg-success">v2.0 模組化架構</span>
+    </div>
+    <div id="teacherTopbarActions" class="d-flex gap-2 d-none">
+      <button id="btnPreviewAsTest" class="btn btn-sm btn-outline-info" onclick="TeacherApp.previewBankAsTeacherTest()">🔍 以教師測試身分預覽題庫</button>
+      <a href="app.html" class="btn btn-sm btn-outline-light">切換至學生端 (app.html)</a>
+      <button class="btn btn-sm btn-outline-danger" onclick="TeacherApp.logoutTeacher()">安全登出</button>
+    </div>
+  </div>
+
+  <!-- Mandatory Teacher / Class Rep Authentication Gate -->
+  <div id="teacherAuthOverlay" class="container my-5" style="max-width:760px;">
+    <div class="row g-3">
+      <!-- Teacher Full Login -->
+      <div class="col-md-6">
+        <div class="section-card p-4 shadow-sm h-100 mb-0">
+          <h5 class="fw-bold mb-2">🔐 教師管理中控台認證</h5>
+          <p class="text-muted small mb-3">授權教師輸入管理帳號與通行密鑰，解鎖完整後台與科代表設定權限。</p>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">教師帳號</label>
+            <input id="teacherUserInput" type="text" class="form-control form-control-sm" value="teacher_admin" autocomplete="username" />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">教師通行密鑰</label>
+            <input id="teacherPassInput" type="password" class="form-control form-control-sm" autocomplete="current-password" placeholder="請輸入教師管理密鑰" />
+          </div>
+          <div id="teacherAuthAlert" class="alert alert-danger py-2 small d-none"></div>
+          <button class="btn btn-primary w-100 fw-bold py-2" onclick="TeacherApp.handleTeacherLogin()">👩‍🏫 驗證教師身分並解鎖全部權限</button>
+        </div>
+      </div>
+
+      <!-- Class Representative (科代表) Delegated Login -->
+      <div class="col-md-6">
+        <div class="section-card p-4 shadow-sm h-100 mb-0 border-primary">
+          <h5 class="fw-bold mb-2 text-primary">🎓 科代表（學生管理員）代管登入</h5>
+          <p class="text-muted small mb-3">已被老師授權的科代表可在此登入，執行老師勾選委派的部份後台權限。</p>
+          <div class="row g-2 mb-2">
+            <div class="col-5">
+              <label class="form-label fw-semibold small">班別</label>
+              <select id="repLoginClass" class="form-select form-select-sm">
+                <option value="4C">4C 班</option>
+                <option value="4D">4D 班</option>
+                <option value="5B">5B 班</option>
+                <option value="5C">5C 班</option>
+              </select>
+            </div>
+            <div class="col-7">
+              <label class="form-label fw-semibold small">學號（座號）</label>
+              <input id="repLoginSeat" type="number" class="form-control form-control-sm" placeholder="例: 1" min="1" max="60" />
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">科代表專屬口令 (PIN)</label>
+            <input id="repLoginPin" type="password" class="form-control form-control-sm" placeholder="請輸入老師設定的科代表口令" />
+          </div>
+          <div id="repAuthAlert" class="alert alert-danger py-2 small d-none"></div>
+          <button class="btn btn-outline-primary w-100 fw-bold py-2" onclick="TeacherApp.handleRepLogin()">🎓 以科代表身分登入後台</button>
+        </div>
+      </div>
+    </div>
+    <div class="text-center mt-3">
+      <a href="app.html" class="small text-secondary text-decoration-none">← 返回學生端登入頁面</a>
+    </div>
+  </div>
+
+  <div id="teacherMainContainer" class="container my-4 d-none" style="max-width:1100px;">
+
+    <!-- Quick Navigation Bar -->
+    <div id="teacherQuickNav" class="bg-white border rounded-3 px-3 py-2 mb-3 d-flex flex-wrap gap-2 align-items-center shadow-sm">
+      <span class="small fw-bold text-secondary me-1">🧭 功能導覽：</span>
+      <button id="navBtnPwdReset" type="button" class="btn btn-sm btn-warning fw-bold" onclick="TeacherApp.scrollToSection('secPasswordReset')">🔑 學生密碼重設</button>
+      <button id="navBtnRep" type="button" class="btn btn-sm btn-outline-primary" onclick="TeacherApp.scrollToSection('secRepManager')">🎓 科代表授權</button>
+      <button id="navBtnRules" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secGlobalRules')">⚙️ 全局規則</button>
+      <button id="navBtnTune" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secScoreTune')">📝 成績微調</button>
+      <button id="navBtnQa" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secQaReply')">💬 求助回覆</button>
+      <button id="navBtnMall" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secMallApprove')">🛍️ 商城審核</button>
+      <button id="navBtnExt" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secRegistryExt')">🌱 擴展中心</button>
+      <button id="navBtnResearch" type="button" class="btn btn-sm btn-outline-secondary" onclick="TeacherApp.scrollToSection('secResearchKeys')">🔬 研究導出</button>
+    </div>
+
+    <!-- 0. Student Admin / Class Representative (科代表) Sub-App (Teacher Only) -->
+    <div id="secRepManager" class="section-card border-primary">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="fw-bold mb-0 text-primary">🎓 學生管理員（科代表）授權設定子應用</h5>
+        <span class="badge bg-primary">僅教師可配置</span>
+      </div>
+      <p class="text-muted small mb-3">教師可指定各班科代表並設定專屬口令與部份後台權限。科代表登入後僅會看到並操作被勾選的模組，無法觸碰密鑰生成、研究數據導出、學生密碼重設或科代表設定。</p>
+      <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">班別</label>
+          <select id="repCfgClass" class="form-select form-select-sm" onchange="TeacherApp.populateRepCandidateList()"></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">選擇學生（科代表）</label>
+          <select id="repCfgStudent" class="form-select form-select-sm"></select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">設定科代表口令</label>
+          <input id="repCfgPin" type="text" class="form-control form-control-sm" value="rep2026" placeholder="例: rep2026" />
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold d-block">勾選授權給科代表的部份權限</label>
+          <div class="d-flex flex-wrap gap-2 small">
+            <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="permReplyQa" checked />回覆提問</label>
+            <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="permApproveMall" checked />商城審核</label>
+            <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="permTuneScore" />成績微調</label>
+            <label class="form-check-label"><input type="checkbox" class="form-check-input me-1" id="permSetRules" />全局規則</label>
+          </div>
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-sm btn-primary w-100 fw-bold" onclick="TeacherApp.assignClassRep()">➕ 授權為科代表</button>
+        </div>
+      </div>
+      <div id="repListContainer" class="small"></div>
+    </div>
+
+    <!-- 0.5. Teacher-Only Student Password Reset & Cross-Device Cloud Sync -->
+    <div id="secPasswordReset" class="section-card border-warning">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <h5 class="fw-bold mb-0 text-dark">🔑 學生密碼狀態查詢與重設 / 臨時密碼派發（雲端跨設備同步）</h5>
+        <div class="d-flex align-items-center gap-2">
+          <span id="pwdCloudSyncStatus" class="badge bg-secondary">尚未同步雲端</span>
+          <span class="badge bg-warning text-dark">僅教師可操作</span>
+        </div>
+      </div>
+      <p class="text-muted small mb-3">
+        系統採用不可逆加鹽 SHA-256 雜湊儲存學生自設密碼，後台不保存亦不會反查學生舊密碼明文；當同學忘記密碼時，老師可在此為其設定「新臨時數字密碼（≥4 位純數字，不能設為 <code>1234</code>）」並寫入 Google Form / Sheet 雲端，學生於任何設備登入 <code>app.html</code> 即可直接使用新密碼登入（登入後亦可於個人頁面自行更改）。
+      </p>
+      <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-2">
+          <label class="form-label small fw-semibold">班別</label>
+          <select id="pwdResetClassSelect" class="form-select form-select-sm" onchange="TeacherApp.onPwdResetClassChange()"></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">選擇學生（含密碼狀態）</label>
+          <select id="pwdResetStudentSelect" class="form-select form-select-sm" onchange="TeacherApp.renderSelectedStudentPwdInfo()"></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small fw-semibold">新臨時密碼（≥4 位純數字，非 1234）</label>
+          <div class="input-group input-group-sm">
+            <input id="pwdResetNewInput" type="text" inputmode="numeric" maxlength="12" autocomplete="off" class="form-control" placeholder="輸入或點擊生成 6 位數字" />
+            <button type="button" class="btn btn-outline-secondary" onclick="TeacherApp.fillRandomStudentPin()" title="隨機生成 6 位純數字臨時密碼">🎲 生成</button>
+          </div>
+        </div>
+        <div class="col-md-2">
+          <button id="btnConfirmPwdReset" type="button" class="btn btn-sm btn-warning w-100 fw-bold" onclick="TeacherApp.resetSelectedStudentPassword()">✅ 重設並同步雲端</button>
+        </div>
+        <div class="col-md-2">
+          <button id="btnSyncPwdFromCloud" type="button" class="btn btn-sm btn-outline-primary w-100 fw-semibold" onclick="TeacherApp.syncPasswordStatesFromCloud(true)">🔄 同步雲端最新狀態</button>
+        </div>
+      </div>
+
+      <div id="pwdResetInfoBox" class="p-3 rounded border bg-light small mb-3"></div>
+      <div id="pwdResetResultBox" class="alert small d-none mb-3"></div>
+
+      <details id="pwdClassStatusDetails">
+        <summary id="pwdClassStatusSummary" class="fw-semibold small text-primary" style="cursor:pointer;">📋 展開查看當前班級全班密碼狀態一覽表</summary>
+        <div class="table-responsive mt-2" style="max-height:280px; overflow-y:auto;">
+          <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light sticky-top">
+              <tr>
+                <th>座號</th>
+                <th>姓名</th>
+                <th>目前密碼狀態</th>
+                <th>最後更新時間</th>
+                <th>快速操作</th>
+              </tr>
+            </thead>
+            <tbody id="pwdResetStatusTable"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <!-- 1. Global Exam / Bonus / Ranking / Feedback Controls (D3, D5, D9, Section 六) -->
+    <div id="secGlobalRules" class="section-card">
+      <h5 class="fw-bold mb-3">⚙️ 測驗全局規則設定（即時生效）</h5>
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">① 對錯顯示時機 (D9)</label>
+          <select id="cfgFeedbackMode" class="form-select" onchange="TeacherApp.saveGlobalSettings()">
+            <option value="immediate">答一題立即顯示對錯與詳解</option>
+            <option value="after_submit">做完全部題目（交卷後）才顯示</option>
+            <option value="after_publish">不直接顯示（待成績公布後查看）</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">② 成績排名姓名呈現方式 (第六節)</label>
+          <select id="cfgRankDisplay" class="form-select" onchange="TeacherApp.saveGlobalSettings()">
+            <option value="real_name">顯示真實姓名（班別 + 座號 + 姓名）</option>
+            <option value="seat_only">僅顯示班別與座號（隱去姓名）</option>
+            <option value="nickname">顯示學生自訂暱稱</option>
+            <option value="anonymous">完全匿名（同學 #1, #2...）</option>
+            <option value="hidden">不公開排行榜</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">③ 小測加分封頂值 (D5，預設 60)</label>
+          <div class="input-group">
+            <input type="number" id="cfgBonusCap" class="form-control" value="60" min="40" max="100" />
+            <button class="btn btn-primary" onclick="TeacherApp.saveGlobalSettings()">儲存設定</button>
+          </div>
+          <div class="form-text">刷題超 80 分自動加分與積分兌換加分共用此封頂上限（數學大測獨立採用 120 分封頂與訂正加分）</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Reason-Free Score Fine-Tuning (D3) & Student Score Overview -->
+    <div id="secScoreTune" class="section-card">
+      <h5 class="fw-bold mb-2">📝 學生成績微調與總覽（D3：免填原因、不向學生顯示微調原因）</h5>
+      <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-3">
+          <label class="form-label small">選擇測驗 / 小測項目</label>
+          <select id="tunePackSelect" class="form-select form-select-sm" onchange="TeacherApp.onTuneSelectionChange()"></select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">班別</label>
+          <select id="tuneClassSelect" class="form-select form-select-sm" onchange="TeacherApp.populateStudentList()"></select>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small">學生</label>
+          <select id="tuneStudentSelect" class="form-select form-select-sm" onchange="TeacherApp.onTuneSelectionChange()"></select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small">設定新原始分</label>
+          <input type="number" id="tuneNewScore" class="form-control form-control-sm" value="58" min="0" max="120" />
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-sm btn-success w-100 fw-bold" onclick="TeacherApp.applyScoreTune()">一鍵微調分數</button>
+        </div>
+      </div>
+      <div id="tuneCorrectionRow" class="row g-2 align-items-end mb-3 d-none">
+        <div class="col-md-4">
+          <span class="badge bg-info text-dark">數學大測專屬規則</span>
+          <span class="small text-muted ms-1">封頂上限 120 分 · 訂正加分獨立於小測積分</span>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">大測訂正加分（0 ~ <span id="tuneMaxCorrLabel">5</span> 分）</label>
+          <input type="number" id="tuneCorrectionBonus" class="form-control form-control-sm" value="0" min="0" max="5" step="1" />
+        </div>
+        <div class="col-md-4">
+          <button class="btn btn-sm btn-primary w-100 fw-bold" onclick="TeacherApp.applyCorrectionBonus()">套用大測訂正加分</button>
+        </div>
+      </div>
+      <div id="tuneLogBox" class="small text-secondary"></div>
+    </div>
+
+    <!-- 3. Student Help Q&A Reply (D2 / A7) & Mall Approval (A13) -->
+    <div class="row g-3 mb-3">
+      <div id="secQaReply" class="col-md-6">
+        <div class="section-card h-100 mb-0">
+          <h5 class="fw-bold mb-2">💬 A7 學生求助提問回覆 (D2)</h5>
+          <p class="text-muted small mb-2">回覆後寫入本地與 Google Sheet，學生下次登入時自動拉取。</p>
+          <div id="teacherQaList" class="small"></div>
+        </div>
+      </div>
+      <div id="secMallApprove" class="col-md-6">
+        <div class="section-card h-100 mb-0">
+          <h5 class="fw-bold mb-2">🛍️ A13 積分商城審核 & 異常積分撤銷</h5>
+          <div id="teacherMallList" class="small"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Sustainable Registry Config Generator (Section 八 & 九: Add Bank/Quiz/Bonus/Game/Class with Zero Core Code Edits) -->
+    <div id="secRegistryExt" class="section-card">
+      <h5 class="fw-bold mb-2">🌱 可持續發展擴展中心（新增題庫 / 下次小測 / 加分規則 / 遊戲 / 班級）</h5>
+      <p class="text-muted small mb-3">未來增加下一套題目、下一次小測成績、新互動遊戲或新班級時，只需在此填表即可動態註冊並導出 <code>core/registry.js</code> 配置片段，零改動系統核心代碼。</p>
+      <div class="row g-2 mb-3">
+        <div class="col-md-3">
+          <select id="extTypeSelect" class="form-select form-select-sm">
+            <option value="bank">➕ 新增下一套題庫 (Bank)</option>
+            <option value="scorePack">➕ 新增下一次小測成績查詢 (ScorePack)</option>
+            <option value="bonusRule">➕ 新增小測自動加分規則 (BonusRule)</option>
+            <option value="game">➕ 新增互動數學遊戲 (Game)</option>
+            <option value="class">➕ 新增班級與學生 (Class)</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <input id="extIdInput" class="form-control form-control-sm" placeholder="代號 ID (例: 4cd_1120 或 5A)" />
+        </div>
+        <div class="col-md-4">
+          <input id="extTitleInput" class="form-control form-control-sm" placeholder="標題或路徑 (例: 高一 1120 題庫 / games/new.html)" />
+        </div>
+        <div class="col-md-2">
+          <button class="btn btn-sm btn-primary w-100 fw-bold" onclick="TeacherApp.registerExtensionItem()">立即註冊並生成</button>
+        </div>
+      </div>
+      <pre id="registrySnippetOut" class="code-out mb-0">// 點擊上方「立即註冊並生成」預覽可持續擴展配置</pre>
+    </div>
+
+    <!-- 5. S1 High-Security Student Key Generator & D6 Research Anonymized CSV Export -->
+    <div id="secResearchKeys" class="section-card">
+      <h5 class="fw-bold mb-2">🔬 D6 教學論文匿名數據導出 (<code>R-xxxxxxxx</code>) & S1 隨機密鑰生成</h5>
+      <div class="row g-3 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold">研究專用鹽值密鑰（僅老師保管，用於生成固定匿名編號 R-xxxxxxxx）</label>
+          <input id="researchSecretInput" type="password" class="form-control form-control-sm" autocomplete="off" placeholder="請輸入研究專用鹽值密鑰（僅老師保管）" />
+        </div>
+        <div class="col-md-7 d-flex gap-2 flex-wrap">
+          <button class="btn btn-sm btn-dark fw-bold" onclick="TeacherApp.exportAnonymizedResearchCsv()">📥 導出匿名論文研究 CSV (含每鍵/點擊毫秒時間戳)</button>
+          <button class="btn btn-sm btn-outline-primary fw-bold" onclick="TeacherApp.generateClassRandomKeys()">🔑 為當前班級批量生成 ≥8 位高強度隨機密鑰 (S1)</button>
+        </div>
+      </div>
+      <div class="form-text mt-2">註：此處生成的 S1 高強度隨機口令僅寫入本機瀏覽器 <code>MP_V2_STUDENT_KEYS</code> 供離線/單機測試使用；如需為學生跨設備重設密碼並同步至 Google Sheet，請使用上方「🔑 學生密碼狀態查詢與重設」功能。</div>
+      <pre id="researchPreviewOut" class="code-out mt-3 d-none"></pre>
+    </div>
+
+    <!-- 6. Student Login Notice Popups (multi-enable, must be acknowledged) -->
+    <div id="secNotices" class="section-card">
+      <h5 class="fw-bold mb-2">📢 學生登入通知彈窗管理</h5>
+      <div class="form-text mb-2">學生登入後，在 D6 研究倫理說明之後依次彈出所有「已開啟」的通知，須逐一點擊「我已閱讀」後才能繼續。可同時開啟多個通知；修改內容後學生會再次看到。</div>
+      <input type="hidden" id="noticeEditId" />
+      <div class="row g-2 mb-2">
+        <div class="col-md-8"><input id="noticeTitleInput" class="form-control form-control-sm" placeholder="通知標題" /></div>
+        <div class="col-md-4"><input id="noticeClassesInput" class="form-control form-control-sm" placeholder="適用班級 (留空=全部，例: 4C,4D)" /></div>
+        <div class="col-12"><textarea id="noticeBodyInput" class="form-control form-control-sm" rows="4" placeholder="通知內容（支援換行）"></textarea></div>
+        <div class="col-12 d-flex flex-wrap gap-3 align-items-center">
+          <label class="small"><input type="checkbox" id="noticeEveryLogin" /> 每次登入都彈出（否則每位學生確認一次）</label>
+          <button class="btn btn-sm btn-outline-secondary fw-bold" onclick="TeacherApp.saveNotice(false)">💾 儲存為待發布</button>
+          <button class="btn btn-sm btn-primary fw-bold" onclick="TeacherApp.saveNotice(true)">🚀 儲存並開啟</button>
+          <button class="btn btn-sm btn-link" onclick="TeacherApp.resetNoticeForm()">清空表單</button>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-2">
+          <thead><tr><th>標題</th><th>班級</th><th>狀態</th><th>更新時間</th><th>開啟/關閉</th><th>操作</th></tr></thead>
+          <tbody id="noticeListBody"></tbody>
+        </table>
+      </div>
+      <button class="btn btn-sm btn-outline-dark fw-bold" onclick="TeacherApp.exportNoticesJs()">📤 導出 js/notices.js（部署後所有設備生效）</button>
+      <div class="form-text">註：通知即時儲存於本機瀏覽器 <code>MP_V2_NOTICES</code>（同一設備立即生效）；如需讓學生其他設備看到，請導出並以下載的檔案覆蓋倉庫中的 <code>js/notices.js</code> 後部署。</div>
+    </div>
+
+  </div>
+
+  <!-- Load Read-Only Roster & Modular Core -->
+  <script src="js/roster.js"></script>
+  <script src="js/notices.js"></script>
+  <script src="js/exam_1113_scores.js"></script>
+  <script src="js/exam_1210_scores.js?v=20261210"></script>
+  <script src="core/config.js"></script>
+  <script src="core/crypto.js"></script>
+  <script src="core/registry.js"></script>
+  <script src="core/storage.js"></script>
+  <script src="core/auth.js?v=20261126"></script>
+  <script src="core/bonus.js"></script>
+  <script src="js/persistence.js"></script>
+
+  <script>
+    const TeacherApp = (function () {
+      const PERM_LABELS = {
+        reply_qa: '回覆提問',
+        approve_mall: '商城審核',
+        tune_score: '成績微調',
+        set_rules: '全局規則'
+      };
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getActiveBackendSession() {
+        if (window.MathCoreAuth && typeof MathCoreAuth.getBackendSession === 'function') {
+          return MathCoreAuth.getBackendSession();
+        }
+        return null;
+      }
+
+      function ensureTeacherAuth(permName) {
+        const sess = getActiveBackendSession();
+        if (!sess || !sess.token) return false;
+        if (sess.role === 'teacher') return true;
+        if (permName && permName !== 'teacher_only' && window.MathCoreAuth && typeof MathCoreAuth.hasBackendPermission === 'function') {
+          return MathCoreAuth.hasBackendPermission(sess, permName);
+        }
+        return false;
+      }
+
+      function checkGateOnBoot() {
+        const sess = getActiveBackendSession();
+        if (sess && sess.token) {
+          unlockDashboard();
+        } else {
+          document.getElementById('teacherAuthOverlay').classList.remove('d-none');
+          document.getElementById('teacherMainContainer').classList.add('d-none');
+          document.getElementById('teacherTopbarActions').classList.add('d-none');
+        }
+      }
+
+      async function handleTeacherLogin() {
+        const username = document.getElementById('teacherUserInput').value.trim() || 'teacher_admin';
+        const password = document.getElementById('teacherPassInput').value.trim();
+        const alertEl = document.getElementById('teacherAuthAlert');
+
+        if (!window.MathCoreAuth || typeof MathCoreAuth.loginTeacher !== 'function') {
+          alertEl.textContent = '認證模組未載入，請重新整理頁面。';
+          alertEl.classList.remove('d-none');
+          return;
+        }
+
+        try {
+          const res = await MathCoreAuth.loginTeacher({ username: username, password: password });
+          if (!res || !res.token) {
+            alertEl.textContent = '❌ ' + ((res && res.error) || '教師密鑰驗證失敗！');
+            alertEl.classList.remove('d-none');
+            return;
+          }
+          alertEl.classList.add('d-none');
+          document.getElementById('teacherPassInput').value = '';
+          unlockDashboard();
+        } catch (err) {
+          alertEl.textContent = '❌ ' + ((err && err.message) || '教師密鑰驗證失敗！');
+          alertEl.classList.remove('d-none');
+        }
+      }
+
+      async function handleRepLogin() {
+        const classID = document.getElementById('repLoginClass').value;
+        const studentID = document.getElementById('repLoginSeat').value.trim();
+        const pin = document.getElementById('repLoginPin').value.trim();
+        const alertEl = document.getElementById('repAuthAlert');
+
+        try {
+          const sess = await MathCoreAuth.loginClassRep({ classID: classID, studentID: studentID, pin: pin });
+          if (!sess || !sess.token) {
+            alertEl.textContent = '❌ 科代表驗證失敗';
+            alertEl.classList.remove('d-none');
+            return;
+          }
+          alertEl.classList.add('d-none');
+          document.getElementById('repLoginPin').value = '';
+          unlockDashboard();
+        } catch (err) {
+          alertEl.textContent = '❌ ' + ((err && err.message) || '科代表登入失敗');
+          alertEl.classList.remove('d-none');
+        }
+      }
+
+      let lastPwdResetCopyText = '';
+      let lastPwdCloudSyncAt = 0;
+
+      function scrollToSection(sectionId) {
+        const el = document.getElementById(sectionId);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+
+      function applyPermissionView() {
+        const sess = getActiveBackendSession();
+        const badge = document.getElementById('backendRoleBadge');
+        const isTeacher = sess && sess.role === 'teacher';
+        const hasPerm = function (p) {
+          return isTeacher || (window.MathCoreAuth && MathCoreAuth.hasBackendPermission(sess, p));
+        };
+
+        if (isTeacher) {
+          badge.className = 'badge bg-success';
+          badge.textContent = '👩‍🏫 教師完整權限 (' + (sess.username || 'teacher') + ')';
+        } else if (sess && sess.role === 'class_rep') {
+          const plist = (sess.permissions || []).map(p => PERM_LABELS[p] || p).join('、') || '無';
+          badge.className = 'badge bg-warning text-dark';
+          badge.textContent = '🎓 科代表代管：' + sess.classID + ' ' + sess.name + ' (權限：' + plist + ')';
+        }
+
+        document.getElementById('secRepManager').classList.toggle('d-none', !isTeacher);
+        document.getElementById('secPasswordReset').classList.toggle('d-none', !isTeacher);
+        document.getElementById('secRegistryExt').classList.toggle('d-none', !isTeacher);
+        document.getElementById('secResearchKeys').classList.toggle('d-none', !isTeacher);
+        document.getElementById('btnPreviewAsTest').classList.toggle('d-none', !isTeacher);
+
+        document.getElementById('secGlobalRules').classList.toggle('d-none', !hasPerm('set_rules'));
+        document.getElementById('secScoreTune').classList.toggle('d-none', !hasPerm('tune_score'));
+        document.getElementById('secQaReply').classList.toggle('d-none', !hasPerm('reply_qa'));
+        document.getElementById('secMallApprove').classList.toggle('d-none', !hasPerm('approve_mall'));
+
+        const navToggle = function (id, visible) {
+          const btn = document.getElementById(id);
+          if (btn) btn.classList.toggle('d-none', !visible);
+        };
+        navToggle('navBtnPwdReset', isTeacher);
+        navToggle('navBtnRep', isTeacher);
+        navToggle('navBtnExt', isTeacher);
+        navToggle('navBtnResearch', isTeacher);
+        navToggle('navBtnRules', hasPerm('set_rules'));
+        navToggle('navBtnTune', hasPerm('tune_score'));
+        navToggle('navBtnQa', hasPerm('reply_qa'));
+        navToggle('navBtnMall', hasPerm('approve_mall'));
+      }
+
+      function unlockDashboard() {
+        document.getElementById('teacherAuthOverlay').classList.add('d-none');
+        document.getElementById('teacherMainContainer').classList.remove('d-none');
+        document.getElementById('teacherTopbarActions').classList.remove('d-none');
+        applyPermissionView();
+        init();
+      }
+
+      function logoutTeacher() {
+        lastPwdResetCopyText = '';
+        lastPwdCloudSyncAt = 0;
+        const resetInp = document.getElementById('pwdResetNewInput');
+        if (resetInp) resetInp.value = '';
+        const resetBox = document.getElementById('pwdResetResultBox');
+        if (resetBox) {
+          resetBox.classList.add('d-none');
+          resetBox.innerHTML = '';
+        }
+        if (window.MathCoreAuth && typeof MathCoreAuth.logoutTeacher === 'function') {
+          MathCoreAuth.logoutTeacher();
+        } else {
+          localStorage.removeItem('MP_V2_TEACHER_SESSION');
+        }
+        document.getElementById('teacherMainContainer').classList.add('d-none');
+        document.getElementById('teacherTopbarActions').classList.add('d-none');
+        document.getElementById('teacherAuthOverlay').classList.remove('d-none');
+      }
+
+      async function previewBankAsTeacherTest() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const cls = document.getElementById('tuneClassSelect').value || '4C';
+        const teacherSession = MathCoreAuth.getTeacherSession();
+        const token = teacherSession ? teacherSession.token : ('T_PREVIEW_' + Date.now());
+        const previewSession = {
+          sid: cls + '_98',
+          classID: cls,
+          studentID: '98',
+          seatNo: 98,
+          name: '教師測試帳戶',
+          role: 'teacher_test',
+          isTeacherTest: true,
+          directToBank: true,
+          signingKey: token,
+          token: token,
+          loginTs: Date.now(),
+          expiresAt: Date.now() + 3600000
+        };
+        localStorage.setItem('MP_V2_SESSION', JSON.stringify(previewSession));
+        window.location.href = 'app.html';
+      }
+
+      function getScorePackDef(packId) {
+        const reg = window.MathPlatformRegistry;
+        const packs = (reg && Array.isArray(reg.scorePacks)) ? reg.scorePacks : [];
+        return packs.find(p => p.id === packId) || null;
+      }
+
+      function init() {
+        const sess = getActiveBackendSession();
+        if (!sess || !sess.token) return;
+        document.getElementById('cfgFeedbackMode').value = localStorage.getItem('MP_V2_TEACHER_FEEDBACK_MODE') || 'immediate';
+        document.getElementById('cfgRankDisplay').value = localStorage.getItem('MP_V2_RANK_DISPLAY_MODE') || 'real_name';
+        document.getElementById('cfgBonusCap').value = localStorage.getItem('MP_V2_BONUS_CAP') || '60';
+
+        const packs = (window.MathPlatformRegistry && MathPlatformRegistry.scorePacks) || [
+          { id: 'exam_1210_t3', title: '1210 數學大測三', classes: ['4C', '4D', '5B'], bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120 },
+          { id: 'exam_1113_t2', title: '1113 數學大測二', classes: ['4D', '5B'], bonusMode: 'correction', maxCorrectionBonus: 5, capScore: 120 },
+          { id: 'quiz_1023', title: '1023 隨堂小測' },
+          { id: 'quiz_1030', title: '1030 加密考卷' },
+          { id: 'quiz_1106', title: '1106 隨堂小測' }
+        ];
+        document.getElementById('tunePackSelect').innerHTML = packs.map(p => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join('');
+
+        const classes = (window.MathPlatformRegistry && MathPlatformRegistry.classes) || ['4C', '4D', '5B', '5C'];
+        document.getElementById('tuneClassSelect').innerHTML = classes.map(c => `<option value="${esc(c)}">${esc(c)} 班</option>`).join('');
+        const firstPack = packs[0];
+        if (firstPack && Array.isArray(firstPack.classes) && firstPack.classes.length > 0 && classes.indexOf(firstPack.classes[0]) >= 0) {
+          document.getElementById('tuneClassSelect').value = firstPack.classes[0];
+        }
+        document.getElementById('repCfgClass').innerHTML = classes.map(c => `<option value="${esc(c)}">${esc(c)} 班</option>`).join('');
+        populateStudentList();
+        populateRepCandidateList();
+        renderRepList();
+        renderTuneLog();
+        renderQaList();
+        renderMallOrders();
+        if (sess.role === 'teacher') {
+          populatePwdResetClassSelect();
+          if (!window.__BYPASS_SHEET_SYNC__ && typeof window.syncAllProfilesFromSheet === 'function') {
+            syncPasswordStatesFromCloud(false).catch(function () {});
+          }
+        }
+      }
+
+      function populateStudentList() {
+        const cls = document.getElementById('tuneClassSelect').value;
+        const list = ((window.getStudentsByClass && window.getStudentsByClass(cls)) || [])
+          .filter(s => !s.isTeacherTest && String(s.id) !== '98');
+        document.getElementById('tuneStudentSelect').innerHTML = list.map(s => `<option value="${esc(s.classID)}_${esc(s.id)}">${esc(s.id)} 號 - ${esc(s.name)}</option>`).join('');
+        onTuneSelectionChange(false);
+      }
+
+      function onTuneSelectionChange(allowClassSwitch) {
+        const packSel = document.getElementById('tunePackSelect');
+        const clsSel = document.getElementById('tuneClassSelect');
+        const stuSel = document.getElementById('tuneStudentSelect');
+        if (!packSel || !stuSel) return;
+
+        const packId = packSel.value;
+        const packDef = getScorePackDef(packId);
+        if (allowClassSwitch !== false && packDef && Array.isArray(packDef.classes) && packDef.classes.length > 0 && clsSel) {
+          if (packDef.classes.indexOf(clsSel.value) === -1) {
+            clsSel.value = packDef.classes[0];
+            populateStudentList();
+            return;
+          }
+        }
+
+        const sid = stuSel.value;
+        const isMajorExam = Boolean(packDef && (packDef.bonusMode === 'correction' || packDef.packType === 'major_exam')) || packId === 'exam_1113_t2' || packId === 'exam_1210_t3';
+        const maxCorr = (packDef && packDef.maxCorrectionBonus !== undefined) ? Number(packDef.maxCorrectionBonus) : 5;
+        const corrRow = document.getElementById('tuneCorrectionRow');
+        const maxLabel = document.getElementById('tuneMaxCorrLabel');
+        const corrInput = document.getElementById('tuneCorrectionBonus');
+        const scoreInput = document.getElementById('tuneNewScore');
+
+        if (corrRow) corrRow.classList.toggle('d-none', !isMajorExam);
+        if (maxLabel) maxLabel.textContent = String(maxCorr);
+        if (corrInput) corrInput.max = String(maxCorr);
+
+        if (sid) {
+          const overrides = JSON.parse(localStorage.getItem('MP_V2_TEACHER_OVERRIDES') || '{}');
+          const overrides2 = JSON.parse(localStorage.getItem('MP_V2_TEACHER_SCORE_OVERRIDES') || '{}');
+          let currentRaw = null;
+          if (packId === 'exam_1210_t3' && typeof window.getStudentExam1210Record === 'function') {
+            const parts = sid.split('_');
+            const rec = window.getStudentExam1210Record({ classID: parts[0], studentID: parts[1] });
+            if (rec && rec.score !== undefined && rec.score !== null) currentRaw = Number(rec.score);
+          } else if (packId === 'exam_1113_t2' && typeof window.getStudentExam1113Record === 'function') {
+            const parts = sid.split('_');
+            const rec = window.getStudentExam1113Record({ classID: parts[0], studentID: parts[1] });
+            if (rec && rec.score !== undefined && rec.score !== null) currentRaw = Number(rec.score);
+          }
+          if (overrides[packId + '_' + sid] !== undefined) currentRaw = Number(overrides[packId + '_' + sid]);
+          if (overrides2[packId + ':' + sid] && overrides2[packId + ':' + sid].newScore !== undefined) currentRaw = Number(overrides2[packId + ':' + sid].newScore);
+          if (scoreInput && currentRaw !== null && !isNaN(currentRaw)) {
+            scoreInput.value = String(currentRaw);
+          }
+
+          if (isMajorExam && corrInput) {
+            const corrBonuses = JSON.parse(localStorage.getItem('MP_V2_CORRECTION_BONUSES') || '{}');
+            const currentCorr = corrBonuses[packId + ':' + sid] !== undefined
+              ? Number(corrBonuses[packId + ':' + sid])
+              : (corrBonuses[packId + '_' + sid] !== undefined ? Number(corrBonuses[packId + '_' + sid]) : 0);
+            corrInput.value = String(Math.max(0, Math.min(isNaN(currentCorr) ? 0 : currentCorr, maxCorr)));
+          }
+        }
+      }
+
+      function populateRepCandidateList() {
+        const cls = document.getElementById('repCfgClass').value || '4C';
+        const list = ((window.getStudentsByClass && window.getStudentsByClass(cls)) || [])
+          .filter(s => !s.isTeacherTest && String(s.id) !== '98');
+        document.getElementById('repCfgStudent').innerHTML = list.map(s => `<option value="${esc(s.id)}" data-name="${esc(s.name)}">${esc(s.id)} 號 - ${esc(s.name)}</option>`).join('');
+      }
+
+      function assignClassRep() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const cls = document.getElementById('repCfgClass').value;
+        const sel = document.getElementById('repCfgStudent');
+        const studentID = sel.value;
+        const name = (sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].getAttribute('data-name')) || ('#' + studentID);
+        const pin = document.getElementById('repCfgPin').value.trim() || 'rep2026';
+        const perms = [];
+        if (document.getElementById('permReplyQa').checked) perms.push('reply_qa');
+        if (document.getElementById('permApproveMall').checked) perms.push('approve_mall');
+        if (document.getElementById('permTuneScore').checked) perms.push('tune_score');
+        if (document.getElementById('permSetRules').checked) perms.push('set_rules');
+
+        if (perms.length === 0) {
+          alert('請至少勾選一項要委派給科代表的權限！');
+          return;
+        }
+        MathCoreAuth.setClassRep({
+          classID: cls,
+          studentID: studentID,
+          name: name,
+          pin: pin,
+          permissions: perms
+        });
+        renderRepList();
+      }
+
+      function removeClassRepItem(sid) {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        MathCoreAuth.removeClassRep(sid);
+        renderRepList();
+      }
+
+      function renderRepList() {
+        const box = document.getElementById('repListContainer');
+        if (!box || !window.MathCoreAuth || typeof MathCoreAuth.getClassReps !== 'function') return;
+        const map = MathCoreAuth.getClassReps();
+        const entries = Object.values(map);
+        if (entries.length === 0) {
+          box.innerHTML = '<div class="text-muted">目前尚未設定任何科代表。可由上方選擇學生並勾選權限後點擊「授權為科代表」。</div>';
+          return;
+        }
+        box.innerHTML = entries.map(r => {
+          const pbadges = (r.permissions || []).map(p => `<span class="badge bg-info text-dark me-1">${esc(PERM_LABELS[p] || p)}</span>`).join('');
+          return `
+            <div class="d-flex justify-content-between align-items-center border rounded px-3 py-2 mb-1 bg-light">
+              <div>
+                <strong>${esc(r.classID)} #${esc(r.studentID)} ${esc(r.name)}</strong>
+                <span class="text-muted ms-2">口令: <code>${esc(r.repPin)}</code></span>
+                <span class="ms-2">${pbadges}</span>
+              </div>
+              <button class="btn btn-sm btn-outline-danger py-0" onclick="TeacherApp.removeClassRepItem('${esc(r.sid)}')">移除科代表</button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function saveGlobalSettings() {
+        if (!ensureTeacherAuth('set_rules')) return;
+        localStorage.setItem('MP_V2_TEACHER_FEEDBACK_MODE', document.getElementById('cfgFeedbackMode').value);
+        localStorage.setItem('MP_V2_RANK_DISPLAY_MODE', document.getElementById('cfgRankDisplay').value);
+        localStorage.setItem('MP_V2_BONUS_CAP', String(Number(document.getElementById('cfgBonusCap').value || 60)));
+        alert('✅ 全局測驗與封頂規則已儲存並即時生效！');
+      }
+
+      // D3: Reason-free score fine-tuning (audit log kept internally for teacher only)
+      function applyScoreTune() {
+        if (!ensureTeacherAuth('tune_score')) return;
+        const packId = document.getElementById('tunePackSelect').value;
+        const sid = document.getElementById('tuneStudentSelect').value;
+        const newScore = Number(document.getElementById('tuneNewScore').value || 0);
+
+        const overrides = JSON.parse(localStorage.getItem('MP_V2_TEACHER_OVERRIDES') || '{}');
+        overrides[packId + '_' + sid] = newScore;
+        localStorage.setItem('MP_V2_TEACHER_OVERRIDES', JSON.stringify(overrides));
+
+        const overrides2 = JSON.parse(localStorage.getItem('MP_V2_TEACHER_SCORE_OVERRIDES') || '{}');
+        overrides2[packId + ':' + sid] = { packId: packId, sid: sid, newScore: newScore, updatedAt: Date.now() };
+        localStorage.setItem('MP_V2_TEACHER_SCORE_OVERRIDES', JSON.stringify(overrides2));
+
+        const audit = JSON.parse(localStorage.getItem('MP_V2_TEACHER_AUDIT_LOG') || '[]');
+        audit.unshift({ packId: packId, sid: sid, newScore: newScore, ts: new Date().toISOString() });
+        localStorage.setItem('MP_V2_TEACHER_AUDIT_LOG', JSON.stringify(audit.slice(0, 50)));
+        renderTuneLog();
+      }
+
+      function applyCorrectionBonus() {
+        if (!ensureTeacherAuth('tune_score')) return;
+        const packId = document.getElementById('tunePackSelect').value;
+        const sid = document.getElementById('tuneStudentSelect').value;
+        const packDef = getScorePackDef(packId);
+        const maxCorr = (packDef && packDef.maxCorrectionBonus !== undefined) ? Number(packDef.maxCorrectionBonus) : 5;
+        const rawVal = Number(document.getElementById('tuneCorrectionBonus').value || 0);
+        const clamped = Math.max(0, Math.min(isNaN(rawVal) ? 0 : rawVal, maxCorr));
+        document.getElementById('tuneCorrectionBonus').value = String(clamped);
+
+        const corrBonuses = JSON.parse(localStorage.getItem('MP_V2_CORRECTION_BONUSES') || '{}');
+        corrBonuses[packId + ':' + sid] = clamped;
+        localStorage.setItem('MP_V2_CORRECTION_BONUSES', JSON.stringify(corrBonuses));
+
+        const audit = JSON.parse(localStorage.getItem('MP_V2_TEACHER_AUDIT_LOG') || '[]');
+        audit.unshift({ packId: packId, sid: sid, correctionBonus: clamped, ts: new Date().toISOString() });
+        localStorage.setItem('MP_V2_TEACHER_AUDIT_LOG', JSON.stringify(audit.slice(0, 50)));
+        renderTuneLog();
+      }
+
+      function renderTuneLog() {
+        const audit = JSON.parse(localStorage.getItem('MP_V2_TEACHER_AUDIT_LOG') || '[]');
+        const box = document.getElementById('tuneLogBox');
+        box.innerHTML = audit.length === 0
+          ? '尚無微調記錄'
+          : '最近微調記錄（僅後台可見）：' + audit.slice(0, 5).map(a =>
+              a.correctionBonus !== undefined
+                ? `<span class="badge bg-info-subtle text-dark border me-1">${esc(a.packId)} · ${esc(a.sid)} 訂正 +${Number(a.correctionBonus)}分</span>`
+                : `<span class="badge bg-light text-dark border me-1">${esc(a.packId)} · ${esc(a.sid)} ➔ ${Number(a.newScore)}分</span>`
+            ).join('');
+      }
+
+      // D2 / A7: Student Help Q&A Reply
+      function renderQaList() {
+        const list = JSON.parse(localStorage.getItem('MP_V2_HELP_QA') || '[]');
+        const box = document.getElementById('teacherQaList');
+        if (list.length === 0) {
+          box.innerHTML = '<div class="text-muted">目前沒有待回覆的學生提問</div>';
+          return;
+        }
+        box.innerHTML = list.map((q, idx) => `
+          <div class="p-2 border rounded mb-2 bg-light">
+            <div class="fw-bold">${esc(q.classID)} ${esc(q.studentName)} (${esc(q.sid)})：</div>
+            <div class="mb-2">${esc(q.question)}</div>
+            <div class="input-group input-group-sm">
+              <input id="replyInput_${idx}" class="form-control" value="${esc(q.teacherReply || '')}" placeholder="輸入回覆內容..." />
+              <button class="btn btn-primary" onclick="TeacherApp.saveQaReply(${idx})">儲存回覆</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function saveQaReply(idx) {
+        if (!ensureTeacherAuth('reply_qa')) return;
+        const list = JSON.parse(localStorage.getItem('MP_V2_HELP_QA') || '[]');
+        if (!list[idx]) return;
+        list[idx].teacherReply = document.getElementById('replyInput_' + idx).value.trim();
+        list[idx].repliedAt = Date.now();
+        localStorage.setItem('MP_V2_HELP_QA', JSON.stringify(list));
+        renderQaList();
+      }
+
+      function renderMallOrders() {
+        const box = document.getElementById('teacherMallList');
+        const orders = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith('MP_V2_POINTS_')) {
+            try {
+              const ledger = JSON.parse(localStorage.getItem(k) || '{}');
+              (ledger.mallOrders || []).forEach(o => orders.push({ key: k, order: o }));
+            } catch (e) {}
+          }
+        }
+        box.innerHTML = orders.length === 0
+          ? '<div class="text-muted">目前沒有待審核的積分商城訂單</div>'
+          : orders.map(item => `
+            <div class="d-flex justify-content-between align-items-center border-bottom py-1">
+              <span>${esc(item.order.sid)} 兌換 <strong>${esc(item.order.itemTitle)}</strong> (${Number(item.order.cost || 0)}積分)</span>
+              <span class="badge bg-success">已核准</span>
+            </div>
+          `).join('');
+      }
+
+      // Section 八 & 九: Sustainable Extension Registration
+      function registerExtensionItem() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const type = document.getElementById('extTypeSelect').value;
+        const id = document.getElementById('extIdInput').value.trim() || ('item_' + Date.now());
+        const title = document.getElementById('extTitleInput').value.trim() || id;
+        const reg = window.MathPlatformRegistry || {};
+
+        let snippet = '';
+        if (type === 'bank') {
+          const entry = { id: id, title: title, globalVar: 'BANK_' + id.toUpperCase(), script: 'js/bank_' + id + '.js', classes: ['4C', '4D'] };
+          if (reg.registerBank) reg.registerBank(entry);
+          snippet = `// 新增題庫配置 (加入 core/registry.js -> banks)\n${JSON.stringify(entry, null, 2)}`;
+        } else if (type === 'scorePack') {
+          const entry = { id: id, title: title, classes: ['4C', '4D', '5B'], adapter: 'sheet_live' };
+          if (reg.registerScorePack) reg.registerScorePack(entry);
+          snippet = `// 新增小測成績查詢包 (加入 core/registry.js -> scorePacks)\n${JSON.stringify(entry, null, 2)}`;
+        } else if (type === 'bonusRule') {
+          const entry = { id: id, targetScorePackId: id, sourceExamId: 'drill_' + id, threshold: 80, perPoint: 1, capScore: Number(document.getElementById('cfgBonusCap').value || 60) };
+          if (reg.registerBonusRule) reg.registerBonusRule(entry);
+          snippet = `// 新增小測自動加分規則 (加入 core/registry.js -> bonusRules)\n${JSON.stringify(entry, null, 2)}`;
+        } else if (type === 'game') {
+          const entry = { id: id, title: title, path: title.endsWith('.html') || title.endsWith('.HTML') ? title : ('games/' + id + '.html'), scoringMode: 'win_speed' };
+          if (reg.registerGame) reg.registerGame(entry);
+          snippet = `// 新增互動數學遊戲 (加入 core/registry.js -> games)\n${JSON.stringify(entry, null, 2)}`;
+        } else if (type === 'class') {
+          if (reg.registerClass) reg.registerClass(id);
+          snippet = `// 新增班級與學生 (加入 core/registry.js -> classes & extraRoster)\nclasses.push("${id}");`;
+        }
+
+        document.getElementById('registrySnippetOut').textContent = snippet;
+        init();
+      }
+
+      // D6: Anonymized Research CSV Export (R-xxxxxxxx)
+      async function exportAnonymizedResearchCsv() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const secret = document.getElementById('researchSecretInput').value.trim();
+        if (!secret || secret.length < 6) {
+          alert('請先輸入至少 6 位的研究專用鹽值密鑰（僅老師保管），以確保匿名化不可逆！');
+          return;
+        }
+        const outbox = JSON.parse(localStorage.getItem('MP_V2_OUTBOX') || '[]');
+        const rows = ['anon_id,exam_id,action,seq,client_ts,payload_json'];
+
+        for (const ev of outbox) {
+          const sid = ev.sid || (ev.classID + '_' + ev.studentID) || '4C_1';
+          // Respect student consent (D6)
+          const consentRaw = localStorage.getItem('MP_V2_CONSENT_' + sid);
+          if (consentRaw) {
+            try {
+              const c = JSON.parse(consentRaw);
+              if (c.agreed === false) continue;
+            } catch (e) {}
+          }
+          const parts = sid.split('_');
+          const anonId = await MathCoreCrypto.anonymizeStudentForResearch(parts[0] || '4C', parts[1] || '1', secret);
+          const cleanPayload = JSON.stringify(ev.payload || {}).replace(/"/g, '""');
+          rows.push(`${anonId},${ev.examId || 'hub'},${ev.action || 'event'},${ev.seq || 0},${ev.clientTs || Date.now()},"${cleanPayload}"`);
+        }
+
+        if (rows.length === 1) {
+          const sampleAnon = await MathCoreCrypto.anonymizeStudentForResearch('4C', '1', secret);
+          rows.push(`${sampleAnon},drill_4cd_1102,answer_submit,1,${Date.now()},"{""qid"":""AD01"",""isCorrect"":true,""durationMs"":4200}"`);
+        }
+
+        const csvText = rows.join('\n');
+        const pre = document.getElementById('researchPreviewOut');
+        pre.textContent = csvText;
+        pre.classList.remove('d-none');
+      }
+
+      // S1: Batch Generate High-Strength Random Keys (>= 8 chars) using CSPRNG & persist SHA-256 verifiers
+      async function generateClassRandomKeys() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const cls = document.getElementById('tuneClassSelect').value || '4C';
+        const students = ((window.getStudentsByClass && window.getStudentsByClass(cls)) || [])
+          .filter(s => !s.isTeacherTest && String(s.id) !== '98');
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        const lines = ['classID,studentID,name,randomSecretKey'];
+        const customKeyStore = JSON.parse(localStorage.getItem('MP_V2_STUDENT_KEYS') || '{}');
+
+        for (const s of students) {
+          const randBytes = new Uint8Array(8);
+          if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+            window.crypto.getRandomValues(randBytes);
+          } else {
+            for (let j = 0; j < 8; j++) randBytes[j] = Math.floor(Math.random() * 256);
+          }
+          let p1 = '', p2 = '';
+          for (let i = 0; i < 4; i++) {
+            p1 += chars[randBytes[i] % chars.length];
+            p2 += chars[randBytes[i + 4] % chars.length];
+          }
+          const newKey = `${p1}-${p2}`;
+          const sid = `${s.classID}_${s.id}`;
+          if (window.MathCoreCrypto && typeof MathCoreCrypto.sha256Hex === 'function') {
+            customKeyStore[sid] = await MathCoreCrypto.sha256Hex(`MP_STU_V2:${sid}:${newKey}`);
+          }
+          lines.push(`${s.classID},${s.id},${s.name},${newKey}`);
+        }
+
+        localStorage.setItem('MP_V2_STUDENT_KEYS', JSON.stringify(customKeyStore));
+        const pre = document.getElementById('researchPreviewOut');
+        pre.textContent = lines.join('\n');
+        pre.classList.remove('d-none');
+      }
+
+      // =========================================================================
+      // Teacher-Only: Student Password Status Lookup & Cloud Reset
+      // =========================================================================
+      function formatPwdTimestamp(ts) {
+        const num = Number(ts) || 0;
+        if (!num) return '尚未設定 / 預設狀態';
+        try {
+          return new Intl.DateTimeFormat('zh-Hant', {
+            timeZone: 'Asia/Macau',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+          }).format(new Date(num));
+        } catch (_) {
+          return new Date(num).toISOString().slice(0, 16).replace('T', ' ');
+        }
+      }
+
+      function getStudentsForPwdReset(cls) {
+        let list = [];
+        if (window.MathPlatformRegistry && typeof MathPlatformRegistry.getMergedRoster === 'function') {
+          const merged = MathPlatformRegistry.getMergedRoster();
+          if (merged && Array.isArray(merged[cls])) {
+            list = merged[cls].slice();
+          }
+        }
+        if (list.length === 0 && window.getStudentsByClass) {
+          list = (window.getStudentsByClass(cls) || []).slice();
+        }
+        return list
+          .filter(s => s && !s.isTeacherTest && String(s.id) !== '98')
+          .sort((a, b) => Number(a.id) - Number(b.id));
+      }
+
+      function getPwdRecordForTeacher(cls, sid) {
+        if (typeof window.getStudentPasswordRecord === 'function') {
+          const pRec = window.getStudentPasswordRecord(cls, sid);
+          if (pRec) return pRec;
+        }
+        if (window.MathCoreAuth && typeof MathCoreAuth.getStudentCustomPasswordRecord === 'function') {
+          return MathCoreAuth.getStudentCustomPasswordRecord(cls, sid);
+        }
+        return null;
+      }
+
+      function populatePwdResetClassSelect() {
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        if (!clsSel) return;
+        const prev = clsSel.value;
+        const classes = (window.MathPlatformRegistry && MathPlatformRegistry.classes) || ['4C', '4D', '5B', '5C'];
+        clsSel.innerHTML = classes.map(c => `<option value="${esc(c)}">${esc(c)} 班</option>`).join('');
+        if (prev && classes.indexOf(prev) !== -1) {
+          clsSel.value = prev;
+        }
+        populatePwdResetStudentList(false);
+      }
+
+      function populatePwdResetStudentList(preserveSelection) {
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        const stuSel = document.getElementById('pwdResetStudentSelect');
+        if (!clsSel || !stuSel) return;
+        const cls = clsSel.value || '4C';
+        const prevSid = preserveSelection ? stuSel.value : '';
+        const list = getStudentsForPwdReset(cls);
+
+        stuSel.innerHTML = list.map(s => {
+          const rec = getPwdRecordForTeacher(cls, s.id);
+          const isChanged = !!(rec && rec.passwordChanged);
+          const tag = isChanged ? '🔐 已設密碼' : '⚠️ 預設1234';
+          return `<option value="${esc(s.id)}">${esc(s.id)} 號 ${esc(s.name)} (${tag})</option>`;
+        }).join('');
+
+        if (prevSid && list.some(s => String(s.id) === String(prevSid))) {
+          stuSel.value = String(prevSid);
+        }
+        renderSelectedStudentPwdInfo();
+        renderClassPwdStatusTable();
+      }
+
+      function onPwdResetClassChange() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const resultBox = document.getElementById('pwdResetResultBox');
+        if (resultBox) {
+          resultBox.classList.add('d-none');
+          resultBox.innerHTML = '';
+        }
+        lastPwdResetCopyText = '';
+        populatePwdResetStudentList(false);
+      }
+
+      function renderSelectedStudentPwdInfo() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        const stuSel = document.getElementById('pwdResetStudentSelect');
+        const infoBox = document.getElementById('pwdResetInfoBox');
+        if (!clsSel || !stuSel || !infoBox) return;
+
+        const cls = clsSel.value || '4C';
+        const sid = stuSel.value;
+        if (!sid) {
+          infoBox.innerHTML = '<span class="text-muted">請先選擇班別與學生</span>';
+          return;
+        }
+        const students = getStudentsForPwdReset(cls);
+        const stu = students.find(s => String(s.id) === String(sid));
+        const stuName = (stu && stu.name) || (window.getStudentName ? window.getStudentName(cls, sid) : ('#' + sid));
+        const rec = getPwdRecordForTeacher(cls, sid);
+        const isChanged = !!(rec && rec.passwordChanged);
+        const hashPrefix = (rec && rec.hash) ? String(rec.hash).slice(0, 8) : '----';
+        const tsText = formatPwdTimestamp(rec && rec.updatedAt);
+
+        infoBox.innerHTML = `
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <strong>${esc(cls)} 班 ${esc(sid)} 號 ${esc(stuName)}</strong>
+              ${isChanged
+                ? '<span class="badge bg-success ms-2">🔐 已設定自訂個人密碼</span>'
+                : '<span class="badge bg-warning text-dark ms-2">⚠️ 預設 1234 狀態（不可用 1234 直接登入，需設定新密碼或使用教師口令）</span>'}
+            </div>
+            <div class="text-muted">
+              最後更新：<strong>${esc(tsText)}</strong> · SHA-256 校驗碼前 8 碼：<code>${esc(hashPrefix)}…</code>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderClassPwdStatusTable() {
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        const tbody = document.getElementById('pwdResetStatusTable');
+        const summary = document.getElementById('pwdClassStatusSummary');
+        if (!clsSel || !tbody) return;
+        const cls = clsSel.value || '4C';
+        const students = getStudentsForPwdReset(cls);
+
+        let changedCount = 0;
+        let defaultCount = 0;
+        tbody.innerHTML = students.map(s => {
+          const rec = getPwdRecordForTeacher(cls, s.id);
+          const isChanged = !!(rec && rec.passwordChanged);
+          if (isChanged) changedCount++; else defaultCount++;
+          const statusHtml = isChanged
+            ? '<span class="badge bg-success">🔐 已設自訂密碼</span>'
+            : '<span class="badge bg-secondary">⚠️ 預設 1234</span>';
+          const tsText = formatPwdTimestamp(rec && rec.updatedAt);
+          return `
+            <tr>
+              <td class="fw-semibold">${esc(s.id)}</td>
+              <td>${esc(s.name)}</td>
+              <td>${statusHtml}</td>
+              <td class="text-muted">${esc(tsText)}</td>
+              <td>
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="TeacherApp.selectStudentForPwdReset('${esc(cls)}', '${esc(s.id)}')">選取重設</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        if (summary) {
+          summary.textContent = `📋 展開查看 ${cls} 班全班密碼狀態一覽表（已設自訂密碼：${changedCount} 人 · 預設狀態：${defaultCount} 人）`;
+        }
+      }
+
+      function selectStudentForPwdReset(cls, sid) {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        const stuSel = document.getElementById('pwdResetStudentSelect');
+        if (clsSel && clsSel.value !== cls) {
+          clsSel.value = cls;
+          populatePwdResetStudentList(false);
+        }
+        if (stuSel) {
+          stuSel.value = String(sid);
+        }
+        renderSelectedStudentPwdInfo();
+        scrollToSection('secPasswordReset');
+        const inp = document.getElementById('pwdResetNewInput');
+        if (inp) inp.focus();
+      }
+
+      function fillRandomStudentPin() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        let num = 0;
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+          const arr = new Uint32Array(1);
+          window.crypto.getRandomValues(arr);
+          num = 100000 + (arr[0] % 900000);
+        } else {
+          num = 100000 + Math.floor(Math.random() * 900000);
+        }
+        const pin = String(num);
+        const inp = document.getElementById('pwdResetNewInput');
+        if (inp) {
+          inp.value = pin;
+          inp.focus();
+        }
+        return pin;
+      }
+
+      async function syncPasswordStatesFromCloud(showFeedback) {
+        if (!ensureTeacherAuth('teacher_only')) return { success: false, pwdCount: 0 };
+        const badge = document.getElementById('pwdCloudSyncStatus');
+        const btn = document.getElementById('btnSyncPwdFromCloud');
+        const resultBox = document.getElementById('pwdResetResultBox');
+        if (badge) {
+          badge.className = 'badge bg-info text-dark';
+          badge.textContent = '⏳ 正在同步雲端狀態...';
+        }
+        if (btn) btn.disabled = true;
+
+        let res = { success: false, count: 0, students: [], pwdCount: 0, pwdStudents: [] };
+        try {
+          if (typeof window.syncAllProfilesFromSheet === 'function' && !window.__BYPASS_SHEET_SYNC__) {
+            res = await window.syncAllProfilesFromSheet();
+          }
+          if (res && res.success) {
+            lastPwdCloudSyncAt = Date.now();
+            if (badge) {
+              badge.className = 'badge bg-success';
+              badge.textContent = `🟢 雲端已同步 (${Number(res.pwdCount || 0)} 筆密碼更新)`;
+            }
+          } else if (badge) {
+            badge.className = 'badge bg-secondary';
+            badge.textContent = '⚠️ 離線 / 本地快照模式';
+          }
+          populatePwdResetStudentList(true);
+          if (showFeedback && resultBox) {
+            if (res && res.success) {
+              resultBox.className = 'alert alert-info small mb-3';
+              resultBox.innerHTML = `☁️ <strong>雲端同步完成</strong>：已比對 Google Sheet 紀錄，套用 <strong>${Number(res.pwdCount || 0)}</strong> 筆最新學生密碼更新、<strong>${Number(res.count || 0)}</strong> 筆人臉資料。`;
+              resultBox.classList.remove('d-none');
+            } else {
+              resultBox.className = 'alert alert-warning small mb-3';
+              resultBox.textContent = '⚠️ 無法連線讀取 Google Sheet，目前顯示本地與系統快照紀錄。';
+              resultBox.classList.remove('d-none');
+            }
+          }
+        } catch (err) {
+          if (badge) {
+            badge.className = 'badge bg-secondary';
+            badge.textContent = '⚠️ 雲端同步異常';
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+        return res;
+      }
+
+      async function resetSelectedStudentPassword() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        const clsSel = document.getElementById('pwdResetClassSelect');
+        const stuSel = document.getElementById('pwdResetStudentSelect');
+        const inp = document.getElementById('pwdResetNewInput');
+        const btn = document.getElementById('btnConfirmPwdReset');
+        const resultBox = document.getElementById('pwdResetResultBox');
+
+        const cls = clsSel ? clsSel.value : '';
+        const sid = stuSel ? stuSel.value : '';
+        const newPin = inp ? inp.value.trim() : '';
+
+        if (!cls || !sid || String(sid) === '98') {
+          if (resultBox) {
+            resultBox.className = 'alert alert-danger small mb-3';
+            resultBox.textContent = '❌ 請選擇有效的班別與學生座號（不含 98 號教師測試帳號）。';
+            resultBox.classList.remove('d-none');
+          }
+          return;
+        }
+        if (!/^\d{4,}$/.test(newPin)) {
+          if (resultBox) {
+            resultBox.className = 'alert alert-danger small mb-3';
+            resultBox.textContent = '❌ 新臨時密碼必須為至少 4 位純數字（建議點擊「🎲 生成」取得 6 位數字密碼）。';
+            resultBox.classList.remove('d-none');
+          }
+          return;
+        }
+        if (newPin === '1234') {
+          if (resultBox) {
+            resultBox.className = 'alert alert-danger small mb-3';
+            resultBox.textContent = '❌ 學生端禁止以 1234 登入，請設定非 1234 的新密碼！';
+            resultBox.classList.remove('d-none');
+          }
+          return;
+        }
+        if (typeof window.saveStudentPassword !== 'function') {
+          if (resultBox) {
+            resultBox.className = 'alert alert-danger small mb-3';
+            resultBox.textContent = '❌ 密碼持久層模組 (js/persistence.js) 未載入，請重新整理頁面。';
+            resultBox.classList.remove('d-none');
+          }
+          return;
+        }
+
+        const students = getStudentsForPwdReset(cls);
+        const stu = students.find(s => String(s.id) === String(sid));
+        const stuName = (stu && stu.name) || (window.getStudentName ? window.getStudentName(cls, sid) : ('#' + sid));
+
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '⏳ 同步寫入中...';
+        }
+
+        try {
+          // Pull newest Sheet TS before issuing reset when online so TS stays strictly monotonic
+          const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+          if (!window.__BYPASS_SHEET_SYNC__ && isOnline && typeof window.syncAllProfilesFromSheet === 'function' && (Date.now() - lastPwdCloudSyncAt > 10000)) {
+            await window.syncAllProfilesFromSheet().then(function (r) {
+              if (r && r.success) lastPwdCloudSyncAt = Date.now();
+            }).catch(function () {});
+          }
+
+          const res = window.saveStudentPassword(cls, sid, newPin, true);
+          if (!res || !res.success) {
+            if (resultBox) {
+              resultBox.className = 'alert alert-danger small mb-3';
+              resultBox.textContent = '❌ ' + ((res && (res.message || res.reason)) || '重設密碼失敗');
+              resultBox.classList.remove('d-none');
+            }
+            return;
+          }
+
+          // Non-sensitive audit log only (never persist plaintext PIN in localStorage)
+          try {
+            const audit = JSON.parse(localStorage.getItem('MP_V2_TEACHER_AUDIT_LOG') || '[]');
+            audit.unshift({ packId: 'password_reset', sid: cls + '_' + sid, action: 'password_reset', ts: new Date().toISOString() });
+            localStorage.setItem('MP_V2_TEACHER_AUDIT_LOG', JSON.stringify(audit.slice(0, 50)));
+          } catch (_) {}
+
+          const syncOk = (res.syncPromise && typeof res.syncPromise.then === 'function')
+            ? await res.syncPromise
+            : true;
+          const pendingCount = (window.OfflineSyncManager && typeof OfflineSyncManager.getStatus === 'function')
+            ? OfflineSyncManager.getStatus().pendingCount
+            : 0;
+
+          if (inp) inp.value = '';
+          populatePwdResetStudentList(true);
+
+          lastPwdResetCopyText = `${cls} 班 ${sid} 號 ${stuName} 同學，你的數學平台 (app.html) 登入密碼已重設為：${newPin}，請使用新密碼登入（登入後可在「個人成績與帳戶」頁面自行更改）。`;
+
+          if (resultBox) {
+            const cloudSynced = Boolean(syncOk && pendingCount === 0);
+            resultBox.className = `alert ${cloudSynced ? 'alert-success' : 'alert-warning'} small mb-3`;
+            resultBox.innerHTML = `
+              <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                  <div class="fw-bold mb-1">✅ 已重設 ${esc(cls)} 班 ${esc(sid)} 號 ${esc(stuName)} 的登入密碼！</div>
+                  <div>臨時新密碼：<code class="fs-6 bg-white px-2 py-1 rounded border">${esc(newPin)}</code> · 生效時間：<strong>${esc(formatPwdTimestamp(res.record && res.record.updatedAt))}</strong></div>
+                  <div class="mt-1">
+                    ${cloudSynced
+                      ? '☁️ <strong>雲端跨設備同步成功</strong>：已寫入 Google Form / Sheet，該生在手機或另一台電腦開啟 <code>app.html</code> 即可直接以新密碼登入。'
+                      : `⚠️ <strong>目前離線或雲端寫入尚未完成</strong>（待補傳筆數：${Number(pendingCount || 1)}）：已暫存本地重傳隊列，恢復連線後會自動補傳至 Google Sheet。`}
+                  </div>
+                </div>
+                <div class="d-flex gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="TeacherApp.copyLastResetMessage()">📋 複製通知訊息給學生</button>
+                  ${cloudSynced ? '' : '<button type="button" class="btn btn-sm btn-primary fw-semibold" onclick="TeacherApp.retryPendingCloudSync()">🔄 重試雲端補傳</button>'}
+                </div>
+              </div>
+            `;
+            resultBox.classList.remove('d-none');
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✅ 重設並同步雲端';
+          }
+        }
+      }
+
+      async function copyLastResetMessage() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        if (!lastPwdResetCopyText) return;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(lastPwdResetCopyText);
+            alert('✅ 已複製給學生的密碼重設通知訊息！');
+            return;
+          }
+        } catch (_) {}
+        window.prompt('請複製以下訊息發送給學生：', lastPwdResetCopyText);
+      }
+
+      async function retryPendingCloudSync() {
+        if (!ensureTeacherAuth('teacher_only')) return;
+        if (!window.OfflineSyncManager || typeof OfflineSyncManager.flushQueue !== 'function') return;
+        await OfflineSyncManager.flushQueue(true);
+        const st = OfflineSyncManager.getStatus();
+        const resultBox = document.getElementById('pwdResetResultBox');
+        if (resultBox && !resultBox.classList.contains('d-none')) {
+          if (st.pendingCount === 0) {
+            resultBox.className = 'alert alert-success small mb-3';
+            resultBox.innerHTML += '<div class="mt-1 fw-bold">✅ 離線補傳已完成，所有密碼重設紀錄已同步至 Google Sheet！</div>';
+          } else {
+            alert(`仍有 ${st.pendingCount} 筆待同步紀錄，請檢查網絡連線後再試。`);
+          }
+        }
+      }
+
+      // ===== Student login notice popups =====
+      const NOTICE_KEY = 'MP_V2_NOTICES';
+      function loadNotices() {
+        let list = [];
+        try { list = JSON.parse(localStorage.getItem(NOTICE_KEY) || 'null'); } catch (_) { list = null; }
+        if (!Array.isArray(list)) list = Array.isArray(window.MP_NOTICES) ? JSON.parse(JSON.stringify(window.MP_NOTICES)) : [];
+        return list;
+      }
+      function storeNotices(list) {
+        localStorage.setItem(NOTICE_KEY, JSON.stringify(list));
+        renderNotices();
+      }
+      function escHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+      function renderNotices() {
+        const body = document.getElementById('noticeListBody');
+        if (!body) return;
+        const list = loadNotices();
+        if (!list.length) { body.innerHTML = '<tr><td colspan="6" class="text-muted">暫無通知</td></tr>'; return; }
+        body.innerHTML = list.map(n => {
+          const status = n.enabled ? '<span class="badge bg-success">已開啟</span>'
+            : (n.publishedAt ? '<span class="badge bg-secondary">已關閉（曾發布）</span>' : '<span class="badge bg-warning text-dark">待發布</span>');
+          return '<tr><td>' + escHtml(n.title) + '</td><td>' + escHtml((n.classes || []).join(',') || '全部') + '</td><td>' + status +
+            '</td><td>' + escHtml(new Date(n.updatedAt).toLocaleString()) + '</td>' +
+            '<td><div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" ' + (n.enabled ? 'checked' : '') +
+            ' onchange="TeacherApp.toggleNotice(\'' + n.id + '\', this.checked)"></div></td>' +
+            '<td><button class="btn btn-sm btn-outline-primary py-0" onclick="TeacherApp.editNotice(\'' + n.id + '\')">編輯</button> ' +
+            '<button class="btn btn-sm btn-outline-danger py-0" onclick="TeacherApp.deleteNotice(\'' + n.id + '\')">刪除</button></td></tr>';
+        }).join('');
+      }
+      function resetNoticeForm() {
+        ['noticeEditId', 'noticeTitleInput', 'noticeBodyInput', 'noticeClassesInput'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const ev = document.getElementById('noticeEveryLogin'); if (ev) ev.checked = false;
+      }
+      function saveNotice(enable) {
+        const title = document.getElementById('noticeTitleInput').value.trim();
+        const body = document.getElementById('noticeBodyInput').value.trim();
+        if (!title || !body) { alert('請填寫通知標題及內容'); return; }
+        const classes = document.getElementById('noticeClassesInput').value.split(/[,，\s]+/).map(s => s.trim().toUpperCase()).filter(Boolean);
+        const everyLogin = document.getElementById('noticeEveryLogin').checked;
+        const editId = document.getElementById('noticeEditId').value;
+        const list = loadNotices();
+        const now = Date.now();
+        let n = editId ? list.find(x => x.id === editId) : null;
+        if (!n) { n = { id: 'N' + now.toString(36), createdAt: now, enabled: false, publishedAt: 0 }; list.unshift(n); }
+        Object.assign(n, { title, body, classes, everyLogin, updatedAt: now });
+        if (enable) { n.enabled = true; n.publishedAt = n.publishedAt || now; }
+        storeNotices(list);
+        resetNoticeForm();
+      }
+      function toggleNotice(id, on) {
+        const list = loadNotices();
+        const n = list.find(x => x.id === id);
+        if (!n) return;
+        n.enabled = !!on;
+        if (on && !n.publishedAt) n.publishedAt = Date.now();
+        storeNotices(list);
+      }
+      function editNotice(id) {
+        const n = loadNotices().find(x => x.id === id);
+        if (!n) return;
+        document.getElementById('noticeEditId').value = n.id;
+        document.getElementById('noticeTitleInput').value = n.title || '';
+        document.getElementById('noticeBodyInput').value = n.body || '';
+        document.getElementById('noticeClassesInput').value = (n.classes || []).join(',');
+        document.getElementById('noticeEveryLogin').checked = !!n.everyLogin;
+        document.getElementById('secNotices').scrollIntoView({ behavior: 'smooth' });
+      }
+      function deleteNotice(id) {
+        if (!confirm('確定刪除此通知？')) return;
+        storeNotices(loadNotices().filter(x => x.id !== id));
+      }
+      function exportNoticesJs() {
+        const content = '/* Auto-generated by teacher.html — student login notice popups */\nwindow.MP_NOTICES = ' +
+          JSON.stringify(loadNotices(), null, 2) + ';\n';
+        const blob = new Blob([content], { type: 'text/javascript' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'notices.js';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+      window.addEventListener('DOMContentLoaded', renderNotices);
+
+      return {
+        saveNotice: saveNotice,
+        toggleNotice: toggleNotice,
+        editNotice: editNotice,
+        deleteNotice: deleteNotice,
+        resetNoticeForm: resetNoticeForm,
+        exportNoticesJs: exportNoticesJs,
+        checkGateOnBoot: checkGateOnBoot,
+        handleTeacherLogin: handleTeacherLogin,
+        handleRepLogin: handleRepLogin,
+        logoutTeacher: logoutTeacher,
+        scrollToSection: scrollToSection,
+        previewBankAsTeacherTest: previewBankAsTeacherTest,
+        init: init,
+        populateStudentList: populateStudentList,
+        onTuneSelectionChange: onTuneSelectionChange,
+        populateRepCandidateList: populateRepCandidateList,
+        assignClassRep: assignClassRep,
+        removeClassRepItem: removeClassRepItem,
+        onPwdResetClassChange: onPwdResetClassChange,
+        renderSelectedStudentPwdInfo: renderSelectedStudentPwdInfo,
+        selectStudentForPwdReset: selectStudentForPwdReset,
+        fillRandomStudentPin: fillRandomStudentPin,
+        syncPasswordStatesFromCloud: syncPasswordStatesFromCloud,
+        resetSelectedStudentPassword: resetSelectedStudentPassword,
+        copyLastResetMessage: copyLastResetMessage,
+        retryPendingCloudSync: retryPendingCloudSync,
+        saveGlobalSettings: saveGlobalSettings,
+        applyScoreTune: applyScoreTune,
+        applyCorrectionBonus: applyCorrectionBonus,
+        saveQaReply: saveQaReply,
+        registerExtensionItem: registerExtensionItem,
+        exportAnonymizedResearchCsv: exportAnonymizedResearchCsv,
+        generateClassRandomKeys: generateClassRandomKeys
+      };
+    })();
+
+    window.addEventListener('DOMContentLoaded', TeacherApp.checkGateOnBoot);
+  </script>
+</body>
+</html>

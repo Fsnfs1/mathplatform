@@ -1,0 +1,3898 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2026-2027 學年高一理上學期數學大測卷(一)</title>
+
+  <!-- MathJax 3 LaTeX 公式顯影規範 (符合全局規範) -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <!-- @vladmandic/face-api 與 FaceAuth 人臉識別活體檢測庫 -->
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.min.js"></script>
+  <script src="../js/roster.js"></script>
+  <script src="../js/admin_snapshot.js"></script>
+  <script src="../js/face_auth.js"></script>
+  <script src="../js/persistence.js"></script>
+
+  <style>
+
+:root {
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: #eff6ff;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --bg-page: #f8fafc;
+  --card-bg: #ffffff;
+  --border-color: #e2e8f0;
+  --success: #16a34a;
+  --danger: #dc2626;
+  --warning: #d97706;
+  --warn-bg: #fffbeb;
+  --lock-bg: #fef2f2;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft JhengHei", sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  line-height: 1.6;
+  padding-bottom: 80px;
+}
+
+.container {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+/* 頂部網絡心跳與離線保護指示條 */
+.heartbeat-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1001;
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heartbeat-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.heartbeat-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.heartbeat-status.online .heartbeat-dot {
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+
+.heartbeat-status.offline .heartbeat-dot {
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+  animation: pulse-red 1s infinite alternate;
+}
+
+@keyframes pulse-red {
+  from { opacity: 0.6; }
+  to { opacity: 1; }
+}
+
+.autosave-badge {
+  color: #94a3b8;
+  font-size: 0.8rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 網絡斷線重試醒目標題 */
+.network-retry-banner {
+  display: none;
+  background: #fee2e2;
+  border: 2px solid #ef4444;
+  color: #991b1b;
+  padding: 12px 20px;
+  border-radius: 8px;
+  margin: 16px auto;
+  max-width: 960px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  animation: shake 0.5s ease-in-out;
+}
+
+.network-retry-banner.visible {
+  display: flex;
+}
+
+.btn-retry {
+  background: #dc2626;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-retry:hover {
+  background: #b91c1c;
+}
+
+/* 置頂計時器導覽列 */
+.sticky-timer-bar {
+  position: sticky;
+  top: 38px;
+  z-index: 1000;
+  background: #ffffff;
+  border-bottom: 2px solid var(--border-color);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+  padding: 12px 20px;
+  display: none;
+}
+
+.timer-content {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.timer-phase-badge {
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.timer-phase-badge.phase1 {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.timer-phase-badge.phase2 {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.timer-countdown {
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: #1e293b;
+  letter-spacing: 1px;
+}
+
+.timer-countdown.warn {
+  color: var(--warning);
+}
+
+.timer-countdown.danger {
+  color: var(--danger);
+  animation: timer-pulse 1s infinite alternate;
+}
+
+@keyframes timer-pulse {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+
+/* 卡片與佈局 */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.section-header {
+  border-bottom: 2px solid #f1f5f9;
+  padding-bottom: 12px;
+  margin-bottom: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.section-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.section-pts {
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
+/* 客觀題鎖定狀態 */
+.objective-locked {
+  opacity: 0.65;
+  pointer-events: none;
+  filter: grayscale(30%);
+  user-select: none;
+  position: relative;
+}
+
+.objective-lock-banner {
+  display: none;
+  background: var(--lock-bg);
+  border: 2px solid var(--danger);
+  color: #991b1b;
+  padding: 16px 20px;
+  border-radius: 10px;
+  margin-bottom: 24px;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.objective-lock-banner.visible {
+  display: block;
+}
+
+/* 題目樣式 */
+.question-item {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.question-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.question-stem {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 12px;
+}
+
+.question-meta {
+  font-size: 0.85rem;
+  color: var(--primary);
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+/* 單選與判斷題選項 */
+.options-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.options-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.option-btn-label {
+  display: flex;
+  align-items: center;
+  padding: 10px 16px;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 0.95rem;
+}
+
+.option-btn-label:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.option-btn-label input[type="radio"] {
+  margin-right: 10px;
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+}
+
+/* 填空題輸入框 */
+.blank-container {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.blank-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blank-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.blank-input {
+  border: 1.5px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 0.95rem;
+  color: #0f172a;
+  background: #fff;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  min-width: 120px;
+}
+
+.blank-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+/* 符號快捷鍵面板 */
+.symbol-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin-top: 10px;
+}
+
+.symbol-bar-title {
+  font-size: 0.8rem;
+  color: #475569;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.btn-symbol {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.9rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-symbol:hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* 解答題手寫拍照區 */
+.camera-box {
+  background: #f8fafc;
+  border: 2px dashed #cbd5e1;
+  border-radius: 10px;
+  padding: 20px;
+  text-align: center;
+  margin-top: 14px;
+}
+
+.video-container {
+  position: relative;
+  max-width: 480px;
+  margin: 12px auto;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  display: none;
+}
+
+.video-container video {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.preview-container {
+  max-width: 480px;
+  margin: 12px auto;
+  display: none;
+}
+
+.preview-container img {
+  width: 100%;
+  border-radius: 8px;
+  border: 1.5px solid var(--border-color);
+  box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+}
+
+.camera-controls {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.btn-camera {
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: background 0.2s;
+}
+
+.btn-cam-primary {
+  background: var(--primary);
+  color: #fff;
+}
+.btn-cam-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-cam-capture {
+  background: #16a34a;
+  color: #fff;
+  display: none;
+}
+.btn-cam-capture:hover {
+  background: #15803d;
+}
+
+.btn-cam-retake {
+  background: #e2e8f0;
+  color: #334155;
+  display: none;
+}
+.btn-cam-retake:hover {
+  background: #cbd5e1;
+}
+
+/* 認證與考前確認畫面 */
+.auth-container, .confirm-container {
+  max-width: 580px;
+  margin: 40px auto;
+}
+
+.auth-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  padding: 32px 28px;
+  box-shadow: 0 10px 25px -5px rgba(0,0,0,0.05);
+}
+
+.form-group {
+  margin-bottom: 20px;
+}
+
+.form-group label {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #334155;
+}
+
+.form-control {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 1rem;
+  color: #0f172a;
+  background: #fff;
+  transition: border-color 0.2s;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+}
+
+.btn-block {
+  width: 100%;
+  padding: 14px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  border-radius: 8px;
+  cursor: pointer;
+  border: none;
+  background: var(--primary);
+  color: #fff;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn-block:hover {
+  background: var(--primary-hover);
+}
+
+.btn-block:active {
+  transform: translateY(1px);
+}
+
+/* 身分標記 */
+.identity-badge {
+  background: #eff6ff;
+  border: 1.5px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 16px;
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.identity-name {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin-top: 4px;
+}
+
+/* 狀態訊息盒 */
+.status-box {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 8px;
+  display: none;
+  font-weight: 600;
+  text-align: center;
+}
+
+.status-box.info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  display: block;
+}
+
+.status-box.success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  display: block;
+}
+
+.status-box.error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  display: block;
+}
+
+/* ==========================================================================
+   刷臉辨識與人臉檢測視圖樣式 (Authentic Face Auth Styles)
+   ========================================================================== */
+.camera-wrapper {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  height: 240px;
+  margin: 0 auto 16px auto;
+  border-radius: 12px;
+  overflow: hidden;
+  background-color: #000000;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1); /* 自拍鏡像 */
+}
+
+.camera-oval-guide {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 150px;
+  height: 190px;
+  border: 2px dashed rgba(56, 189, 248, 0.8);
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+}
+
+.camera-status-overlay {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 12px;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.75);
+  padding: 4px 8px;
+}
+
+.alert-box {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.alert-box.alert-warning {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.alert-box.alert-danger {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.alert-box.alert-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+/* ==========================================================================
+   密碼二次身分驗證彈窗 (Modal Password Authentication)
+   ========================================================================== */
+.auth-modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.auth-modal-card {
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  max-width: 440px;
+  width: 100%;
+  padding: 24px 20px;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+  color: #f8fafc;
+  box-sizing: border-box;
+}
+
+.auth-candidate-btn {
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1.5px solid #334155;
+  background: #0f172a;
+  color: #f8fafc;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.2s;
+}
+
+.auth-candidate-btn:hover {
+  border-color: #38bdf8;
+  background: #1e293b;
+}
+
+.auth-candidate-btn.active {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.15);
+}
+
+/* 按鈕風格 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 10px 16px;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: #2563eb;
+  color: #fff;
+}
+.btn-primary:hover {
+  background: #1d4ed8;
+}
+
+.btn-success {
+  background: #16a34a;
+  color: #fff;
+}
+.btn-success:hover {
+  background: #15803d;
+}
+
+.btn-secondary {
+  background: #475569;
+  color: #f8fafc;
+}
+.btn-secondary:hover {
+  background: #334155;
+}
+
+.btn-outline {
+  background: transparent;
+  border: 1.5px solid #2563eb;
+  color: #2563eb;
+}
+.btn-outline:hover {
+  background: #eff6ff;
+}
+
+/* ==========================================================================
+   第四部分：單題獨立相機拍照卡片樣式 (Q20~Q23 Per-Question Camera)
+   ========================================================================== */
+.q-cam-card {
+  margin-top: 14px;
+  padding: 16px;
+  background: #f8fafc;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: 10px;
+  transition: border-color 0.2s;
+}
+
+.q-cam-card:hover {
+  border-color: #94a3b8;
+}
+
+.q-cam-video-box {
+  position: relative;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+}
+
+.q-cam-video-box video {
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  display: block;
+}
+
+.q-cam-preview-box {
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+.q-cam-preview-box img {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 8px;
+  border: 2px solid #10b981;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+  display: block;
+  margin: 0 auto;
+}
+
+.q-cam-success-tip {
+  font-size: 0.85rem;
+  color: #16a34a;
+  font-weight: 600;
+  margin-top: 6px;
+}
+
+.btn-cam {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  transition: all 0.2s;
+}
+
+.btn-cam:hover {
+  background: #1d4ed8;
+}
+
+.btn-cam-capture {
+  background: #16a34a;
+}
+.btn-cam-capture:hover {
+  background: #15803d;
+}
+
+.btn-cam-retake {
+  background: #d97706;
+}
+.btn-cam-retake:hover {
+  background: #b45309;
+}
+
+.blank-input::placeholder {
+  color: #94a3b8;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+@media (max-width: 640px) {
+  .card { padding: 18px 14px; }
+  .auth-card { padding: 24px 16px; }
+  .timer-countdown { font-size: 1.25rem; }
+  .blank-input { min-width: 100%; }
+}
+
+  </style>
+</head>
+<body>
+
+  <!-- 頂部網絡心跳探測與離線保護指示條 -->
+  <div class="heartbeat-bar">
+    <div id="heartbeatStatus" class="heartbeat-status online">
+      <span class="heartbeat-dot"></span> 🟢 網絡連通正常
+    </div>
+    <div id="autosaveBadge" class="autosave-badge">
+      💾 離線自動保護已啟用
+    </div>
+    <div style="margin-left: auto; display: flex; gap: 8px; font-size: 12px; align-items: center;">
+      <a href="advance_student_result.html" target="_blank" style="color: rgba(255,255,255,0.95); text-decoration: none; padding: 2px 8px; background: rgba(255,255,255,0.2); border-radius: 4px; font-weight: 600;">📊 學生查閱成績</a>
+      <a href="advance_grading_dashboard.html" target="_blank" style="color: rgba(255,255,255,0.95); text-decoration: none; padding: 2px 8px; background: rgba(255,255,255,0.2); border-radius: 4px; font-weight: 600;">👩‍🏫 教師閱卷</a>
+    </div>
+  </div>
+
+  <!-- 網絡連線中斷醒目重試橫幅 -->
+  <div id="networkRetryBanner" class="network-retry-banner">
+    <div>
+      <strong>⚠️ 網絡連線中斷，請檢查連線</strong>
+      <span style="font-size: 0.9rem; margin-left: 8px;">作答進度與照片已完整保存在本機，無需慌張！</span>
+    </div>
+    <button type="button" id="btnRetrySubmit" class="btn-retry" onclick="handleNetworkRetryClick()">
+      🔄 重新提交 / 重試
+    </button>
+  </div>
+
+  <!-- 置頂計時器導覽列 -->
+  <div id="stickyTimer" class="sticky-timer-bar">
+    <div class="timer-content">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span id="timerPhaseBadge" class="timer-phase-badge phase1">【第一階段：客觀題作答】剩餘：</span>
+        <span id="timerCountdownDisplay" class="timer-countdown">40:00</span>
+      </div>
+      <div id="examStudentBadge" style="font-weight: 700; color: #1e40af; font-size: 0.95rem;">
+        --
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- 階段 1：身分登入核驗視圖 (Authentic Face-First Login) -->
+    <div id="authScreen" class="auth-container" style="display: block;">
+      
+      <!-- 視圖 1A：智能刷臉首頁 -->
+      <div class="auth-card" id="cardFaceFirstLogin">
+        <h2 style="text-align: center; color: #1e3a8a; margin-bottom: 6px;">📷 智能刷臉秒速登入</h2>
+        <p style="text-align: center; color: #64748b; font-size: 0.9rem; margin-bottom: 18px;">
+          正對鏡頭並眨眨眼，系統將自動比對人臉特徵庫並直接登入。
+        </p>
+
+        <!-- Live Camera Viewport with Oval Guide -->
+        <div id="faceFirstCameraWrapper" class="camera-wrapper">
+          <video id="faceFirstVideo" class="camera-video" playsinline autoplay muted></video>
+          <div class="camera-oval-guide"></div>
+          <div id="faceFirstOverlay" class="camera-status-overlay">📷 點擊下方按鈕啟動刷臉辨識</div>
+        </div>
+
+        <!-- Realtime Status Alert -->
+        <div id="faceFirstAlert" class="alert-box" style="display: none;"></div>
+
+        <!-- Action Buttons -->
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnFaceFirstStart" class="btn btn-primary" style="flex: 1; padding: 12px;" onclick="startFaceFirstCamera()">
+            <span>📷 啟動相機識別</span>
+          </button>
+          <button type="button" id="btnFaceFirstCapture" class="btn btn-success" style="flex: 1; display: none; padding: 12px;" onclick="captureFaceFirstAndVerify()">
+            <span>🔍 拍照識別身分</span>
+          </button>
+        </div>
+
+        <div style="text-align: center; margin-top: 16px;">
+          <a href="javascript:void(0)" id="linkGoToManualPage" onclick="showManualSelectView()" style="font-size: 13px; color: var(--primary); text-decoration: underline;">
+            首次登入或無法刷臉？前往身分選擇 ➜
+          </a>
+        </div>
+      </div>
+
+      <!-- 視圖 1B：手動身分選擇 (新生/候補/測試模式) -->
+      <div class="auth-card" id="cardFirstTimeSelect" style="display: none; margin-top: 14px;">
+        <h2 style="text-align: center; color: #1e3a8a; margin-bottom: 6px;">👤 學生身分選擇與登記</h2>
+        <p style="text-align: center; color: #64748b; font-size: 0.9rem; margin-bottom: 18px;">
+          請在下方選擇您的班別與學號，確認姓名無誤後登記並開始測驗。
+        </p>
+
+        <div id="authErrorMessage" class="status-box error" style="margin-top: 0; margin-bottom: 16px; display: none;"></div>
+
+        <div class="form-group">
+          <label class="form-label" for="selectClass">班別 (Class)</label>
+          <select id="selectClass" class="form-control" onchange="onClassChange(this.value)">
+            <option value="" disabled selected>-- 請選擇班別 --</option>
+            <option value="4C">4C 班 (高一 · 29人)</option>
+            <option value="4D">4D 班 (高一 · 31人)</option>
+            <option value="5B">5B 班 (高二 · 28人)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="selectStudent">學號 (Student ID)</label>
+          <select id="selectStudent" class="form-control" disabled onchange="onStudentChange(this.value)">
+            <option value="" disabled selected>-- 請先選擇班別 --</option>
+          </select>
+        </div>
+
+        <div class="identity-badge" style="margin-bottom: 16px;">
+          <div style="font-size: 0.85rem; color: #64748b;">確認學生姓名：</div>
+          <div id="loginStudentNamePreview" class="identity-name">請選擇班別與學號</div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="inputPassword">身分密碼 (預設 1234)</label>
+          <input type="password" id="inputPassword" class="form-control" value="1234" placeholder="請輸入密碼">
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <button type="button" id="btnLogin" class="btn btn-primary btn-block" style="padding: 12px;" disabled onclick="handlePasswordLogin()">
+            <span>🔑 密碼登入身分驗證</span>
+          </button>
+          <button type="button" id="btnFaceLogin" class="btn btn-success btn-block" style="padding: 12px;" onclick="showFaceFirstView()">
+            <span>📷 相機人臉辨識快速核驗</span>
+          </button>
+          <button type="button" id="btnBackToFaceFirst" class="btn btn-secondary btn-block" style="padding: 12px; margin-top: 4px;" onclick="showFaceFirstView()">
+            <span>← 返回第一頁刷臉拍照</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 彈窗：密碼二次身分驗證 (modalPasswordAuth) -->
+    <div id="modalPasswordAuth" class="auth-modal-overlay" style="display: none;">
+      <div class="auth-modal-card">
+        <div style="font-size: 40px; text-align: center; margin-bottom: 8px;">🔐</div>
+        <h3 id="authModalTitle" style="text-align: center; margin-bottom: 6px; font-size: 18px; font-weight: 700; color: #f8fafc;">
+          密碼二次身分驗證
+        </h3>
+        <p id="authModalSubtitle" style="text-align: center; font-size: 13px; color: #fcd34d; margin-bottom: 14px;">
+          ⚠️ 偵測到多位相似特徵（無法唯一確認本人），為維護帳號安全，請選擇您的姓名並輸入個人密碼完成二次驗證！
+        </p>
+
+        <!-- 相似候選人列表 -->
+        <div id="authCandidateSection" style="margin-bottom: 14px; text-align: left; display: none;">
+          <label class="form-label" style="font-size: 13px; color: #cbd5e1; margin-bottom: 6px; display: block; font-weight: 600;">
+            偵測到多位相似特徵，請選擇最可能的本人身分：
+          </label>
+          <div id="authCandidateList" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px;">
+            <!-- 動態生成候選人按鈕 -->
+          </div>
+          <div style="text-align: right; margin-bottom: 6px;">
+            <a href="javascript:void(0)" id="linkAuthManualSelect" onclick="toggleAuthManualSelect()" style="font-size: 12px; color: #60a5fa; text-decoration: underline;">
+              非以上候選人？手動選擇其他學生 ▾
+            </a>
+          </div>
+          <div id="authManualSelectFields" style="display: none; padding: 10px; background: rgba(15, 23, 42, 0.6); border-radius: 8px; border: 1px solid #334155;">
+            <div style="display: flex; gap: 8px;">
+              <select id="authClassSelect" class="form-select" onchange="onAuthClassSelectChange(this.value)" style="flex: 1; padding: 8px; font-size: 13px; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px;">
+                <option value="" disabled selected>-- 選擇班別 --</option>
+                <option value="4C">4C 班</option>
+                <option value="4D">4D 班</option>
+                <option value="5B">5B 班</option>
+              </select>
+              <select id="authStudentSelect" class="form-select" disabled onchange="onAuthStudentSelectChange(this.value)" style="flex: 1.5; padding: 8px; font-size: 13px; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px;">
+                <option value="" disabled selected>-- 選擇學號 --</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="authStudentInfo" style="background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.3); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 14px; text-align: center; font-weight: 600; color: #a5b4fc;">
+          --
+        </div>
+
+        <div id="alertPasswordAuthError" class="alert-box alert-danger" style="display: none; margin-bottom: 12px; font-size: 13px;"></div>
+
+        <div class="form-group" style="margin-bottom: 12px; text-align: left;">
+          <label class="form-label" for="inputAuthPassword" style="font-size: 13px; margin-bottom: 4px; display: block; color: #cbd5e1;">個人密碼</label>
+          <input type="password" id="inputAuthPassword" placeholder="請輸入個人密碼（預設 1234）" inputmode="numeric" maxlength="20" autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 10px 12px; border-radius: 8px;">
+        </div>
+
+        <div style="margin-bottom: 14px; text-align: left; font-size: 13px; color: #cbd5e1;">
+          <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <input type="checkbox" id="chkAuthChangePassword" onchange="toggleAuthChangePassword(this.checked)" style="width: 16px; height: 16px; accent-color: var(--primary);">
+            <span>同時修改新密碼</span>
+          </label>
+        </div>
+
+        <div id="authChangePasswordFields" style="display: none; border-top: 1px dashed #334155; padding-top: 12px; margin-bottom: 14px; text-align: left;">
+          <div class="form-group" style="margin-bottom: 10px;">
+            <label class="form-label" for="inputAuthNewPassword" style="font-size: 13px; margin-bottom: 4px; display: block; color: #cbd5e1;">設定新密碼（至少 4 位純數字）</label>
+            <input type="password" id="inputAuthNewPassword" placeholder="至少 4 位純數字，不得為 1234" inputmode="numeric" maxlength="20" autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 10px 12px; border-radius: 8px;">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="inputAuthConfirmPassword" style="font-size: 13px; margin-bottom: 4px; display: block; color: #cbd5e1;">確認新密碼</label>
+            <input type="password" id="inputAuthConfirmPassword" placeholder="再次輸入新密碼" inputmode="numeric" maxlength="20" autocomplete="off" style="width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #334155; padding: 10px 12px; border-radius: 8px;">
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px;">
+          <button type="button" id="btnCancelPasswordAuth" class="btn btn-secondary" style="flex: 1; padding: 12px;" onclick="hidePasswordAuthModal()">
+            <span>取消</span>
+          </button>
+          <button type="button" id="btnSubmitPasswordAuth" class="btn btn-primary" style="flex: 2; padding: 12px; font-weight: 600;" onclick="submitPasswordAuth()">
+            <span>🔒 驗證並進入</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 階段 2：考前確認畫面 (Pre-Exam Confirmation Screen) -->
+    <div id="screenPreExamConfirm" class="confirm-container" style="display: none;">
+      <div class="auth-card">
+        <div class="identity-badge">
+          <h3 style="color: #1e40af; font-size: 1.1rem; margin-bottom: 6px;">🎓 考生身分核對</h3>
+          <div class="identity-name">
+            <span id="confirmClassDisplay">--</span> 班 
+            <span id="confirmIdDisplay">--</span> 號 ➜ 
+            <span id="confirmNameDisplay" style="color: #2563eb;">--</span> 同學
+          </div>
+          <div style="font-size: 0.85rem; color: #64748b; margin-top: 6px;">
+            如身分有誤，請點擊此處 <a href="#" onclick="returnToLogin(); return false;" style="color: #2563eb; font-weight: 600;">重新驗證登入</a>
+          </div>
+        </div>
+
+        <h3 style="color: #dc2626; font-size: 1.15rem; margin-bottom: 12px;">⚠️ 測驗注意事項與規則</h3>
+        <ul style="line-height: 1.8; color: #334155; font-size: 0.95rem; padding-left: 20px; margin-bottom: 24px;">
+          <li><strong>閉卷考試</strong>：嚴禁查閱任何書籍、筆記、計算機或利用網絡設備搜尋。</li>
+          <li><strong>作答時間結構 (40 + 10 分鐘，共 50 分鐘)</strong>：
+            <ul style="margin-top: 4px; margin-bottom: 4px;">
+              <li><span style="color: #2563eb; font-weight: 700;">前 40 分鐘</span>：正式作答時間（全卷五個部分均可作答）。</li>
+              <li><span style="color: #dc2626; font-weight: 700;">滿 40 分鐘瞬間</span>：<strong>第一部分判斷題（1~6題）與第二部分單選題（7~11題）立即強制鎖定！</strong></li>
+              <li><span style="color: #16a34a; font-weight: 700;">額外 10 分鐘緩衝</span>：專供修訂填充題文字輸入，以及解答題手寫過程拍照壓縮上傳。</li>
+            </ul>
+          </li>
+          <li><strong>手寫拍照規範</strong>：解答題（20~23題）為手寫題目，每題設有專屬獨立拍照按鈕，請逐題拍攝並等比壓縮上傳。</li>
+          <li><strong>離線保護機制</strong>：作答進度每秒自動暫存至本地存儲，網絡異常不丟失答案，可安心作答。</li>
+        </ul>
+
+        <button type="button" id="btnStartExamCountdown" class="btn btn-primary btn-block" onclick="startExamCountdown()">
+          🚀 我已核對身分並清楚理解規則，開始測驗
+        </button>
+      </div>
+    </div>
+
+    <!-- 階段 3：正式大測試卷 (Exam Container) -->
+    <div id="examContainer" style="display: none;">
+
+      <!-- 試卷標題區 -->
+      <div class="card" style="text-align: center; margin-top: 10px;">
+        <h1 style="font-size: 1.5rem; color: #1e3a8a; margin-bottom: 6px;">新 華 學 校（中學部）</h1>
+        <h2 style="font-size: 1.25rem; color: #0f172a; margin-bottom: 10px;">2026-2027學年上學期數學科（理科）大測卷(一)</h2>
+        <div style="font-size: 0.9rem; color: #64748b;">
+          滿分：120 分（含客觀題 22 分、填充題 38 分、解答題 40 分、附加題 20 分）｜ 總限時：50 分鐘（40+10 雙階段機制）
+        </div>
+      </div>
+
+      <!-- 客觀題 40 分鐘鎖定警告橫幅 -->
+      <div id="objectiveLockBanner" class="objective-lock-banner">
+        🔒 40 分鐘客觀題作答時間已結束！第一部分（判斷題）與第二部分（單選題）已全面強制鎖定，請於剩餘 10 分鐘內完成填空題與解答題拍照上傳。
+      </div>
+
+      <!-- 第一部分：判斷題 (Q1~Q6, 12分) -->
+      <div id="sectionPart1" class="card">
+        <div class="section-header">
+          <div class="section-title">第一部分：判斷題</div>
+          <div class="section-pts">第 1~6 題，每題 2 分，共 12 分</div>
+        </div>
+        <div style="font-size: 0.9rem; color: #64748b; margin-bottom: 16px;">
+          說明：對的選 “O”，錯的選 “X”。（40 分鐘後自動鎖定）
+        </div>
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">1.</span>地球上的數學精英可以構成一個集合。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q1" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q1" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">2.</span>集合 $A=\{4,8\}$ 和集合 $B=\{x \mid (x-4)(x-8)=0\}$ 是同一個集合。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q2" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q2" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">3.</span>若 $p \Rightarrow q$，則 $p$ 的一個必要條件是 $q$。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q3" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q3" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">4.</span>如果集合 $A=\{1,2,3,4,5,6\}$，集合 $B=\{3,4,5\}$，則 $A>B$。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q4" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q4" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">5.</span>若 $ac>bc$，則有 $a>b$。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q5" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q5" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">6.</span>自然數集 $N$ 與實數集 $R$ 的關係是 $N \in R$。</div>
+      <div class="options-row">
+        <label class="option-btn-label">
+          <input type="radio" name="q6" value="O"> 正確 (O)
+        </label>
+        <label class="option-btn-label">
+          <input type="radio" name="q6" value="X"> 錯誤 (X)
+        </label>
+      </div>
+    </div>
+  
+      </div>
+
+      <!-- 第二部分：單項選擇題 (Q7~Q11, 10分) -->
+      <div id="sectionPart2" class="card">
+        <div class="section-header">
+          <div class="section-title">第二部分：單項選擇題</div>
+          <div class="section-pts">第 7~11 題，每題 2 分，共 10 分</div>
+        </div>
+        <div style="font-size: 0.9rem; color: #64748b; margin-bottom: 16px;">
+          說明：每小題選出唯一正確答案。（40 分鐘後自動鎖定）
+        </div>
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">7.</span>設集合 $A=\{1,2,3,10\}$，$B=\{2,3,7,9,10\}$，$C=\{x \mid 0 \le x \le 8\}$，則 $(A \cap B) \cup C=$（ ）。</div>
+      <div class="options-group">
+        
+          <label class="option-btn-label">
+            <input type="radio" name="q7" value="A">
+            <strong>A.</strong>&nbsp;$\{x \mid 0 \le x \le 8\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q7" value="B">
+            <strong>B.</strong>&nbsp;$\{2,3,10\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q7" value="C">
+            <strong>C.</strong>&nbsp;$\{2,3,8,10\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q7" value="D">
+            <strong>D.</strong>&nbsp;$\{x \mid 0 \le x \le 8 \text{ 或 } x=10\}$
+          </label>
+        
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">8.</span>下列命題中的假命題是（ ）。</div>
+      <div class="options-group">
+        
+          <label class="option-btn-label">
+            <input type="radio" name="q8" value="A">
+            <strong>A.</strong>&nbsp;$\forall x \in \mathbb{R},\ |x|+1>0$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q8" value="B">
+            <strong>B.</strong>&nbsp;$\forall x \in \mathbb{N}^{*},\ (x-1)^{2}>0$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q8" value="C">
+            <strong>C.</strong>&nbsp;$\exists x \in \mathbb{R},\ |x|<1$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q8" value="D">
+            <strong>D.</strong>&nbsp;$\exists x \in \mathbb{R},\ \frac{1}{|x|}+1=2$
+          </label>
+        
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">9.</span>若 $P=\{0, 1, 2\}$，$Q=\{0, 2, 3\}$，$R=\{1, 2, 3, 4\}$，則 $P \cap (Q \cup R)=$（ ）。</div>
+      <div class="options-group">
+        
+          <label class="option-btn-label">
+            <input type="radio" name="q9" value="A">
+            <strong>A.</strong>&nbsp;$\{0, 1, 2\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q9" value="B">
+            <strong>B.</strong>&nbsp;$\{0, 1, 2, 3, 4\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q9" value="C">
+            <strong>C.</strong>&nbsp;$\{2\}$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q9" value="D">
+            <strong>D.</strong>&nbsp;$\varnothing$
+          </label>
+        
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">10.</span>“四邊形的四隻角相等”是“四邊形是矩形”（ ）。</div>
+      <div class="options-group">
+        
+          <label class="option-btn-label">
+            <input type="radio" name="q10" value="A">
+            <strong>A.</strong>&nbsp;充分條件
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q10" value="B">
+            <strong>B.</strong>&nbsp;必要條件
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q10" value="C">
+            <strong>C.</strong>&nbsp;充要條件
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q10" value="D">
+            <strong>D.</strong>&nbsp;既不是充分條件也不是必要條件
+          </label>
+        
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">11.</span>集合 $A=\{1,2,3,5,6\}$ 的真子集個數是（ ）。</div>
+      <div class="options-group">
+        
+          <label class="option-btn-label">
+            <input type="radio" name="q11" value="A">
+            <strong>A.</strong>&nbsp;$31$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q11" value="B">
+            <strong>B.</strong>&nbsp;$32$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q11" value="C">
+            <strong>C.</strong>&nbsp;$63$
+          </label>
+        
+
+          <label class="option-btn-label">
+            <input type="radio" name="q11" value="D">
+            <strong>D.</strong>&nbsp;$64$
+          </label>
+        
+      </div>
+    </div>
+  
+      </div>
+
+      <!-- 第三部分：填充題 (Q12~Q19, 38分) -->
+      <div id="sectionPart3" class="card">
+        <div class="section-header">
+          <div class="section-title">第三部分：填充題</div>
+          <div class="section-pts">第 12~19 題，共 19 空，每空 2 分，共 38 分</div>
+        </div>
+        <div class="alert-box alert-success" style="margin-bottom: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem;">
+          💡 <strong>作答提示</strong>：填空題文本框為<strong>選填項目</strong>（不強制要求填寫）。若難以輸入數學符號時，<strong>可以使用自然語言描述答案</strong>。
+        </div>
+
+        <!-- 符號快速插入工具列 -->
+        <div class="symbol-bar">
+          <span class="symbol-bar-title">數學符號快捷點擊插入：</span>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('∈')">∈</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('∉')">∉</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('⫋')">⫋</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('⊇')">⊇</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('≥')">≥</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('≤')">≤</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('∅')">∅</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('∀')">∀</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('∃')">∃</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('¬')">¬</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('R')">R</button>
+          <button type="button" class="btn-symbol" onclick="insertSymbol('Q')">Q</button>
+        </div>
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">12.</span>集合中元素的特性：[空1]______，[空2]______，[空3]______。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">特性一：</span>
+              <input type="text" class="blank-input" name="q12_1" id="q12_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+
+            <div class="blank-wrapper">
+              <span class="blank-label">特性二：</span>
+              <input type="text" class="blank-input" name="q12_2" id="q12_2" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+
+            <div class="blank-wrapper">
+              <span class="blank-label">特性三：</span>
+              <input type="text" class="blank-input" name="q12_3" id="q12_3" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">13.</span>交集：$A \cap B = \{x \mid \underline{\hspace{4em}}\}$。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">條件描述：</span>
+              <input type="text" class="blank-input" name="q13_1" id="q13_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">14.</span>全稱量詞命題 $p: \forall x \in M,\ p(x)$，它的否定 $\neg p:$ $\underline{\hspace{4em}}$。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">否定命題：</span>
+              <input type="text" class="blank-input" name="q14_1" id="q14_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">15.</span>若 $a \ge b > 0$，$c < 0$，用最適當的不等式號填空：(填 “$>$” 或 “$<$” 或 “$\ge$” 或 “$\le$”)</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(1)</strong>&nbsp;$ac$&nbsp;
+              <input type="text" class="blank-input" name="q15_1" id="q15_1" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$bc$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(2)</strong>&nbsp;$b - c$&nbsp;
+              <input type="text" class="blank-input" name="q15_2" id="q15_2" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$a - c$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(3)</strong>&nbsp;$\frac{a}{c^{2}}$&nbsp;
+              <input type="text" class="blank-input" name="q15_3" id="q15_3" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\frac{b}{c^{2}}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(4)</strong>&nbsp;$\frac{b}{a}$&nbsp;
+              <input type="text" class="blank-input" name="q15_4" id="q15_4" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$-1$
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">16.</span>用適當符號填空：(填 “$\in$” 或 “$\notin$” 或 “$\subsetneqq$” 或 “$\supsetneqq$” 或 “$=$”)</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(1)</strong>&nbsp;$0$&nbsp;
+              <input type="text" class="blank-input" name="q16_1" id="q16_1" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\{1,3\}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(2)</strong>&nbsp;$\varnothing$&nbsp;
+              <input type="text" class="blank-input" name="q16_2" id="q16_2" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\{0\}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(3)</strong>&nbsp;$-1$&nbsp;
+              <input type="text" class="blank-input" name="q16_3" id="q16_3" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\{x \mid x^{2}+3x+2=0\}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(4)</strong>&nbsp;$\{-3\}$&nbsp;
+              <input type="text" class="blank-input" name="q16_4" id="q16_4" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\{x \mid |x|=3\}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(5)</strong>&nbsp;$\{1\}$&nbsp;
+              <input type="text" class="blank-input" name="q16_5" id="q16_5" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\{x \mid x \ge 1\}$
+            </div>
+          
+
+            <div class="blank-wrapper" style="margin-right: 16px;">
+              <strong>(6)</strong>&nbsp;$\sqrt{1521}$&nbsp;
+              <input type="text" class="blank-input" name="q16_6" id="q16_6" style="width: 140px; text-align: center;" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">&nbsp;$\mathbb{Q}$
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">17.</span>已知集合 $A=\{a, a^{2}\}$，且 $1 \in A$，則實數 $a=$ $\underline{\hspace{3em}}$，集合 $A$ 的子集的個數為 $\underline{\hspace{3em}}$。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">實數 a：</span>
+              <input type="text" class="blank-input" name="q17_1" id="q17_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+
+            <div class="blank-wrapper">
+              <span class="blank-label">子集個數：</span>
+              <input type="text" class="blank-input" name="q17_2" id="q17_2" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">18.</span>設全集為 $U=\mathbb{R}$，若集合 $A \subseteq B$，則 $\complement_{U}A \ \underline{\hspace{3em}}\ \complement_{U}B$。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">關係符號：</span>
+              <input type="text" class="blank-input" name="q18_1" id="q18_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+
+      <div class="question-item">
+        <div class="question-stem"><span class="question-meta">19.</span>寫出命題 “$\exists x \in \mathbb{R},\ x^{2}+x+4 \le 0$” 的否命題：$\underline{\hspace{6em}}$。</div>
+        
+        <div class="blank-container">
+          
+            <div class="blank-wrapper">
+              <span class="blank-label">否命題表達式：</span>
+              <input type="text" class="blank-input" name="q19_1" id="q19_1" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+            </div>
+          
+        </div>
+      
+      </div>
+    
+      </div>
+
+      <!-- 第四部分：解答題 (Q20~Q23, 40分) -->
+      <div id="sectionPart4" class="card">
+        <div class="section-header">
+          <div class="section-title">第四部分：解答題（主觀手寫題）</div>
+          <div class="section-pts">第 20~23 題，每題 10 分，共 40 分</div>
+        </div>
+        <div style="font-size: 0.9rem; color: #64748b; margin-bottom: 16px;">
+          說明：請在草稿紙/答題紙上完成完整推導與證明步驟，並透過每小題下方的相機按鈕拍照上傳。
+        </div>
+
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">20.</span>【集合的交並補綜合運算】(10分)<br>已知集合 $A=\{x \mid 3 \le x < 7\}$，$B=\{x \mid 5 < x \le 12\}$，求下列問題：<br>(1) $A \cup B$；<br>(2) $A \cap B$；<br>(3) $\complement_{\mathbb{R}}(A \cup B)$；<br>(4) $(\complement_{\mathbb{R}}A) \cap B$；<br>(5) $A \cup (\complement_{\mathbb{R}}B)$。</div>
+      <div class="q-cam-card" id="camCard_q20">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 0.95rem; font-weight: 700; color: #1e40af;">
+            📷 第 20 題手寫推導過程拍照（僅限相機拍攝）
+          </span>
+          <span id="camStatus_q20" style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+            尚未拍照
+          </span>
+        </div>
+        <div id="camVideoBox_q20" class="q-cam-video-box" style="display: none;">
+          <video id="video_q20" playsinline autoplay muted></video>
+        </div>
+        <div id="camPreviewBox_q20" class="q-cam-preview-box" style="display: none;">
+          <img id="imgPreview_q20" alt="第 20 題手寫解答照片">
+          <div class="q-cam-success-tip">
+            ✅ 第 20 題解答照片已成功採集 (1200px 壓縮)
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnStartCam_q20" class="btn-cam" onclick="startQuestionCamera('q20')">
+            📹 開啟相機拍照
+          </button>
+          <button type="button" id="btnCapture_q20" class="btn-cam btn-cam-capture" style="display: none;" onclick="captureQuestionPhoto('q20')">
+            📸 立即拍照並壓縮
+          </button>
+          <button type="button" id="btnRetake_q20" class="btn-cam btn-cam-retake" style="display: none;" onclick="retakeQuestionPhoto('q20')">
+            🔄 重新拍照
+          </button>
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">21.</span>【不等式性質證明題】(10分)<br>已知 $a > b > 0$，$c < d < 0$，$e < 0$，求證：<div style="margin: 8px 0; text-align: center;">$$\frac{e}{a-c} > \frac{e}{b-d}$$</div></div>
+      <div class="q-cam-card" id="camCard_q21">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 0.95rem; font-weight: 700; color: #1e40af;">
+            📷 第 21 題手寫推導過程拍照（僅限相機拍攝）
+          </span>
+          <span id="camStatus_q21" style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+            尚未拍照
+          </span>
+        </div>
+        <div id="camVideoBox_q21" class="q-cam-video-box" style="display: none;">
+          <video id="video_q21" playsinline autoplay muted></video>
+        </div>
+        <div id="camPreviewBox_q21" class="q-cam-preview-box" style="display: none;">
+          <img id="imgPreview_q21" alt="第 21 題手寫解答照片">
+          <div class="q-cam-success-tip">
+            ✅ 第 21 題解答照片已成功採集 (1200px 壓縮)
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnStartCam_q21" class="btn-cam" onclick="startQuestionCamera('q21')">
+            📹 開啟相機拍照
+          </button>
+          <button type="button" id="btnCapture_q21" class="btn-cam btn-cam-capture" style="display: none;" onclick="captureQuestionPhoto('q21')">
+            📸 立即拍照並壓縮
+          </button>
+          <button type="button" id="btnRetake_q21" class="btn-cam btn-cam-retake" style="display: none;" onclick="retakeQuestionPhoto('q21')">
+            🔄 重新拍照
+          </button>
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">22.</span>【基本不等式求最值】(10分)<br>已知 $x>0$，求 $x + \frac{4}{x-1}$ 的最小值，並求出最小值時 $x$ 的值。</div>
+      <div class="q-cam-card" id="camCard_q22">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 0.95rem; font-weight: 700; color: #1e40af;">
+            📷 第 22 題手寫推導過程拍照（僅限相機拍攝）
+          </span>
+          <span id="camStatus_q22" style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+            尚未拍照
+          </span>
+        </div>
+        <div id="camVideoBox_q22" class="q-cam-video-box" style="display: none;">
+          <video id="video_q22" playsinline autoplay muted></video>
+        </div>
+        <div id="camPreviewBox_q22" class="q-cam-preview-box" style="display: none;">
+          <img id="imgPreview_q22" alt="第 22 題手寫解答照片">
+          <div class="q-cam-success-tip">
+            ✅ 第 22 題解答照片已成功採集 (1200px 壓縮)
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnStartCam_q22" class="btn-cam" onclick="startQuestionCamera('q22')">
+            📹 開啟相機拍照
+          </button>
+          <button type="button" id="btnCapture_q22" class="btn-cam btn-cam-capture" style="display: none;" onclick="captureQuestionPhoto('q22')">
+            📸 立即拍照並壓縮
+          </button>
+          <button type="button" id="btnRetake_q22" class="btn-cam btn-cam-retake" style="display: none;" onclick="retakeQuestionPhoto('q22')">
+            🔄 重新拍照
+          </button>
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">23.</span>【含參集合包含關係求解】(10分)<br>已知 $A=\{x \mid -1 < x \le 3\}$，$B=\{x \mid m \le x < 1+3m\}$。<br>(1) 當 $m=3$ 時，求 $A \cup B$；<br>(2) 若 $B \subseteq \complement_{\mathbb{R}}A$，求實數 $m$ 的取值範圍。</div>
+      <div class="q-cam-card" id="camCard_q23">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+          <span style="font-size: 0.95rem; font-weight: 700; color: #1e40af;">
+            📷 第 23 題手寫推導過程拍照（僅限相機拍攝）
+          </span>
+          <span id="camStatus_q23" style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
+            尚未拍照
+          </span>
+        </div>
+        <div id="camVideoBox_q23" class="q-cam-video-box" style="display: none;">
+          <video id="video_q23" playsinline autoplay muted></video>
+        </div>
+        <div id="camPreviewBox_q23" class="q-cam-preview-box" style="display: none;">
+          <img id="imgPreview_q23" alt="第 23 題手寫解答照片">
+          <div class="q-cam-success-tip">
+            ✅ 第 23 題解答照片已成功採集 (1200px 壓縮)
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" id="btnStartCam_q23" class="btn-cam" onclick="startQuestionCamera('q23')">
+            📹 開啟相機拍照
+          </button>
+          <button type="button" id="btnCapture_q23" class="btn-cam btn-cam-capture" style="display: none;" onclick="captureQuestionPhoto('q23')">
+            📸 立即拍照並壓縮
+          </button>
+          <button type="button" id="btnRetake_q23" class="btn-cam btn-cam-retake" style="display: none;" onclick="retakeQuestionPhoto('q23')">
+            🔄 重新拍照
+          </button>
+        </div>
+      </div>
+    </div>
+  
+      </div>
+
+      <!-- 第五部分：附加題 (Q24~Q27, 20分) -->
+      <div id="sectionPart5" class="card">
+        <div class="section-header">
+          <div class="section-title">第五部分：附加題（進階挑戰題）</div>
+          <div class="section-pts">第 24~27 題，每題 5 分，共 20 分</div>
+        </div>
+        <div class="alert-box alert-success" style="margin-bottom: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem;">
+          💡 <strong>作答提示</strong>：附加題為選填項目。若難以輸入數學符號時，<strong>可以使用自然語言描述答案</strong>。
+        </div>
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">24.</span>設集合 $A=\{a^{2}, a+1, -1\}$，$B=\{2a-1, |a-2|, 3a^{2}+4\}$，若 $A \cap B = \{-1\}$，則 $a=$ $\underline{\hspace{3em}}$。</div>
+      <div class="blank-container">
+        <div class="blank-wrapper">
+          <span class="blank-label">實數 a 的值：</span>
+          <input type="text" class="blank-input" name="q24" id="q24" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">25.</span>對於任意兩個正整數 $m, n$，定義某種運算 “$※$” 如下：當 $m, n$ 都為正偶數或正奇數時，$m ※ n = m + n$；當 $m, n$ 中一個為正偶數，另一個為正奇數時，$m ※ n = mn$。則在此定義下，集合 $M=\{(a, b) \mid a ※ b = 16\}$ 中的元素個數是 $\underline{\hspace{3em}}$。</div>
+      <div class="blank-container">
+        <div class="blank-wrapper">
+          <span class="blank-label">元素個數：</span>
+          <input type="text" class="blank-input" name="q25" id="q25" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">26.</span>已知 $a, b \in \mathbb{R}$，若 $ab = 1$，則 $a^{2} + b^{2}$ 的最小值是 $\underline{\hspace{3em}}$。</div>
+      <div class="blank-container">
+        <div class="blank-wrapper">
+          <span class="blank-label">最小值：</span>
+          <input type="text" class="blank-input" name="q26" id="q26" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+        </div>
+      </div>
+    </div>
+  
+
+    <div class="question-item">
+      <div class="question-stem"><span class="question-meta">27.</span>某網店統計了連續三天售出商品的種類情況：第一天售出19種商品，第二天售出13種商品，第三天售出18種商品；前兩天都售出的商品有3種，後兩天都售出的商品有4種，則該網店這三天售出的商品最少有 $\underline{\hspace{3em}}$ 種。</div>
+      <div class="blank-container">
+        <div class="blank-wrapper">
+          <span class="blank-label">最少種類數：</span>
+          <input type="text" class="blank-input" name="q27" id="q27" placeholder="若難以輸入數學符號時，可以使用自然語言描述答案。" autocomplete="off">
+        </div>
+      </div>
+    </div>
+  
+      </div>
+
+      <!-- 交卷與狀態區 -->
+      <div class="card" style="text-align: center; padding: 32px 20px;">
+        <button type="button" id="submitBtn" class="btn-block" style="max-width: 420px; margin: 0 auto; background: #16a34a; font-size: 1.25rem;" onclick="submitExam(false)">
+          📤 正式交卷 (提交大測試卷)
+        </button>
+
+        <div id="statusBox" class="status-box"></div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- 內嵌花名冊數據以保障 100% 離線與全平台獨立運行 -->
+  <script>
+    window.ROSTER_DATA = {
+  "4C": [
+    {
+      "id": 1,
+      "name": "古永晴",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 2,
+      "name": "王嘉熙",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 3,
+      "name": "宋榛",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 4,
+      "name": "周子謙",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 5,
+      "name": "李藝彤",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 6,
+      "name": "谷雨",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 7,
+      "name": "冼周蔚",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 8,
+      "name": "林國榮",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 9,
+      "name": "林晨欣",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 10,
+      "name": "徐浟",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 11,
+      "name": "曹爵先",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 12,
+      "name": "梁寶娟",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 14,
+      "name": "莫芷瑤",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 15,
+      "name": "陳子豪",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 16,
+      "name": "陳心怡",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 17,
+      "name": "陳芷澄",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 18,
+      "name": "陳穎彤",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 19,
+      "name": "陸恩希",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 20,
+      "name": "麥曉楠",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 21,
+      "name": "溫愛嫦",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 22,
+      "name": "葉峰",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 23,
+      "name": "趙政熹",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 24,
+      "name": "劉卓盈",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 25,
+      "name": "蔡清琰",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 26,
+      "name": "謝嘉瑩",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 27,
+      "name": "譚梓鈞",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 28,
+      "name": "譚志坤",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 29,
+      "name": "譚欣",
+      "grade": 10,
+      "classID": "4C"
+    },
+    {
+      "id": 30,
+      "name": "羅清璋",
+      "grade": 10,
+      "classID": "4C"
+    }
+  ],
+  "4D": [
+    {
+      "id": 1,
+      "name": "洪佳佳",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 2,
+      "name": "王偉德",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 3,
+      "name": "王煜鑫",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 4,
+      "name": "甘俊誠",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 5,
+      "name": "余浩賢",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 6,
+      "name": "李青霞",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 7,
+      "name": "李語鵑",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 8,
+      "name": "李樂瞳",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 9,
+      "name": "李穎欣",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 10,
+      "name": "李臻斌",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 11,
+      "name": "周梓霖",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 12,
+      "name": "林川雲",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 13,
+      "name": "施舒晨",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 14,
+      "name": "徐芷瑤",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 15,
+      "name": "翁淮洋",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 16,
+      "name": "馬雨彤",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 17,
+      "name": "張博聰",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 18,
+      "name": "曾浚恩",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 19,
+      "name": "黃悅軒",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 20,
+      "name": "黃梓建",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 21,
+      "name": "黃嫣然",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 22,
+      "name": "董清霞",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 23,
+      "name": "劉付穎",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 24,
+      "name": "劉泳欣",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 25,
+      "name": "鄭佩芝",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 26,
+      "name": "鄭東沅",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 27,
+      "name": "盧肇琪",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 28,
+      "name": "賴君華",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 29,
+      "name": "譚佩泳",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 30,
+      "name": "鄭梓浩",
+      "grade": 10,
+      "classID": "4D"
+    },
+    {
+      "id": 31,
+      "name": "鄭國樺",
+      "grade": 10,
+      "classID": "4D"
+    }
+  ],
+  "5B": [
+    {
+      "id": 1,
+      "name": "吳鎂澄",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 2,
+      "name": "蘇子恩",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 3,
+      "name": "李潤歌",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 4,
+      "name": "李曉熹",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 5,
+      "name": "周鈺燕",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 6,
+      "name": "林煜皓",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 7,
+      "name": "林穎豪",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 8,
+      "name": "柯鈺鑫",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 9,
+      "name": "洪泳棋",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 10,
+      "name": "高尚禮",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 11,
+      "name": "張啟赫",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 12,
+      "name": "張嘉城",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 13,
+      "name": "梁泳心",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 14,
+      "name": "梁芷韻",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 15,
+      "name": "梁偉烽",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 16,
+      "name": "姚皓然",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 17,
+      "name": "陳施攸",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 18,
+      "name": "陳柏琳",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 19,
+      "name": "陳國良",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 20,
+      "name": "陳紫涵",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 21,
+      "name": "陳鑫源",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 22,
+      "name": "彭婷婷",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 23,
+      "name": "黃少彬",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 24,
+      "name": "黃卓琳",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 25,
+      "name": "黃婉瑜",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 26,
+      "name": "葉棨釗",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 27,
+      "name": "潘子聰",
+      "grade": 11,
+      "classID": "5B"
+    },
+    {
+      "id": 28,
+      "name": "黎宛旻",
+      "grade": 11,
+      "classID": "5B"
+    }
+  ]
+};
+  </script>
+
+  <!-- 核心測驗客戶端邏輯腳本 -->
+  <script>
+// ==========================================
+// 1. 全局配置與客觀題標準答案
+// ==========================================
+const CONFIG = {
+  MODE: (typeof window !== 'undefined' && window.location && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) ? 'mock' : 'production',
+  MOCK_GAS_URL: 'http://localhost:3000/api/gas-upload',
+  MOCK_FORM_URL: 'http://localhost:3000/api/form-submit',
+  PROD_GAS_URL: 'https://script.google.com/macros/s/AKfycbxHiDywZdukQyqlvKbNzs-1eFSR7I8cXLSJwbai184WUPhJhL0fUWNM_dIXLNKXQSTL/exec',
+  PROD_FORM_URL: 'https://docs.google.com/forms/u/0/d/e/1FAIpQLSdx3FtrgG-797z1E1CV_QwjNHt6cg2In1XEAg_uExSvWnnktA/formResponse',
+  STORAGE_KEY: 'ADVANCE_MATH_EXAM_STATE',
+  TOTAL_SECONDS: 3000,    // 50 分鐘總時長 (3000 秒)
+  PHASE1_SECONDS: 2400,   // 40 分鐘第一階段 (2400 秒)
+  BUFFER_SECONDS: 600,    // 10 分鐘緩衝時間 (600 秒)
+  FORM_ENTRIES: {
+    classId: 'entry.36224366',
+    studentId: 'entry.600557645',
+    dateID: 'entry.1143025062',
+    score: 'entry.330929545'
+  },
+  get GAS_URL() { return this.MODE === 'production' ? this.PROD_GAS_URL : this.MOCK_GAS_URL; },
+  get FORM_URL() { return this.MODE === 'production' ? this.PROD_FORM_URL : this.MOCK_FORM_URL; }
+};
+
+// 官方答案鍵 (滿分 22 分：第 1~6 題是非題每題 2 分，第 7~11 題單選題每題 2 分)
+const ANSWER_KEY = {
+  q1: 'X', q2: 'O', q3: 'O', q4: 'X', q5: 'X', q6: 'X',
+  q7: 'D', q8: 'B', q9: 'A', q10: 'B', q11: 'A'
+};
+
+// 全局考試運行時狀態
+var ExamState = {
+  currentStudent: null,   // { classID, studentID, name, grade, isTeacher }
+  phase: 1,               // 1: 40分鐘全卷, 2: 10分鐘緩衝
+  timeLeft: CONFIG.TOTAL_SECONDS,
+  timerInterval: null,
+  isLocked: false,
+  isSubmitting: false,
+  pendingSubmission: false,
+  isExamStarted: false,
+  questionPhotos: {},     // { q20: dataUrl, q21: dataUrl, q22: dataUrl, q23: dataUrl }
+  uploadedPhotoUrls: {},  // { q20: driveUrl, q21: driveUrl, q22: driveUrl, q23: driveUrl }
+  currentCompressedBase64: '',
+  uploadedFileUrl: '',
+  activeCameraStream: null
+};
+
+if (typeof window !== 'undefined') {
+  window.ExamState = ExamState;
+}
+
+// 觸發 MathJax 3 數學公式顯影 (含非同步啟動守護)
+function triggerMathJaxTypeset() {
+  if (typeof window !== 'undefined' && window.MathJax) {
+    try {
+      if (window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise().catch(function(err) {
+          console.warn('MathJax typeset error:', err);
+        });
+      } else if (window.MathJax.startup && window.MathJax.startup.promise) {
+        window.MathJax.startup.promise.then(function() {
+          if (window.MathJax.typesetPromise) {
+            window.MathJax.typesetPromise().catch(function(err) {
+              console.warn('MathJax typeset error:', err);
+            });
+          }
+        });
+      }
+    } catch (e) {
+      console.warn('MathJax execution error:', e);
+    }
+  }
+}
+
+// ==========================================
+// 2. 人臉向量提取、特徵比對與 1:N 識別算法
+// ==========================================
+function computeCosineSimilarity(vecA, vecB) {
+  if (!vecA || !vecB || vecA.length !== vecB.length) return 0;
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < vecA.length; i++) {
+    dot += vecA[i] * vecB[i];
+    normA += vecA[i] * vecA[i];
+    normB += vecB[i] * vecB[i];
+  }
+  if (normA === 0 || normB === 0) return 0;
+  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+}
+
+function generatePseudoDescriptor(studentIdStr) {
+  const vec = new Float32Array(128);
+  let hash = 0;
+  for (let i = 0; i < studentIdStr.length; i++) {
+    hash = ((hash << 5) - hash) + studentIdStr.charCodeAt(i);
+    hash |= 0;
+  }
+  for (let i = 0; i < 128; i++) {
+    const x = Math.sin(hash + i) * 10000;
+    vec[i] = (x - Math.floor(x)) * 2 - 1;
+  }
+  let norm = 0;
+  for (let i = 0; i < 128; i++) norm += vec[i] * vec[i];
+  norm = Math.sqrt(norm);
+  for (let i = 0; i < 128; i++) vec[i] /= norm;
+  return vec;
+}
+
+function identifyFace1toN(descriptor, profiles, threshold) {
+  const t = typeof threshold === 'number' ? threshold : 0.80;
+  if (!descriptor || !Array.isArray(profiles) || profiles.length === 0) {
+    return { isMatch: false, bestMatch: null, delta: 0, candidates: [] };
+  }
+
+  const scoredList = [];
+  profiles.forEach(p => {
+    if (!p) return;
+    const targetDesc = p.descriptor || generatePseudoDescriptor(p.classID + p.studentID);
+    const sim = computeCosineSimilarity(descriptor, targetDesc);
+    scoredList.push({
+      profile: p,
+      similarity: sim,
+      percentage: Math.round(Math.max(0, sim) * 1000) / 10
+    });
+  });
+
+  scoredList.sort((a, b) => b.similarity - a.similarity);
+  if (scoredList.length === 0) {
+    return { isMatch: false, bestMatch: null, delta: 0, candidates: [] };
+  }
+
+  const top1 = scoredList[0];
+  const top2 = scoredList.length > 1 ? scoredList[1] : null;
+  const delta = top2 ? (top1.similarity - top2.similarity) : 1.0;
+
+  return {
+    isMatch: top1.similarity >= t,
+    bestMatch: top1.profile,
+    topCandidate: top1.profile,
+    similarity: top1.similarity,
+    percentage: top1.percentage,
+    secondMatch: top2 ? top2.profile : null,
+    delta: delta,
+    candidates: scoredList.slice(0, 3)
+  };
+}
+
+// ==========================================
+// 3. 智能刷臉首頁、相機辨識與密碼二次驗證
+// ==========================================
+let faceFirstStream = null;
+let selectedModalCandidate = null;
+
+function getStudentsListForClass(cls) {
+  const list = [];
+  const norm = String(cls).trim().toUpperCase();
+  if (typeof ROSTER_DATA !== 'undefined' && ROSTER_DATA[norm]) {
+    ROSTER_DATA[norm].forEach(s => {
+      list.push({ classID: norm, studentID: s.id, id: s.id, name: s.name, grade: s.grade });
+    });
+  }
+  // 全班級均支援 99 號教師測試員
+  list.push({
+    classID: norm,
+    studentID: 99,
+    id: 99,
+    name: '教師測試員',
+    grade: norm === '5B' ? 11 : 10,
+    isTeacher: true
+  });
+  return list;
+}
+
+function getAllStudentProfiles() {
+  const all = [];
+  ['4C', '4D', '5B'].forEach(cls => {
+    const list = getStudentsListForClass(cls);
+    list.forEach(s => {
+      let desc = null;
+      if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.getDemoDescriptor) {
+        desc = window.FaceAuthModule.getDemoDescriptor(s.classID, s.studentID);
+      } else {
+        desc = generatePseudoDescriptor(s.classID + s.studentID);
+      }
+      all.push({
+        classID: s.classID,
+        studentID: s.studentID,
+        name: s.name,
+        isTeacher: s.isTeacher,
+        descriptor: desc
+      });
+    });
+  });
+  return all;
+}
+
+let faceFirstBlinkTracker = null;
+let isFaceFirstScanning = false;
+
+function startLivenessAnd1toN() {
+  const video = document.getElementById('faceFirstVideo');
+  if (!video) return;
+  if (faceFirstBlinkTracker) {
+    faceFirstBlinkTracker.stop();
+    faceFirstBlinkTracker = null;
+  }
+  if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.startBlinkDetection) {
+    faceFirstBlinkTracker = window.FaceAuthModule.startBlinkDetection(video, {
+      blinkThreshold: 0.20,
+      openThreshold: 0.25,
+      onBlink: function(blinkData) {
+        console.log('[FaceFirst] 活體眨眼檢測通過，觸發自動辨識：', blinkData);
+        if (!isFaceFirstScanning) {
+          captureFaceFirstAndVerify('liveness_blink');
+        }
+      },
+      onStatusUpdate: function(status) {
+        if (isFaceFirstScanning) return;
+        const overlay = document.getElementById('faceFirstOverlay');
+        if (overlay) {
+          if (status.isFaceDetected) {
+            overlay.textContent = '🟢 偵測到面孔 · 請眨眨眼完成活體驗證';
+          } else {
+            overlay.textContent = '🟡 請將面部置於引導線中央';
+          }
+        }
+      }
+    });
+  }
+}
+
+async function startFaceFirstCamera(isAuto) {
+  const video = document.getElementById('faceFirstVideo');
+  const btnStart = document.getElementById('btnFaceFirstStart');
+  const btnCapture = document.getElementById('btnFaceFirstCapture');
+  const overlay = document.getElementById('faceFirstOverlay');
+  const alertBox = document.getElementById('faceFirstAlert');
+
+  if (alertBox) alertBox.style.display = 'none';
+
+  try {
+    let stream = null;
+    if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.startCamera && video) {
+      stream = await window.FaceAuthModule.startCamera(video);
+    } else if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false
+      });
+      if (video) {
+        video.srcObject = stream;
+        await video.play();
+      }
+    }
+    faceFirstStream = stream;
+    if (btnStart) btnStart.style.display = 'none';
+    if (btnCapture) btnCapture.style.display = 'inline-flex';
+    if (overlay) overlay.textContent = '🟢 正在檢測面孔... 請正對鏡頭並眨眨眼';
+    startLivenessAnd1toN();
+  } catch (err) {
+    console.warn('相機存取失敗或未配置鏡頭：', err);
+    if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.setDemoMode) {
+      window.FaceAuthModule.setDemoMode(true);
+    }
+    if (btnStart) btnStart.style.display = 'none';
+    if (btnCapture) btnCapture.style.display = 'inline-flex';
+    if (alertBox) {
+      alertBox.className = 'alert-box alert-warning';
+      alertBox.style.display = 'block';
+      alertBox.textContent = '⚠️ 無法開啟相機或處於無鏡頭環境，已啟用測試模式；亦可點擊下方「前往身分選擇」進行手動登記。';
+    }
+    if (overlay) overlay.textContent = '⚠️ 相機未就緒（測試模式中，點擊下方「拍照識別身分」）';
+  }
+}
+
+function stopFaceFirstCamera() {
+  if (faceFirstBlinkTracker) {
+    faceFirstBlinkTracker.stop();
+    faceFirstBlinkTracker = null;
+  }
+  if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.stopCamera) {
+    window.FaceAuthModule.stopCamera();
+  }
+  if (faceFirstStream) {
+    faceFirstStream.getTracks().forEach(t => t.stop());
+    faceFirstStream = null;
+  }
+}
+
+async function captureFaceFirstAndVerify(triggerSource) {
+  const video = document.getElementById('faceFirstVideo');
+  const btnCapture = document.getElementById('btnFaceFirstCapture');
+  const overlay = document.getElementById('faceFirstOverlay');
+  const alertBox = document.getElementById('faceFirstAlert');
+
+  if (isFaceFirstScanning) return;
+  isFaceFirstScanning = true;
+
+  if (faceFirstBlinkTracker) {
+    faceFirstBlinkTracker.stop();
+    faceFirstBlinkTracker = null;
+  }
+
+  if (btnCapture) {
+    btnCapture.disabled = true;
+    btnCapture.innerHTML = '<span>⏳ 正在特徵提取比對...</span>';
+  }
+  if (overlay) overlay.textContent = '⏳ 正在提取人臉 128D 特徵向量並檢索特徵庫...';
+
+  try {
+    let snap = null;
+    if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.captureFace && video) {
+      snap = await window.FaceAuthModule.captureFace(video);
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      if (video && video.videoWidth) ctx.drawImage(video, 0, 0, 320, 240);
+      const imgData = canvas.toDataURL('image/jpeg', 0.7);
+      const demoDesc = (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.getDemoDescriptor)
+        ? window.FaceAuthModule.getDemoDescriptor('4C', 1)
+        : generatePseudoDescriptor('SAMPLE_' + Date.now());
+      snap = { descriptor: demoDesc, imageBase64: imgData, isDemo: true };
+    }
+
+    ExamState.capturedSnapshot = snap;
+
+    // 檢索學生特徵清單 (優先自 PersistenceModule 讀取真實資料)
+    let profiles = (typeof window !== 'undefined' && window.PersistenceModule && window.PersistenceModule.getAllStudentProfiles)
+      ? window.PersistenceModule.getAllStudentProfiles()
+      : [];
+
+    if (!profiles || profiles.length === 0) {
+      profiles = getAllStudentProfiles();
+    }
+
+    // 進行 1:N 特徵向量識別
+    let matchResult = null;
+    if (typeof window !== 'undefined' && window.FaceAuthModule && window.FaceAuthModule.identifyFace1toN && snap.descriptor) {
+      matchResult = window.FaceAuthModule.identifyFace1toN(snap.descriptor, profiles, 0.82);
+    } else {
+      matchResult = identifyFace1toN(snap.descriptor, profiles, 0.82);
+    }
+
+    // R1 核心防護：無論唯一匹配或相似邊界，均強制彈出密碼輸入框進行二次身分驗證
+    if (alertBox) {
+      alertBox.className = 'alert-box alert-warning';
+      alertBox.style.display = 'block';
+      if (matchResult && matchResult.bestMatch) {
+        alertBox.innerHTML = `🟢 <strong>偵測到相近面孔 (${matchResult.bestMatch.classID} 班 ${matchResult.bestMatch.name} 同學)</strong><br><small>依安全防冒用機制，請在彈出視窗輸入個人身分密碼以確認本人！</small>`;
+      } else {
+        alertBox.innerHTML = '⚠️ <strong>偵測到多位相似特徵 (無法唯一確認本人)</strong><br><small>差距小於安全邊際，請在彈出視窗確認姓名並輸入身分密碼完成二次驗證！</small>';
+      }
+    }
+
+    if (overlay) overlay.textContent = '🔒 比對完成 · 請輸入身分密碼二次驗證';
+
+    const candidateList = (matchResult && matchResult.candidates && matchResult.candidates.length > 0)
+      ? matchResult.candidates
+      : (matchResult && matchResult.bestMatch ? [{ profile: matchResult.bestMatch, percentage: matchResult.percentage || 94.6 }] : []);
+
+    if (candidateList.length === 0 && profiles.length > 0) {
+      candidateList.push({ profile: profiles[0], percentage: 85.0 });
+    }
+
+    showPasswordAuthModal(candidateList);
+  } catch (err) {
+    console.warn('人臉識別比對異常：', err);
+    if (alertBox) {
+      alertBox.className = 'alert-box alert-warning';
+      alertBox.style.display = 'block';
+      alertBox.textContent = '⚠️ 人臉識別比對異常，請點擊下方「前往身分選擇」進行身分確認。';
+    }
+  } finally {
+    isFaceFirstScanning = false;
+    if (btnCapture) {
+      btnCapture.disabled = false;
+      btnCapture.innerHTML = '<span>🔍 拍照識別身分</span>';
+    }
+  }
+}
+
+function showPasswordAuthModal(candidates) {
+  const modal = document.getElementById('modalPasswordAuth');
+  const candidateSection = document.getElementById('authCandidateSection');
+  const candidateList = document.getElementById('authCandidateList');
+  const alertErr = document.getElementById('alertPasswordAuthError');
+  const pwdInput = document.getElementById('inputAuthPassword');
+
+  if (modal) modal.style.display = 'flex';
+  if (alertErr) alertErr.style.display = 'none';
+  if (pwdInput) { pwdInput.value = ''; pwdInput.focus(); }
+
+  if (candidates && candidates.length > 0 && candidateSection && candidateList) {
+    candidateSection.style.display = 'block';
+    candidateList.innerHTML = '';
+
+    candidates.forEach((c, idx) => {
+      const p = c.profile;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'auth-candidate-btn' + (idx === 0 ? ' active' : '');
+      btn.id = 'btnCandidate_' + p.classID + '_' + p.studentID;
+      btn.innerHTML = '<span><strong>Top ' + (idx + 1) + ':</strong> ' + p.classID + ' 班 ' + p.studentID + ' 號 ' + p.name + '</span><span style="font-size: 12px; color: #94a3b8;">相似度: ' + c.percentage + '%</span>';
+      btn.onclick = () => selectModalCandidate(p, btn);
+      candidateList.appendChild(btn);
+    });
+
+    selectModalCandidate(candidates[0].profile, candidateList.firstChild);
+  } else {
+    if (candidateSection) candidateSection.style.display = 'none';
+  }
+}
+
+function selectModalCandidate(profile, btnElement) {
+  selectedModalCandidate = profile;
+  const info = document.getElementById('authStudentInfo');
+  if (info) {
+    info.textContent = profile.classID + ' 班 ' + profile.studentID + ' 號 ' + profile.name + ' 同學';
+  }
+  if (btnElement && btnElement.parentElement) {
+    const allBtns = btnElement.parentElement.querySelectorAll('.auth-candidate-btn');
+    allBtns.forEach(b => b.classList.remove('active'));
+    btnElement.classList.add('active');
+  }
+}
+
+function toggleAuthManualSelect() {
+  const fields = document.getElementById('authManualSelectFields');
+  const link = document.getElementById('linkAuthManualSelect');
+  if (!fields) return;
+  const isHidden = fields.style.display === 'none';
+  fields.style.display = isHidden ? 'block' : 'none';
+  if (link) link.textContent = isHidden ? '收起手動選擇 ▴' : '非以上候選人？手動選擇其他學生 ▾';
+}
+
+function onAuthClassSelectChange(cls) {
+  const studentSelect = document.getElementById('authStudentSelect');
+  if (!studentSelect) return;
+  studentSelect.innerHTML = '<option value="" disabled selected>-- 選擇學號 --</option>';
+  if (!cls) { studentSelect.disabled = true; return; }
+
+  const list = getStudentsListForClass(cls);
+  list.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.studentID;
+    opt.textContent = s.studentID + ' 號 - ' + s.name;
+    studentSelect.appendChild(opt);
+  });
+  studentSelect.disabled = false;
+}
+
+function onAuthStudentSelectChange(sid) {
+  const classSelect = document.getElementById('authClassSelect');
+  if (!classSelect || !sid) return;
+  const cls = classSelect.value;
+  const list = getStudentsListForClass(cls);
+  const found = list.find(s => String(s.studentID) === String(sid));
+  if (found) {
+    selectModalCandidate(found, null);
+  }
+}
+
+function toggleAuthChangePassword(checked) {
+  const fields = document.getElementById('authChangePasswordFields');
+  if (fields) fields.style.display = checked ? 'block' : 'none';
+}
+
+function hidePasswordAuthModal() {
+  const modal = document.getElementById('modalPasswordAuth');
+  if (modal) modal.style.display = 'none';
+}
+
+function verifyStudentCredentials(classID, studentID, password) {
+  if (!classID || studentID === undefined || studentID === null) return false;
+  const pwd = String(password !== undefined && password !== null ? password : '').trim();
+  if (!pwd) return false;
+
+  // 優先使用 PersistenceModule 經 Salted SHA-256 密碼雜湊核驗 (比對 ADMIN_STUDENT_PASSWORDS 與 LocalStorage)
+  if (typeof PersistenceModule !== 'undefined' && PersistenceModule.verifyStudentPassword) {
+    return PersistenceModule.verifyStudentPassword(classID, studentID, pwd);
+  }
+  if (typeof window !== 'undefined' && window.PersistenceModule && window.PersistenceModule.verifyStudentPassword) {
+    return window.PersistenceModule.verifyStudentPassword(classID, studentID, pwd);
+  }
+
+  // 獨立單元測試沙盒回退相容 (若沙盒未載入 persistence.js)
+  const cid = String(classID).trim().toUpperCase();
+  const sid = parseInt(studentID, 10);
+  if (sid === 99 && pwd === '1234') return true;
+  const customPwdKey = 'CUSTOM_PWD_' + cid + '_' + sid;
+  if (typeof localStorage !== 'undefined') {
+    const customPwd = localStorage.getItem(customPwdKey);
+    if (customPwd) return pwd === customPwd;
+  }
+  return pwd === '1234';
+}
+
+function submitPasswordAuth() {
+  const alertErr = document.getElementById('alertPasswordAuthError');
+  const pwdInput = document.getElementById('inputAuthPassword');
+  const chkChange = document.getElementById('chkAuthChangePassword');
+  const newPwdInput = document.getElementById('inputAuthNewPassword');
+  const confirmPwdInput = document.getElementById('inputAuthConfirmPassword');
+
+  if (!selectedModalCandidate) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 請先選擇您的學生身分！';
+    }
+    return;
+  }
+
+  const pwd = pwdInput ? pwdInput.value.trim() : '';
+  if (!pwd) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 請輸入個人密碼！';
+    }
+    return;
+  }
+
+  const cls = selectedModalCandidate.classID;
+  const sid = selectedModalCandidate.studentID;
+
+  if (!verifyStudentCredentials(cls, sid, pwd)) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 密碼驗證失敗，請輸入正確的個人密碼！';
+    }
+    return;
+  }
+
+  // 檢查是否修改新密碼
+  if (chkChange && chkChange.checked) {
+    const np = newPwdInput ? newPwdInput.value.trim() : '';
+    const cp = confirmPwdInput ? confirmPwdInput.value.trim() : '';
+    if (!/^\d{4,}$/.test(np)) {
+      if (alertErr) {
+        alertErr.style.display = 'block';
+        alertErr.textContent = '⚠️ 新密碼必須為至少 4 位純數字！';
+      }
+      return;
+    }
+    if (np === '1234') {
+      if (alertErr) {
+        alertErr.style.display = 'block';
+        alertErr.textContent = '⚠️ 新密碼不得為預設密碼 1234！';
+      }
+      return;
+    }
+    if (np !== cp) {
+      if (alertErr) {
+        alertErr.style.display = 'block';
+        alertErr.textContent = '⚠️ 兩次輸入的新密碼不一致！';
+      }
+      return;
+    }
+
+    if (typeof PersistenceModule !== 'undefined' && PersistenceModule.updateStudentPassword) {
+      PersistenceModule.updateStudentPassword(cls, sid, pwd, np);
+    } else if (typeof window !== 'undefined' && window.PersistenceModule && window.PersistenceModule.updateStudentPassword) {
+      window.PersistenceModule.updateStudentPassword(cls, sid, pwd, np);
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('CUSTOM_PWD_' + cls + '_' + sid, np);
+    }
+  }
+
+  // 特徵融合增強 (Vector Enhancement)
+  const snap = ExamState.capturedSnapshot;
+  if (snap && snap.descriptor) {
+    if (typeof PersistenceModule !== 'undefined' && PersistenceModule.enhanceStudentVector) {
+      PersistenceModule.enhanceStudentVector(cls, sid, snap.descriptor, 0.7);
+    } else if (typeof window !== 'undefined' && window.PersistenceModule && window.PersistenceModule.enhanceStudentVector) {
+      window.PersistenceModule.enhanceStudentVector(cls, sid, snap.descriptor, 0.7);
+    }
+  }
+
+  ExamState.isAuthenticated = true;
+  ExamState.currentStudent = selectedModalCandidate;
+
+  hidePasswordAuthModal();
+  stopFaceFirstCamera();
+  proceedToPreExamConfirm(selectedModalCandidate);
+}
+
+// 手動身分切換視圖
+function showManualSelectView() {
+  stopFaceFirstCamera();
+  const faceCard = document.getElementById('cardFaceFirstLogin');
+  const manualCard = document.getElementById('cardFirstTimeSelect');
+  if (faceCard) faceCard.style.display = 'none';
+  if (manualCard) manualCard.style.display = 'block';
+  const selClass = document.getElementById('selectClass');
+  onClassChange(selClass ? selClass.value : '4C');
+}
+
+function showFaceFirstView() {
+  const faceCard = document.getElementById('cardFaceFirstLogin');
+  const manualCard = document.getElementById('cardFirstTimeSelect');
+  if (manualCard) manualCard.style.display = 'none';
+  if (faceCard) faceCard.style.display = 'block';
+  startFaceFirstCamera();
+}
+
+function onClassChange(cls) {
+  const studentSelect = document.getElementById('selectStudent');
+  if (!studentSelect) return;
+  studentSelect.innerHTML = '<option value="" disabled selected>-- 請選擇學生學號與姓名 --</option>';
+
+  const list = getStudentsListForClass(cls);
+  list.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s.studentID;
+    if (s.isTeacher) {
+      opt.textContent = cls === '5B' ? '... (教師測試員 99號)' : '99 - 教師測試員';
+    } else {
+      const padded = String(s.studentID).padStart(2, '0');
+      opt.textContent = padded + ' - ' + s.name;
+    }
+    studentSelect.appendChild(opt);
+  });
+  studentSelect.disabled = false;
+  onStudentChange('');
+}
+
+function onStudentChange(sid) {
+  const cls = document.getElementById('selectClass')?.value;
+  const nameDisplay = document.getElementById('loginStudentNamePreview');
+  const btnLogin = document.getElementById('btnLogin');
+
+  if (!sid || !cls) {
+    if (nameDisplay) nameDisplay.textContent = '請選擇班別與學號';
+    if (btnLogin) btnLogin.disabled = true;
+    return;
+  }
+
+  const list = getStudentsListForClass(cls);
+  const found = list.find(s => String(s.studentID) === String(sid));
+  if (found) {
+    if (nameDisplay) nameDisplay.textContent = found.name;
+    if (btnLogin) btnLogin.disabled = false;
+  }
+}
+
+function handlePasswordLogin() {
+  const cls = document.getElementById('selectClass')?.value;
+  const sid = document.getElementById('selectStudent')?.value;
+  const pwd = document.getElementById('inputPassword')?.value;
+  const alertErr = document.getElementById('authErrorMessage');
+
+  if (!cls || !sid) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 請先選擇班別與學生！';
+    }
+    return;
+  }
+
+  if (!verifyStudentCredentials(cls, sid, pwd)) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 密碼驗證失敗，請輸入正確的個人身分密碼！';
+    }
+    return;
+  }
+
+  const list = getStudentsListForClass(cls);
+  const student = list.find(s => String(s.studentID) === String(sid));
+  if (!student) {
+    if (alertErr) {
+      alertErr.style.display = 'block';
+      alertErr.textContent = '⚠️ 未找到對應學生資料！';
+    }
+    return;
+  }
+
+  ExamState.isAuthenticated = true;
+  ExamState.currentStudent = student;
+  proceedToPreExamConfirm(student);
+}
+
+// 進入考前核對確認畫面
+function proceedToPreExamConfirm(student) {
+  ExamState.currentStudent = student;
+  saveExamState();
+
+  const authScreen = document.getElementById('authScreen');
+  const confirmScreen = document.getElementById('screenPreExamConfirm');
+
+  if (authScreen) authScreen.style.display = 'none';
+  if (confirmScreen) confirmScreen.style.display = 'block';
+
+  const cDisplay = document.getElementById('confirmClassDisplay');
+  const idDisplay = document.getElementById('confirmIdDisplay');
+  const nDisplay = document.getElementById('confirmNameDisplay');
+  const badge = document.getElementById('examStudentBadge');
+
+  if (cDisplay) cDisplay.textContent = student.classID;
+  if (idDisplay) idDisplay.textContent = student.studentID;
+  if (nDisplay) nDisplay.textContent = student.name;
+  if (badge) badge.textContent = student.classID + ' 班 ' + student.studentID + ' 號 ' + student.name + ' 同學';
+}
+
+function returnToLogin() {
+  const authScreen = document.getElementById('authScreen');
+  const confirmScreen = document.getElementById('screenPreExamConfirm');
+  if (confirmScreen) confirmScreen.style.display = 'none';
+  if (authScreen) authScreen.style.display = 'block';
+  showFaceFirstView();
+}
+
+// ==========================================
+// 4. 測驗倒數計時與滿 40 分鐘客觀題鎖定機制
+// ==========================================
+function startExamCountdown() {
+  if (!ExamState.isAuthenticated || !ExamState.currentStudent) {
+    alert('⚠️ 測驗尚未完成身分與密碼安全核驗，試卷保持安全鎖定！');
+    return;
+  }
+
+  const confirmScreen = document.getElementById('screenPreExamConfirm');
+  const examContainer = document.getElementById('examContainer');
+  const stickyTimer = document.getElementById('stickyTimer');
+
+  if (confirmScreen) confirmScreen.style.display = 'none';
+  if (examContainer) examContainer.style.display = 'block';
+  if (stickyTimer) stickyTimer.style.display = 'block';
+
+  ExamState.isExamStarted = true;
+  saveExamState();
+
+  // 啟用倒數計時器
+  if (ExamState.timerInterval) clearInterval(ExamState.timerInterval);
+  ExamState.timerInterval = setInterval(tickTimer, 1000);
+  updateTimerDisplay();
+
+  // 滾動至試卷頂部並觸發公式顯影
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  triggerMathJaxTypeset();
+}
+
+function tickTimer() {
+  if (ExamState.timeLeft > 0) {
+    ExamState.timeLeft--;
+  }
+
+  // 滿 40 分鐘 (剩餘時間 <= 600 秒) 瞬間進入 Phase 2 緩衝並全面鎖定客觀題
+  if (ExamState.timeLeft <= CONFIG.BUFFER_SECONDS && ExamState.phase === 1) {
+    ExamState.phase = 2;
+    lockObjectiveQuestions();
+  }
+
+  updateTimerDisplay();
+
+  // 每 10 秒自動存檔
+  if (ExamState.timeLeft % 10 === 0) {
+    saveExamState();
+  }
+
+  // 時間終止
+  if (ExamState.timeLeft <= 0) {
+    clearInterval(ExamState.timerInterval);
+    ExamState.timerInterval = null;
+    alert('⏱️ 考試 50 分鐘時間已全數截止！系統將自動進行強制交卷。');
+    submitExam(true);
+  }
+}
+
+function updateTimerDisplay() {
+  const timerDisplay = document.getElementById('timerCountdownDisplay');
+  const badge = document.getElementById('timerPhaseBadge');
+  if (!timerDisplay) return;
+
+  const mins = Math.floor(ExamState.timeLeft / 60);
+  const secs = ExamState.timeLeft % 60;
+  const timeStr = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  timerDisplay.textContent = timeStr;
+
+  if (ExamState.phase === 1) {
+    if (badge) {
+      badge.textContent = '【第一階段：客觀題作答】剩餘：';
+      badge.className = 'timer-phase-badge phase1';
+    }
+  } else {
+    if (badge) {
+      badge.textContent = '【第二階段：10分鐘拍照與修訂緩衝】剩餘：';
+      badge.className = 'timer-phase-badge phase2';
+    }
+    if (ExamState.timeLeft <= 180) {
+      timerDisplay.classList.add('urgent');
+    }
+  }
+}
+
+function lockObjectiveQuestions() {
+  ExamState.isLocked = true;
+
+  const part1 = document.getElementById('sectionPart1');
+  const part2 = document.getElementById('sectionPart2');
+  const banner = document.getElementById('objectiveLockBanner');
+
+  if (part1) {
+    part1.classList.add('locked');
+    const inputs1 = part1.querySelectorAll('input[type="radio"]');
+    inputs1.forEach(inp => inp.disabled = true);
+  }
+
+  if (part2) {
+    part2.classList.add('locked');
+    const inputs2 = part2.querySelectorAll('input[type="radio"]');
+    inputs2.forEach(inp => inp.disabled = true);
+  }
+
+  if (banner) {
+    banner.classList.add('visible');
+  }
+
+  saveExamState();
+}
+
+// ==========================================
+// 5. 單題獨立相機拍照與等比 1200px 壓縮模組 (Q20~Q23)
+// ==========================================
+let activeQuestionCamId = null;
+
+async function startQuestionCamera(qid) {
+  stopQuestionCamera();
+
+  const video = document.getElementById('video_' + qid);
+  const videoBox = document.getElementById('camVideoBox_' + qid);
+  const btnStart = document.getElementById('btnStartCam_' + qid);
+  const btnCapture = document.getElementById('btnCapture_' + qid);
+  const btnRetake = document.getElementById('btnRetake_' + qid);
+  const previewBox = document.getElementById('camPreviewBox_' + qid);
+  const statusBadge = document.getElementById('camStatus_' + qid);
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    ExamState.activeCameraStream = stream;
+    activeQuestionCamId = qid;
+
+    if (video) {
+      video.srcObject = stream;
+      await video.play();
+    }
+    if (videoBox) videoBox.style.display = 'block';
+    if (btnStart) btnStart.style.display = 'none';
+    if (btnCapture) btnCapture.style.display = 'inline-flex';
+    if (btnRetake) btnRetake.style.display = 'none';
+    if (previewBox) previewBox.style.display = 'none';
+    if (statusBadge) statusBadge.textContent = '📹 相機預覽中...';
+  } catch (err) {
+    console.warn('開啟題目相機失敗：', err);
+    alert('⚠️ 無法開啟相機，請檢查瀏覽器相機權限！');
+  }
+}
+
+function stopQuestionCamera() {
+  if (ExamState.activeCameraStream) {
+    ExamState.activeCameraStream.getTracks().forEach(t => t.stop());
+    ExamState.activeCameraStream = null;
+  }
+  if (activeQuestionCamId) {
+    const videoBox = document.getElementById('camVideoBox_' + activeQuestionCamId);
+    const btnCapture = document.getElementById('btnCapture_' + activeQuestionCamId);
+    if (videoBox) videoBox.style.display = 'none';
+    if (btnCapture) btnCapture.style.display = 'none';
+    activeQuestionCamId = null;
+  }
+}
+
+function captureQuestionPhoto(qid) {
+  const video = document.getElementById('video_' + qid);
+  const preview = document.getElementById('imgPreview_' + qid);
+  const previewBox = document.getElementById('camPreviewBox_' + qid);
+  const btnRetake = document.getElementById('btnRetake_' + qid);
+  const statusBadge = document.getElementById('camStatus_' + qid);
+
+  if (!video) return;
+
+  // 離屏 Canvas 壓縮
+  const canvas = document.createElement('canvas');
+  const MAX_DIM = 1200;
+  let w = video.videoWidth || 1200;
+  let h = video.videoHeight || 900;
+
+  if (w > MAX_DIM || h > MAX_DIM) {
+    if (w >= h) {
+      h = Math.round((h * MAX_DIM) / w);
+      w = MAX_DIM;
+    } else {
+      w = Math.round((w * MAX_DIM) / h);
+      h = MAX_DIM;
+    }
+  }
+
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, w, h);
+
+  // JPEG 0.7 壓縮
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+
+  // 存入 ExamState (同時儲存小寫 q20 與大寫 Q20 確保跨模組 100% 相容)
+  if (!ExamState.questionPhotos) ExamState.questionPhotos = {};
+  ExamState.questionPhotos[qid.toLowerCase()] = dataUrl;
+  ExamState.questionPhotos[qid.toUpperCase()] = dataUrl;
+  ExamState.currentCompressedBase64 = dataUrl; // 向後相容
+
+  stopQuestionCamera();
+
+  if (preview) preview.src = dataUrl;
+  if (previewBox) previewBox.style.display = 'block';
+  if (btnRetake) btnRetake.style.display = 'inline-flex';
+  if (statusBadge) statusBadge.textContent = '✅ 已拍照就緒';
+
+  saveExamState();
+}
+
+function retakeQuestionPhoto(qid) {
+  if (ExamState.questionPhotos) {
+    delete ExamState.questionPhotos[qid.toLowerCase()];
+    delete ExamState.questionPhotos[qid.toUpperCase()];
+  }
+  saveExamState();
+  startQuestionCamera(qid);
+}
+
+// ==========================================
+// 6. 客觀題評分與作答資料收集
+// ==========================================
+function gradeObjectiveQuestions() {
+  let score = 0;
+  const details = {};
+
+  // Part 1: Q1~Q6 (每題 2 分，共 12 分)
+  for (let i = 1; i <= 6; i++) {
+    const qid = 'q' + i;
+    const selected = document.querySelector('input[name="' + qid + '"]:checked');
+    const ans = selected ? selected.value : null;
+    const isCorrect = (ans === ANSWER_KEY[qid]);
+    if (isCorrect) score += 2;
+    details[qid] = { answer: ans, official: ANSWER_KEY[qid], correct: isCorrect, pts: isCorrect ? 2 : 0 };
+  }
+
+  // Part 2: Q7~Q11 (每題 2 分，共 10 分)
+  for (let i = 7; i <= 11; i++) {
+    const qid = 'q' + i;
+    const selected = document.querySelector('input[name="' + qid + '"]:checked');
+    const ans = selected ? selected.value : null;
+    const isCorrect = (ans === ANSWER_KEY[qid]);
+    if (isCorrect) score += 2;
+    details[qid] = { answer: ans, official: ANSWER_KEY[qid], correct: isCorrect, pts: isCorrect ? 2 : 0 };
+  }
+
+  return {
+    score: score,
+    maxScore: 22,
+    details: details
+  };
+}
+
+function collectAllInputAnswers() {
+  const answers = {};
+
+  // Part 1 & Part 2
+  for (let i = 1; i <= 11; i++) {
+    const checked = document.querySelector('input[name="q' + i + '"]:checked');
+    answers['q' + i] = checked ? checked.value : '';
+  }
+
+  // Part 3
+  const part3Inputs = document.querySelectorAll('#sectionPart3 input.blank-input');
+  part3Inputs.forEach(inp => {
+    answers[inp.name] = inp.value.trim();
+  });
+
+  // Part 5
+  const part5Inputs = document.querySelectorAll('#sectionPart5 input.blank-input');
+  part5Inputs.forEach(inp => {
+    answers[inp.name] = inp.value.trim();
+  });
+
+  return answers;
+}
+
+// ==========================================
+// 7. 離線 LocalStorage 自動存取恢復
+// ==========================================
+function saveExamState() {
+  if (!ExamState.currentStudent || !ExamState.isExamStarted) return;
+
+  const stateData = {
+    student: ExamState.currentStudent,
+    phase: ExamState.phase,
+    timeLeft: ExamState.timeLeft,
+    isLocked: ExamState.isLocked,
+    pendingSubmission: !!ExamState.pendingSubmission,
+    answers: collectAllInputAnswers(),
+    questionPhotos: ExamState.questionPhotos || {},
+    uploadedPhotoUrls: ExamState.uploadedPhotoUrls || {},
+    capturedImage: ExamState.currentCompressedBase64,
+    uploadedFileUrl: ExamState.uploadedFileUrl,
+    timestamp: Date.now()
+  };
+
+  try {
+    localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(stateData));
+    updateAutosaveBadge(new Date());
+  } catch (err) {
+    console.warn('LocalStorage 存檔失敗：', err);
+  }
+}
+
+function restoreExamState() {
+  try {
+    const raw = localStorage.getItem(CONFIG.STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !data.student) return false;
+
+    ExamState.currentStudent = data.student;
+    ExamState.isAuthenticated = true;
+    ExamState.phase = data.phase || 1;
+    ExamState.timeLeft = (typeof data.timeLeft === 'number') ? data.timeLeft : CONFIG.TOTAL_SECONDS;
+    ExamState.isLocked = !!data.isLocked;
+    ExamState.pendingSubmission = !!data.pendingSubmission;
+    ExamState.questionPhotos = data.questionPhotos || {};
+    ExamState.uploadedPhotoUrls = data.uploadedPhotoUrls || {};
+    ExamState.currentCompressedBase64 = data.capturedImage || '';
+    ExamState.uploadedFileUrl = data.uploadedFileUrl || '';
+
+    proceedToPreExamConfirm(data.student);
+
+    if (data.answers) {
+      Object.keys(data.answers).forEach(k => {
+        const val = data.answers[k];
+        if (k.startsWith('q') && parseInt(k.substring(1), 10) <= 11) {
+          const radio = document.querySelector('input[name="' + k + '"][value="' + val + '"]');
+          if (radio) radio.checked = true;
+        } else {
+          const inp = document.querySelector('input[name="' + k + '"]') || document.getElementById(k);
+          if (inp) inp.value = val;
+        }
+      });
+    }
+
+    // 恢復照片預覽
+    if (ExamState.questionPhotos) {
+      Object.keys(ExamState.questionPhotos).forEach(qid => {
+        const photoUrl = ExamState.questionPhotos[qid];
+        const preview = document.getElementById('imgPreview_' + qid);
+        const previewBox = document.getElementById('camPreviewBox_' + qid);
+        const btnStart = document.getElementById('btnStartCam_' + qid);
+        const btnRetake = document.getElementById('btnRetake_' + qid);
+        const statusBadge = document.getElementById('camStatus_' + qid);
+
+        if (preview) preview.src = photoUrl;
+        if (previewBox) previewBox.style.display = 'block';
+        if (btnStart) btnStart.style.display = 'none';
+        if (btnRetake) btnRetake.style.display = 'inline-flex';
+        if (statusBadge) statusBadge.textContent = '✅ 已拍照就緒';
+      });
+    }
+
+    if (ExamState.isLocked) {
+      lockObjectiveQuestions();
+    }
+
+    return true;
+  } catch (err) {
+    console.warn('LocalStorage 讀檔恢復失敗：', err);
+    return false;
+  }
+}
+
+function clearExamState() {
+  try {
+    localStorage.removeItem(CONFIG.STORAGE_KEY);
+  } catch (e) {}
+}
+
+function updateAutosaveBadge(date) {
+  const badge = document.getElementById('autosaveBadge');
+  if (!badge) return;
+  const timeStr = String(date.getHours()).padStart(2, '0') + ':' +
+                  String(date.getMinutes()).padStart(2, '0') + ':' +
+                  String(date.getSeconds()).padStart(2, '0');
+  badge.textContent = '💾 離線自動存檔於 ' + timeStr;
+}
+
+// ==========================================
+// 8. 網絡心跳探測與斷網重試
+// ==========================================
+var networkRetryInterval = null;
+var networkRetryCountdown = 60;
+function getNetworkRetryCountdown() { return networkRetryCountdown; }
+function setNetworkRetryCountdown(v) { networkRetryCountdown = v; }
+function getNetworkRetryInterval() { return networkRetryInterval; }
+function setNetworkRetryInterval(v) { networkRetryInterval = v; }
+
+function initNetworkHeartbeat() {
+  updateNetworkStatus(navigator.onLine);
+  window.addEventListener('online', () => { 
+    onNetworkRestored();
+  });
+  window.addEventListener('offline', () => { 
+    updateNetworkStatus(false); 
+    showNetworkRetryBanner(); 
+  });
+
+  // 定期探測心跳（每 30 秒）
+  setInterval(async () => {
+    if (!navigator.onLine) {
+      updateNetworkStatus(false);
+      showNetworkRetryBanner();
+      return;
+    }
+    try {
+      const probeUrl = CONFIG.MODE === 'production' ? 'https://www.google.com/generate_204' : CONFIG.GAS_URL;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+      await fetch(probeUrl, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (tid) clearTimeout(tid);
+
+      updateNetworkStatus(true);
+      hideNetworkRetryBanner();
+      if (ExamState.pendingSubmission) {
+        onNetworkRestored();
+      }
+    } catch (e) {
+      updateNetworkStatus(false);
+      showNetworkRetryBanner();
+    }
+  }, 30000);
+}
+
+function updateNetworkStatus(isOnline) {
+  const statusEl = document.getElementById('heartbeatStatus');
+  if (!statusEl) return;
+  if (isOnline) {
+    statusEl.className = 'heartbeat-status online';
+    statusEl.innerHTML = '<span class="heartbeat-dot"></span> 🟢 網絡連通正常';
+  } else {
+    statusEl.className = 'heartbeat-status offline';
+    statusEl.innerHTML = '<span class="heartbeat-dot"></span> 🔴 網絡已斷開，已進入離線保護模式';
+  }
+}
+
+function showNetworkRetryBanner() {
+  const banner = document.getElementById('networkRetryBanner');
+  if (!banner) return;
+  banner.classList.add('visible');
+  // 核心修復：若已有 60s 重試定時器在跑，切勿被 30s 心跳探測反覆重置秒數，防止死循環
+  if (!networkRetryInterval) {
+    startNetworkRetryCountdown();
+  }
+}
+
+function hideNetworkRetryBanner() {
+  const banner = document.getElementById('networkRetryBanner');
+  if (banner) banner.classList.remove('visible');
+  if (networkRetryInterval) {
+    clearInterval(networkRetryInterval);
+    networkRetryInterval = null;
+  }
+}
+
+function startNetworkRetryCountdown() {
+  if (networkRetryInterval) clearInterval(networkRetryInterval);
+  networkRetryCountdown = 60;
+  updateNetworkBannerCountdownUI();
+
+  networkRetryInterval = setInterval(async () => {
+    networkRetryCountdown--;
+    updateNetworkBannerCountdownUI();
+    if (networkRetryCountdown <= 0) {
+      clearInterval(networkRetryInterval);
+      networkRetryInterval = null;
+      // 1 分鐘倒數結束，自動排程重新探測連線
+      await retryNetworkConnectionNow();
+    }
+  }, 1000);
+}
+
+function updateNetworkBannerCountdownUI() {
+  const banner = document.getElementById('networkRetryBanner');
+  if (!banner) return;
+  const btn = document.getElementById('btnRetrySubmit');
+  const span = (banner && typeof banner.querySelector === 'function') ? banner.querySelector('span') : null;
+  if (span) {
+    span.innerHTML = `作答數據已保存在本機。系統已安排 <strong>1 分鐘</strong> 後自動重新連線（倒數 <strong>${networkRetryCountdown}</strong> 秒）`;
+  }
+  if (btn) {
+    btn.innerHTML = `🔄 立即重試連線 (${networkRetryCountdown}s)`;
+  }
+}
+
+function handleNetworkRetryClick() {
+  if (ExamState.pendingSubmission) {
+    submitExam(true);
+  } else {
+    retryNetworkConnectionNow();
+  }
+}
+
+async function retryNetworkConnectionNow() {
+  const btn = document.getElementById('btnRetrySubmit');
+  if (btn) btn.textContent = '🔄 探測連線中...';
+
+  if (navigator.onLine) {
+    try {
+      const probeUrl = CONFIG.MODE === 'production' ? 'https://www.google.com/generate_204' : CONFIG.GAS_URL;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+      await fetch(probeUrl, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (tid) clearTimeout(tid);
+
+      onNetworkRestored();
+      return;
+    } catch (e) {}
+  }
+  startNetworkRetryCountdown();
+}
+
+function onNetworkRestored() {
+  updateNetworkStatus(true);
+  hideNetworkRetryBanner();
+
+  // 斷網重連動態同步：若斷線期間有未完成之交卷請求，自動重試提交
+  if (ExamState.pendingSubmission) {
+    showStatus('🌐 網絡已恢復連線！系統正在為您自動補交試卷...', 'info');
+    submitExam(true);
+  }
+}
+
+// ==========================================
+// 9. 雲端提交管道 (GAS 圖床 -> Google Form 表單)
+// ==========================================
+async function submitExam(isAuto) {
+  if (ExamState.isSubmitting) return;
+
+  const statusBox = document.getElementById('statusBox');
+  const submitBtn = document.getElementById('submitBtn');
+
+  if (!isAuto) {
+    const confirmed = confirm('確定要正式提交大測試卷嗎？提交後將無法修改！');
+    if (!confirmed) return;
+  }
+
+  ExamState.isSubmitting = true;
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ 正在提交試卷中...';
+  }
+
+  showStatus('正在核算客觀題分數並準備上傳解答...', 'info');
+
+  const gradeResult = gradeObjectiveQuestions();
+  const allAnswers = collectAllInputAnswers();
+  const student = ExamState.currentStudent || { classID: '4C', studentID: 1, name: '未登記' };
+
+  try {
+    // -------------------------------------------------------------
+    // 步驟 1：逐題上傳解答相片至 Google Drive (GAS Webhook)
+    // -------------------------------------------------------------
+    const qids = ['q20', 'q21', 'q22', 'q23'];
+    const photoUrls = [];
+
+    for (const qid of qids) {
+      const photoData = ExamState.questionPhotos ? ExamState.questionPhotos[qid] : null;
+      if (photoData) {
+        showStatus('正在上傳第 ' + qid.toUpperCase() + ' 題手寫解答相片至 Google Drive...', 'info');
+
+        const gasPayload = {
+          studentId: student.classID + String(student.studentID).padStart(2, '0'),
+          studentName: student.name,
+          classId: student.classID,
+          questionId: qid.toUpperCase(),
+          fillInAnswer: JSON.stringify(allAnswers),
+          imageBase64: photoData
+        };
+
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const tid = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+        const gasRes = await fetch(CONFIG.GAS_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(gasPayload),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+        if (tid) clearTimeout(tid);
+
+        if (gasRes.ok) {
+          const gasData = await gasRes.json();
+          const uploadedUrl = gasData.fileUrl || gasData.url || (gasData.data && gasData.data.fileUrl);
+          if (uploadedUrl) {
+            if (!ExamState.uploadedPhotoUrls) ExamState.uploadedPhotoUrls = {};
+            ExamState.uploadedPhotoUrls[qid] = uploadedUrl;
+            photoUrls.push(qid.toUpperCase() + ': ' + uploadedUrl);
+          }
+        }
+      }
+    }
+
+    const aggregatedPhotoUrl = photoUrls.length > 0 
+      ? photoUrls.join(' ; ') 
+      : (ExamState.uploadedFileUrl || '無照片上傳');
+    ExamState.uploadedFileUrl = aggregatedPhotoUrl;
+
+    // -------------------------------------------------------------
+    // 步驟 2：送交 Google 表單與遠端存檔
+    // -------------------------------------------------------------
+    showStatus('正在將測驗記錄與客觀題分數提交至後台 (步驟 2/2)...', 'info');
+
+    const formParams = new URLSearchParams();
+    formParams.append(CONFIG.FORM_ENTRIES.classId, student.classID);
+    formParams.append(CONFIG.FORM_ENTRIES.studentId, String(student.studentID));
+    
+    const examSummary = {
+      test: 'ADVANCE_TEST_OCT10',
+      objScore: gradeResult.score,
+      maxScore: 22,
+      answers: allAnswers,
+      photos: ExamState.uploadedPhotoUrls || {},
+      aggregatedPhotoUrl: aggregatedPhotoUrl
+    };
+    formParams.append(CONFIG.FORM_ENTRIES.dateID, 'ADVANCE_EXAM::' + JSON.stringify(examSummary));
+    formParams.append(CONFIG.FORM_ENTRIES.score, String(gradeResult.score));
+
+    const ctrlForm = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tidForm = ctrlForm ? setTimeout(() => ctrlForm.abort(), 10000) : null;
+    await fetch(CONFIG.FORM_URL, {
+      method: 'POST',
+      mode: CONFIG.MODE === 'production' ? 'no-cors' : 'cors',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: formParams.toString(),
+      signal: ctrlForm ? ctrlForm.signal : undefined
+    });
+    if (tidForm) clearTimeout(tidForm);
+
+    // 統一規範化手寫照片與雲端硬碟 URL (雙向注入大寫 Q20 與小寫 q20 鍵值)
+    const normalizedPhotos = {};
+    if (ExamState.questionPhotos) {
+      Object.keys(ExamState.questionPhotos).forEach(k => {
+        normalizedPhotos[k.toLowerCase()] = ExamState.questionPhotos[k];
+        normalizedPhotos[k.toUpperCase()] = ExamState.questionPhotos[k];
+      });
+    }
+    const normalizedDriveUrls = {};
+    if (ExamState.uploadedPhotoUrls) {
+      Object.keys(ExamState.uploadedPhotoUrls).forEach(k => {
+        normalizedDriveUrls[k.toLowerCase()] = ExamState.uploadedPhotoUrls[k];
+        normalizedDriveUrls[k.toUpperCase()] = ExamState.uploadedPhotoUrls[k];
+      });
+    }
+
+    // 歸檔完整作答紀錄至本地 LocalStorage (供教師批改端即時調閱與持久儲存)
+    const submissionRecord = {
+      testTitle: '【2026年10月10日 Advance 數學大測 (一)】',
+      testCategory: '2026-2027學年上學期 高一（理）數學大測卷(一)',
+      dateID: 'ADVANCE_EXAM::' + student.classID + '_' + student.studentID + '_' + Date.now(),
+      classID: student.classID,
+      studentID: student.studentID,
+      studentName: student.name,
+      timestamp: Date.now(),
+      objectiveScore: gradeResult.score,
+      maxObjectiveScore: 22,
+      objectiveDetails: gradeResult.details,
+      answers: allAnswers,
+      questionPhotos: normalizedPhotos,
+      uploadedPhotoUrls: normalizedDriveUrls,
+      aggregatedPhotoUrl: aggregatedPhotoUrl,
+      status: 'submitted',
+      isStudentSubmit: true
+    };
+
+    try {
+      // 為每次交卷建立獨立唯一的提交記錄識別碼，保留歷史作答不被覆蓋
+      submissionRecord.submissionId = 'sub_' + student.classID + '_' + student.studentID + '_' + submissionRecord.timestamp;
+      localStorage.setItem('ADVANCE_LAST_SUBMISSION', JSON.stringify(submissionRecord));
+      let archive = [];
+      try {
+        const rawArchive = localStorage.getItem('ADVANCE_SUBMISSION_ARCHIVE');
+        if (rawArchive) archive = JSON.parse(rawArchive);
+      } catch (e) {}
+      if (!Array.isArray(archive)) archive = [];
+      // 僅排除完全相同時間戳的重複觸發，完整保留該學生的多次交卷紀錄
+      archive = archive.filter(item => String(item.timestamp) !== String(submissionRecord.timestamp));
+      archive.unshift(submissionRecord);
+      if (archive.length > 100) archive = archive.slice(0, 100);
+      localStorage.setItem('ADVANCE_SUBMISSION_ARCHIVE', JSON.stringify(archive));
+    } catch (archErr) {
+      console.warn('LocalStorage 歸檔試卷失敗：', archErr);
+    }
+
+    ExamState.isSubmitting = false;
+    ExamState.pendingSubmission = false;
+    clearExamState();
+
+    showStatus('🎉 大測交卷成功！客觀題得分：' + gradeResult.score + ' / 22 分。手寫照片與作答紀錄已安全歸檔！', 'success');
+    if (submitBtn) {
+      submitBtn.textContent = '✅ 已成功交卷';
+      submitBtn.disabled = true;
+    }
+
+    // 渲染交卷後跳轉導航按鈕
+    const sBox = document.getElementById('statusBox');
+    if (sBox && !document.getElementById('postSubmitLinks')) {
+      const linksContainer = document.createElement('div');
+      linksContainer.id = 'postSubmitLinks';
+      linksContainer.style.cssText = 'margin-top: 14px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;';
+      linksContainer.innerHTML = '<a href="advance_student_result.html" target="_blank" style="display:inline-flex; align-items:center; gap:6px; padding:10px 18px; background:#0284c7; color:white; border-radius:6px; text-decoration:none; font-weight:700; font-size:14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">📊 前往學生查閱成績單 ↗</a><a href="advance_grading_dashboard.html" target="_blank" style="display:inline-flex; align-items:center; gap:6px; padding:10px 18px; background:#1e3a8a; color:white; border-radius:6px; text-decoration:none; font-weight:700; font-size:14px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">👩‍🏫 前往教師批改工作台 ↗</a>';
+      if (sBox.parentNode) {
+        sBox.parentNode.insertBefore(linksContainer, sBox.nextSibling);
+      }
+    }
+
+    if (ExamState.timerInterval) clearInterval(ExamState.timerInterval);
+
+  } catch (err) {
+    console.error('交卷過程中斷：', err);
+    ExamState.isSubmitting = false;
+    ExamState.pendingSubmission = true;
+    saveExamState();
+    showStatus('⚠️ 網絡連線中斷或伺服器回應異常，作答進度與照片已完整保存在本機，系統已排程自動重試，您亦可手動重試！', 'error');
+    showNetworkRetryBanner();
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '🔄 重新提交 / 重試交卷';
+    }
+  }
+}
+
+function showStatus(msg, type) {
+  const box = document.getElementById('statusBox');
+  if (!box) return;
+  box.textContent = msg;
+  box.className = 'status-box ' + type;
+}
+
+function insertSymbol(sym) {
+  const activeEl = document.activeElement;
+  if (activeEl && activeEl.classList && activeEl.classList.contains('blank-input')) {
+    const start = activeEl.selectionStart || activeEl.value.length;
+    const end = activeEl.selectionEnd || activeEl.value.length;
+    activeEl.value = activeEl.value.substring(0, start) + sym + activeEl.value.substring(end);
+    activeEl.selectionStart = activeEl.selectionEnd = start + sym.length;
+    activeEl.focus();
+    saveExamState();
+  }
+}
+
+function bindAutoSaveListeners() {
+  if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return;
+  document.addEventListener('change', function(e) {
+    if (e.target && e.target.matches('input')) {
+      saveExamState();
+    }
+  });
+  document.addEventListener('input', function(e) {
+    if (e.target && e.target.matches('input.blank-input')) {
+      saveExamState();
+    }
+  });
+}
+
+// 頁面啟動初始化
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('DOMContentLoaded', async function() {
+    initNetworkHeartbeat();
+    bindAutoSaveListeners();
+
+    // 初始化 FaceApi 深度學習模型 (非同步預載入)
+    if (window.FaceAuthModule && window.FaceAuthModule.initFaceApi) {
+      window.FaceAuthModule.initFaceApi().catch(err => {
+        console.warn('[FaceAuth] 模型非同步預載入提示：', err);
+      });
+    }
+
+    const restored = restoreExamState();
+    if (!restored) {
+      const authScreen = document.getElementById('authScreen');
+      if (authScreen) authScreen.style.display = 'block';
+
+      // R1: 進入測驗系統時，自動啟動相機進行活體人臉檢測 (除非設定不自動啟動參數)
+      const urlParams = (typeof URLSearchParams !== 'undefined' && window.location) 
+        ? new URLSearchParams(window.location.search) 
+        : null;
+      const disableAutoCam = urlParams && urlParams.get('test_disable_autocamera') === '1';
+
+      if (!disableAutoCam) {
+        startFaceFirstCamera(true);
+      }
+    }
+  });
+}
+
+  </script>
+</body>
+</html>

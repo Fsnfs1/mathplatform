@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#020617">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="巴什博弈">
+
+    <title>新華 29 週年 · 祈福金星爭奪戰（手機版）</title>
+    <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+    <link rel="stylesheet" href="./mobile-shell.css">
+    <link rel="stylesheet" href="./net-pvp.css?v=20261205c">
+    <link rel="stylesheet" href="./ai-fairness-card.css?v=20261211a">
+
+    <style>
+        :root {
+            --primary: #B91C1C; --success: #10B981; --danger: #EF4444;
+            --dark: #071426; --light: #FFFBEB; --accent: #FACC15;
+            --glowing-cyan: #FDE68A; --ai-color: #C084FC;
+        }
+
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%; height: 100dvh;
+            overflow: hidden; background: radial-gradient(circle at 30% 20%, #172554 0%, #071426 70%); color: var(--light);
+            font-family: system-ui, -apple-system, "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+            touch-action: manipulation;
+        }
+
+        .hidden { display: none !important; }
+
+        /* Full-screen layout below persistent #mgs-hud */
+        .game-wrapper {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        .geometry-pane {
+            position: relative;
+            flex: 1 1 0;
+            min-height: 130px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            border-bottom: 3px solid #334155;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        /* Compact single-line status bar outside canvas */
+        .stats-bar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 6px calc(10px + env(safe-area-inset-right)) 6px calc(10px + env(safe-area-inset-left));
+            background: rgba(15, 23, 42, 0.96);
+            border-bottom: 1px solid #334155;
+            z-index: 12;
+        }
+
+        .player-info {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: clamp(0.85rem, 3.6vw, 1rem);
+            font-weight: 800;
+            color: var(--glowing-cyan);
+        }
+
+        .rem-pill {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(2, 6, 23, 0.85);
+            border: 1.5px solid #334155;
+            border-radius: 999px;
+            padding: 2px 10px;
+        }
+
+        .rem-label {
+            font-size: 0.78rem;
+            color: #94A3B8;
+            font-weight: 700;
+        }
+
+        .rem-box {
+            font-size: clamp(1.05rem, 4.2vw, 1.35rem);
+            color: var(--success);
+            font-weight: 800;
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+        }
+        .rem-box.ai-turn { color: var(--ai-color); }
+
+        .viz-layer {
+            flex: 1 1 0;
+            min-height: 120px;
+            width: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        #main-canvas, #particle-canvas, #ripple-canvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            display: block;
+        }
+        #main-canvas { z-index: 1; }
+        #particle-canvas { z-index: 2; pointer-events: none; }
+        #ripple-canvas { z-index: 3; pointer-events: none; }
+
+        .q-floating-header {
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 16px);
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 4px 8px;
+            pointer-events: none;
+        }
+
+        .question-stem {
+            font-size: clamp(0.85rem, 3.6vw, 1rem);
+            font-weight: 800;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 4px 12px;
+            border-radius: 10px;
+            border: 1.5px solid #475569;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+            color: var(--accent);
+            text-align: center;
+        }
+
+        .instruction-text {
+            font-size: clamp(0.78rem, 3.2vw, 0.92rem);
+            color: var(--light);
+            font-weight: 700;
+            padding: 4px 10px;
+            background: rgba(2, 6, 23, 0.85);
+            border: 1px solid #334155;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .info-pane {
+            flex: 0 0 auto;
+            max-height: 54%;
+            width: 100%;
+            background: radial-gradient(circle at top right, #1f2937 0%, #030712 100%);
+            display: flex;
+            flex-direction: column;
+            padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+            box-sizing: border-box;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            z-index: 10;
+        }
+
+        .formula-zone {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 16px;
+            border: 2.5px solid var(--primary);
+            padding: 8px 10px;
+            box-shadow: 0 0 24px rgba(59, 130, 246, 0.18);
+            transition: filter 0.25s;
+            box-sizing: border-box;
+        }
+        .formula-zone.locked { filter: grayscale(100%) opacity(0.35); pointer-events: none; }
+
+        .formula-title {
+            font-size: clamp(0.95rem, 3.8vw, 1.15rem);
+            color: #CBD5E1;
+            margin: 0 0 6px 0;
+            letter-spacing: 1px;
+            font-weight: 800;
+        }
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            width: 100%;
+        }
+
+        .take-btn {
+            min-height: 44px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 2px solid #475569;
+            color: var(--light);
+            padding: 8px 6px;
+            border-radius: 10px;
+            font-size: clamp(0.95rem, 4vw, 1.15rem);
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.15s, border-color 0.15s, background-color 0.15s;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+            touch-action: manipulation;
+        }
+        .take-btn:active:not(:disabled) { transform: scale(0.96); border-color: var(--primary); background: rgba(59, 130, 246, 0.25); }
+        .take-btn:disabled { cursor: default; }
+
+        @keyframes bgShake {
+            0% { transform: translate(0,0); }
+            20% { transform: translate(-10px, 6px) rotate(-0.8deg); }
+            40% { transform: translate(10px, -6px) rotate(0.8deg); }
+            60% { transform: translate(-10px, -6px) rotate(-0.8deg); }
+            80% { transform: translate(10px, 6px) rotate(0.8deg); }
+            100% { transform: translate(0,0); }
+        }
+        .main-error {
+            animation: bgShake 0.35s ease-in-out both;
+            box-shadow: inset 0 0 120px rgba(239, 68, 68, 0.65) !important;
+        }
+
+        @keyframes pulseRank {
+            from { transform: scale(1); box-shadow: 0 0 14px rgba(16, 185, 129, 0.35); }
+            to { transform: scale(1.02); box-shadow: 0 0 26px rgba(16, 185, 129, 0.65); }
+        }
+
+        .ritual-text {
+            position: absolute;
+            font-size: clamp(1.8rem, 7vw, 2.8rem);
+            font-weight: 900;
+            font-style: italic;
+            opacity: 0;
+            z-index: 50;
+            text-shadow: 0 0 20px rgba(0, 0, 0, 0.95);
+            pointer-events: none;
+            white-space: nowrap;
+        }
+        @keyframes flyUp {
+            0% { opacity: 1; transform: translate(-50%, -20%) scale(0.6); }
+            25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+            100% { opacity: 0; transform: translate(-50%, -140%) scale(0.9); }
+        }
+
+        /* Safe top-scrollable overlay so h1 never clips above HUD */
+        .overlay {
+            position: fixed;
+            top: calc(var(--mgs-hud-h) + env(safe-area-inset-top));
+            left: 0; right: 0; bottom: 0;
+            background: rgba(7, 11, 20, 0.96);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding: 10px calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+            box-sizing: border-box;
+        }
+
+        .overlay-card {
+            margin: auto 0;
+            width: 100%;
+            max-width: 540px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .overlay h1 {
+            font-size: clamp(1.5rem, 6.5vw, 2.4rem);
+            margin: 4px 0 2px 0;
+            line-height: 1.2;
+        }
+
+        .overlay-subtitle {
+            font-size: clamp(0.95rem, 3.6vw, 1.2rem);
+            color: #94A3B8;
+            margin: 2px 0 8px 0;
+            font-weight: 700;
+        }
+
+        .rules-box {
+            background: rgba(15, 23, 42, 0.85);
+            border: 2px solid var(--accent);
+            border-radius: 14px;
+            padding: 10px 14px;
+            margin: 6px 0;
+            width: 100%;
+            box-sizing: border-box;
+            text-align: left;
+            color: var(--light);
+        }
+        .rules-box h3 { color: var(--accent); margin: 0 0 6px 0; text-align: center; font-size: 1rem; }
+        .rules-box ul { font-size: clamp(0.84rem, 3.3vw, 0.98rem); line-height: 1.45; margin: 0; padding-left: 18px; }
+
+        .mgs-player-tag {
+            color: var(--glowing-cyan);
+            font-weight: 800;
+            font-size: 1rem;
+            margin: 8px 0 6px 0;
+            text-align: center;
+        }
+
+        .mega-btn {
+            min-height: 48px;
+            padding: 12px 24px;
+            font-size: clamp(1.05rem, 4.2vw, 1.25rem);
+            font-weight: 800;
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 14px;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(37, 99, 235, 0.4);
+            transition: transform 0.15s, background-color 0.15s;
+            white-space: nowrap;
+            outline: none;
+            touch-action: manipulation;
+        }
+        .mega-btn:active { transform: scale(0.97); background: #1D4ED8; }
+
+        .reward-banner {
+            background: rgba(16, 185, 129, 0.18);
+            border: 2px solid var(--success);
+            border-radius: 14px;
+            padding: 10px 14px;
+            margin: 6px 0 10px 0;
+            animation: pulseRank 1s infinite alternate;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .reward-banner h2 { color: var(--success); font-size: clamp(1.1rem, 4.5vw, 1.4rem); margin: 0; }
+        .reward-banner p { color: #fff; font-size: clamp(0.88rem, 3.4vw, 1rem); margin: 4px 0 0 0; font-weight: 700; }
+
+        .leaderboard-box {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1.5px solid #334155;
+            border-radius: 14px;
+            padding: 10px 12px;
+            margin: 6px 0 10px 0;
+            box-sizing: border-box;
+        }
+        .leaderboard-title {
+            margin: 0 0 6px 0;
+            color: var(--accent);
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        .end-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            margin-top: 6px;
+        }
+        .end-actions .mega-btn { flex: 1 1 150px; }
+        .mega-btn.secondary { background: #475569; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.5); }
+
+        .anniv-badge {
+            display: inline-flex; align-items: center; gap: 8px;
+            background: rgba(159, 18, 57, 0.32); border: 1px solid rgba(250, 204, 21, 0.55);
+            border-radius: 999px; padding: 4px 12px; color: #FDE68A; font-weight: 800; font-size: 0.82rem; margin-bottom: 4px;
+        }
+        .anniv-badge img { height: 22px; width: auto; background: #FFFBEB; border-radius: 4px; padding: 1px 4px; }
+        .anniv-photo-card {
+            display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+            background: rgba(15, 23, 42, 0.88); border: 1.5px solid rgba(250, 204, 21, 0.5);
+            border-radius: 12px; padding: 8px 10px; text-align: left; margin: 6px 0;
+        }
+        .anniv-photo-card img { height: 50px; width: auto; border-radius: 6px; object-fit: cover; border: 1px solid #FACC15; flex-shrink: 0; }
+        .anniv-photo-card span { font-size: 0.8rem; color: #FDE68A; font-weight: 700; line-height: 1.3; }
+
+        /* Phone landscape side-by-side */
+        @media (orientation: landscape) and (max-height: 500px) {
+            .anniv-badge, .anniv-photo-card { display: none !important; }
+            .game-wrapper { flex-direction: row; }
+            .geometry-pane {
+                flex: 1.35 1 0;
+                height: 100%;
+                min-height: 0;
+                border-bottom: none;
+                border-right: 3px solid #334155;
+            }
+            .viz-layer { min-height: 70px; }
+            .info-pane {
+                flex: 1 1 0;
+                max-height: none;
+                max-width: 380px;
+                height: 100%;
+                justify-content: center;
+                padding: 8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 10px;
+            }
+            .formula-zone { padding: 8px; }
+            .formula-title { margin-bottom: 6px; font-size: 0.95rem; }
+            .take-btn { min-height: 44px; padding: 6px 4px; font-size: 0.95rem; }
+            .overlay { padding: 6px calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left)); }
+            .overlay-card { max-width: 680px; }
+            .overlay h1 { font-size: 1.35rem; margin: 0; line-height: 1.15; }
+            .overlay-subtitle { font-size: 0.88rem; margin: 2px 0 4px 0; }
+            .rules-box { padding: 6px 12px; margin: 4px 0; }
+            .rules-box h3 { font-size: 0.9rem; margin: 0 0 3px 0; }
+            .rules-box ul { font-size: 0.8rem; line-height: 1.3; }
+            .mgs-player-tag { font-size: 0.88rem; margin: 4px 0; }
+            .mega-btn { min-height: 44px; padding: 8px 18px; font-size: 0.98rem; border-radius: 12px; }
+            .reward-banner { padding: 6px 12px; margin: 4px 0; }
+            .reward-banner h2 { font-size: 1rem; }
+            .reward-banner p { font-size: 0.82rem; margin-top: 2px; }
+            .leaderboard-box { padding: 6px 10px; margin: 4px 0; }
+            .leaderboard-title { font-size: 0.9rem; margin: 0 0 4px 0; }
+            .mgs-top10 { font-size: 0.84rem; }
+            .mgs-top10 td, .mgs-top10 th { padding: 2px 6px; }
+            .end-actions { margin-top: 4px; gap: 8px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="start-screen" class="overlay">
+    <div class="overlay-card">
+        <div class="anniv-badge">
+            <img src="../anniversary29/assets/sunwah_logo.png" alt="新華學校" onerror="this.style.display='none'">
+            <span>新華 29 週年 × 長征勝利 90 週年</span>
+        </div>
+        <h1 style="text-shadow: 0 0 30px rgba(250,204,21,0.5); color: var(--accent);">🌟 祈福金星爭奪戰 🌟</h1>
+        <p class="overlay-subtitle">新華 29 週年 · 高級巴什博弈 (Bash Game)</p>
+
+        <div class="rules-box">
+            <h3>📜 校慶祈福規則</h3>
+            <ul>
+                <li>星壇共有 <strong style="color: var(--success);">250+</strong> 顆祈福金星，與 AI 導師輪流點亮。</li>
+                <li>每次至少取 <strong style="color: var(--accent);">1</strong> 顆，至多取 <strong style="color: var(--accent);">M</strong> 顆 (每局 M 隨機)。</li>
+                <li><strong style="color: #FB7185;">取走最後一顆祈福金星的玩家獲勝！</strong></li>
+                <li>開局將進行<strong style="color: var(--accent);">「拋硬幣」</strong>動畫，公平決定由你或 AI 導師先手。</li>
+            <li><strong style="color: #FACC15;">校慶彩蛋功能卡：</strong>對局中剩餘數量出現含 <strong>29、90、2、9、0</strong> 的數字時，限時 <strong>10 秒</strong>獎勵【取 0 個（不取）】功能卡（每局僅出現 1 次，逾時即消失）。</li>
+                <li><strong style="color: #C084FC;">警告：AI 導師擁有同餘必勝算力。</strong>戰勝它即可解鎖校慶珍藏影像！</li>
+            </ul>
+        </div>
+
+        <div id="mgs-player-tag" class="mgs-player-tag">實名玩家載入中...</div>
+        <button class="mega-btn" style="background: linear-gradient(135deg, #BE123C, #D97706);" ontouchstart="forceUnlockAudio()" onmousedown="forceUnlockAudio()" onclick="startGame()">🚀 挑戰確認</button>
+    </div>
+</div>
+
+<div class="game-wrapper hidden" id="main-wrapper">
+    <div class="geometry-pane" id="geometry-pane">
+        <div class="stats-bar" id="stats-card">
+            <div class="player-info" id="turn-display">輪到誰？</div>
+            <div class="rem-pill">
+                <span class="rem-label">剩餘金星</span>
+                <span class="rem-box" id="rem-display">0</span>
+            </div>
+        </div>
+        <div class="viz-layer" id="viz-layer">
+            <div class="q-floating-header" id="q-floating-header">
+                <div class="question-stem" id="question-text">祈福金星總數: 載入中...</div>
+                <div class="instruction-text" id="instruction">每次最多取 ? 顆</div>
+            </div>
+            <div id="three-stage" style="position:absolute;inset:0;z-index:0;pointer-events:none;"></div>
+            <canvas id="main-canvas"></canvas>
+            <canvas id="particle-canvas"></canvas>
+            <canvas id="ripple-canvas"></canvas>
+        </div>
+    </div>
+
+    <div class="info-pane" id="right-pane">
+        <div class="formula-zone" id="formula-zone">
+            <h3 class="formula-title">你要拿幾個？</h3>
+            <div class="action-grid" id="action-grid"></div>
+        </div>
+    </div>
+</div>
+
+<script src="../core/config.js"></script>
+<script src="../core/crypto.js"></script>
+<script src="../core/registry.js"></script>
+<script src="../core/storage.js"></script>
+<script src="../core/netwatch.js"></script>
+<script src="../core/api.js"></script>
+<script src="../core/sync.js"></script>
+<script src="../core/auth.js"></script>
+<script src="../core/bonus.js?v=20261114e"></script>
+<script src="./mobile-shell.js?v=20261114e"></script>
+<script src="./net-pvp.js?v=20261205c"></script>
+<script src="./ai-fairness-card.js?v=20261211a"></script>
+<script>
+    const GAME_ID = "bash-nim";
+
+    function isMuted() {
+        return !!(window.MobileGameShell && window.MobileGameShell.isMuted());
+    }
+
+    const SoundManager = {
+        ctx: null, _sfxGain: null, _bgmGain: null, _bgmTimer: null, _bgmBeat: 0,
+        init() {
+            if (!this.ctx) {
+                const AC = window.AudioContext || window.webkitAudioContext || window.mozAudioContext;
+                try { if (AC) this.ctx = new AC(); } catch (e) { this.ctx = null; }
+            }
+            if (!this.ctx) return;
+            if (this.ctx.state === 'suspended') this.ctx.resume().catch(function () {});
+            if (!this._sfxGain) { this._sfxGain = this.ctx.createGain(); this._sfxGain.gain.value = 0.8; this._sfxGain.connect(this.ctx.destination); }
+            if (!this._bgmGain) { this._bgmGain = this.ctx.createGain(); this._bgmGain.gain.value = 0.15; this._bgmGain.connect(this.ctx.destination); }
+        },
+        _connectToSFX(fromNode) {
+            if (!this.ctx || !this._sfxGain) return;
+            fromNode.connect(this._sfxGain);
+        },
+        startBGM() {
+            if (isMuted()) return;
+            this.init();
+            if (!this.ctx || this._bgmTimer != null) return;
+            const self = this;
+            const ac = this.ctx;
+            const chords = [[130.81, 164.81, 196.0], [116.54, 146.83, 174.61], [98.0, 123.47, 146.83], [110.0, 138.59, 164.81]];
+            this._bgmBeat = 0;
+            this._bgmTimer = setInterval(function () {
+                if (gameState !== 'PLAYING' || isMuted()) { self.stopBGM(); return; }
+                const t = ac.currentTime;
+                const beat = self._bgmBeat++;
+                const chord = chords[Math.floor(beat / 8) % chords.length];
+                if (beat % 2 === 0) {
+                    const o = ac.createOscillator(); const g = ac.createGain(); const filt = ac.createBiquadFilter();
+                    filt.type = 'lowpass'; filt.frequency.setValueAtTime(300, t);
+                    o.type = 'triangle'; o.frequency.setValueAtTime(chord[0] * 0.5, t);
+                    o.connect(filt); filt.connect(g); g.connect(self._bgmGain);
+                    g.gain.setValueAtTime(0.1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+                    o.start(t); o.stop(t + 0.23);
+                }
+            }, 350);
+        },
+        stopBGM() {
+            if (this._bgmTimer != null) {
+                clearInterval(this._bgmTimer);
+                this._bgmTimer = null;
+            }
+        },
+        play(type) {
+            if (isMuted()) return;
+            this.init();
+            if (!this.ctx) return;
+            const ac = this.ctx;
+            const t = ac.currentTime;
+            function layerChord(freqs, types, vol, dur) {
+                const t0 = ac.currentTime;
+                freqs.forEach(function (f, i) {
+                    const o = ac.createOscillator(); const g = ac.createGain();
+                    o.type = types[i] || 'sine'; o.frequency.setValueAtTime(f, t0);
+                    o.connect(g); g.connect(SoundManager._sfxGain);
+                    g.gain.setValueAtTime(0, t0);
+                    g.gain.linearRampToValueAtTime(vol * (0.35 + i * 0.15), t0 + 0.03);
+                    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+                    o.start(t0); o.stop(t0 + dur + 0.05);
+                });
+            }
+            switch (type) {
+                case 'start': layerChord([261.63, 329.63, 392.0, 523.25], ['sine', 'triangle', 'sine', 'triangle'], 0.1, 0.55); break;
+                case 'take': layerChord([523.25, 659.25], ['triangle', 'sine'], 0.1, 0.2); break;
+                case 'ai_take': layerChord([392, 311.13], ['square', 'sine'], 0.08, 0.3); break;
+                case 'success': layerChord([392, 493.88, 587.33, 698.46, 783.99], ['sine', 'triangle', 'sine', 'triangle', 'sine'], 0.12, 0.8); break;
+                case 'gameover': {
+                    const o = ac.createOscillator(); const g = ac.createGain();
+                    o.type = 'sawtooth'; o.frequency.setValueAtTime(200, t); o.frequency.exponentialRampToValueAtTime(40, t + 1.0);
+                    g.gain.setValueAtTime(0.15, t); g.gain.linearRampToValueAtTime(0, t + 1.1);
+                    o.connect(g); this._connectToSFX(g); o.start(t); o.stop(t + 1.1);
+                    break;
+                }
+            }
+        }
+    };
+
+    window.forceUnlockAudio = function () {
+        if (isMuted()) return;
+        SoundManager.init();
+        if (!SoundManager.ctx) return;
+        if (SoundManager.ctx.state === 'suspended') SoundManager.ctx.resume().catch(function () {});
+        try {
+            const buffer = SoundManager.ctx.createBuffer(1, 1, 22050);
+            const source = SoundManager.ctx.createBufferSource();
+            source.buffer = buffer;
+            source.connect(SoundManager.ctx.destination);
+            source.start(0);
+        } catch (e) {}
+    };
+
+    let particles = [];
+    let ripples = [];
+    let cssWidth = 0, cssHeight = 0;
+    let ctx, canvas, pCtx, pCanvas, rCtx, rCanvas;
+
+    function clearCanvasLayer(c, context) {
+        context.save();
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.clearRect(0, 0, c.width, c.height);
+        context.restore();
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 22; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 16,
+                vy: (Math.random() - 0.5) * 16 - 4,
+                radius: Math.random() * 5 + 2,
+                color: color,
+                alpha: 1,
+                decay: Math.random() * 0.03 + 0.02
+            });
+        }
+    }
+
+    function animateParticles() {
+        clearCanvasLayer(pCanvas, pCtx);
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy; p.vy += 0.7; p.alpha -= p.decay;
+            if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+            pCtx.globalAlpha = p.alpha;
+            pCtx.fillStyle = p.color;
+            pCtx.beginPath();
+            pCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            pCtx.fill();
+        }
+        pCtx.globalAlpha = 1;
+        requestAnimationFrame(animateParticles);
+    }
+
+    function createRipple(x, y) {
+        ripples.push({ x: x, y: y, radius: 0, alpha: 0.6 });
+    }
+
+    function animateRipples() {
+        clearCanvasLayer(rCanvas, rCtx);
+        for (let i = ripples.length - 1; i >= 0; i--) {
+            const r = ripples[i];
+            r.radius += 5; r.alpha -= 0.04;
+            if (r.alpha <= 0) { ripples.splice(i, 1); continue; }
+            rCtx.globalAlpha = r.alpha;
+            rCtx.strokeStyle = "#06B6D4";
+            rCtx.lineWidth = 3;
+            rCtx.beginPath();
+            rCtx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            rCtx.stroke();
+        }
+        rCtx.globalAlpha = 1;
+        requestAnimationFrame(animateRipples);
+    }
+
+    // ==========================================
+    // 遊戲核心邏輯 (Bash Game — Mobile Port)
+    // ==========================================
+    let gameState = "MENU", currentPlayer = "挑戰者";
+    let totalItems = 0, maxTake = 0, remainingItems = 0;
+    let currentTurn = "";
+    let gems = [];
+    let _roundStartTs = Date.now();
+    let roundId = 0;
+    let aiTimerId = null;
+    let endTimerId = null;
+    let errorFlashTimerId = null;
+    let shellReady = false;
+    let isPvpMode = false, pvpRole = null, pvpMyCode = '', pvpOppCode = '', pvpPaused = false, pvpDrawPending = false;
+    let pvpTurnTimerId = null, pvpTurnRemainSec = 10;
+    function getPvpTurnLimitSec() {
+        const cfg = window.MathCoreConfig && window.MathCoreConfig.multiplayer;
+        return (cfg && Number.isFinite(cfg.turnTimeoutSec)) ? cfg.turnTimeoutSec : 10;
+    }
+    function clearPvpTurnTimer() {
+        if (pvpTurnTimerId !== null) { clearInterval(pvpTurnTimerId); pvpTurnTimerId = null; }
+    }
+    function startPvpTurnTimer() {
+        clearPvpTurnTimer();
+        if (!isPvpMode || gameState !== 'PLAYING' || pvpDrawPending) return;
+        pvpTurnRemainSec = getPvpTurnLimitSec();
+        if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+        const myRound = roundId;
+        pvpTurnTimerId = setInterval(() => {
+            if (!isPvpMode || myRound !== roundId || gameState !== 'PLAYING' || pvpDrawPending) {
+                clearPvpTurnTimer();
+                return;
+            }
+            pvpTurnRemainSec = Math.max(0, pvpTurnRemainSec - 1);
+            if (window.MathNetPVP) window.MathNetPVP.updateHud({ timerText: `⏱ ${pvpTurnRemainSec}s` });
+            if (pvpTurnRemainSec <= 0) {
+                clearPvpTurnTimer();
+                if (pvpRole === 'host' && remainingItems > 0) {
+                    const actorRole = (currentTurn === 'player') ? 'host' : 'guest';
+                    const maxValid = Math.min(maxTake, remainingItems);
+                    const randCount = Math.floor(Math.random() * maxValid) + 1;
+                    const newRem = remainingItems - randCount;
+                    const winnerRole = newRem <= 0 ? actorRole : null;
+                    const nextRole = winnerRole ? null : (actorRole === 'host' ? 'guest' : 'host');
+                    window.MathNetPVP.send('BASH_STATE', { remainingItems: newRem, count: randCount, actorRole, nextRole, winnerRole, autoTimeout: true });
+                    applyBashPvpMove(randCount, actorRole === 'host', nextRole, winnerRole, true);
+                }
+            }
+        }, 1000);
+    }
+
+    function clearAllTimers() {
+        if (aiTimerId !== null) { clearTimeout(aiTimerId); aiTimerId = null; }
+        if (endTimerId !== null) { clearTimeout(endTimerId); endTimerId = null; }
+        if (errorFlashTimerId !== null) { clearTimeout(errorFlashTimerId); errorFlashTimerId = null; }
+        if (typeof fairnessCtrl !== 'undefined' && fairnessCtrl) fairnessCtrl.clearTimers();
+    }
+
+    const fairnessCtrl = window.AIFairnessCard ? window.AIFairnessCard.createController({
+        isMobile: true,
+        remLabel: '剩餘金星',
+        soundManager: SoundManager,
+        isMuted: isMuted,
+        getRemaining: () => remainingItems,
+        canTrigger: () => !isPvpMode && !pvpPaused && gameState === 'PLAYING' && currentTurn === 'player',
+        isRoundAlive: () => gameState === 'PLAYING' && !isPvpMode && currentTurn === 'player',
+        isPaused: () => pvpPaused,
+        onUIUpdate: () => updateUI(),
+        onFloat: (text, color) => showFloatingText(text, color),
+        onUseZeroCard: () => {
+            const myRound = roundId;
+            if (typeof createRipple === 'function') createRipple(cssWidth / 2, cssHeight / 2);
+            currentTurn = 'ai';
+            updateUI();
+            aiTimerId = setTimeout(() => {
+                aiTimerId = null;
+                if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                aiLogic();
+            }, (Math.random() * 700 + 700));
+        }
+    }) : null;
+    function isCoinTossPending() { return !!(fairnessCtrl && fairnessCtrl.isCoinPending()); }
+
+
+    function haltRound() {
+        roundId++;
+        clearAllTimers();
+        gameState = "GAMEOVER";
+        try { SoundManager.stopBGM(); } catch (e) {}
+        try { if (window.MobileGameShell) window.MobileGameShell.setGameActive(false); } catch (e) {}
+        const w = document.getElementById('main-wrapper');
+        if (w) w.classList.add('hidden');
+    }
+
+    function initSystem() {
+        canvas = document.getElementById('main-canvas'); ctx = canvas.getContext('2d');
+        pCanvas = document.getElementById('particle-canvas'); pCtx = pCanvas.getContext('2d');
+        rCanvas = document.getElementById('ripple-canvas'); rCtx = rCanvas.getContext('2d');
+
+        shellReady = !!(window.MobileGameShell && window.MobileGameShell.init({
+            gameId: GAME_ID,
+            title: "高級巴什博弈挑戰",
+            onLockout: haltRound,
+            onVisibilityPause: function (paused) {
+                if (paused) {
+                    try { SoundManager.stopBGM(); } catch (e) {}
+                } else if (gameState === "PLAYING" && !isMuted()) {
+                    try { SoundManager.startBGM(); } catch (e) {}
+                }
+            },
+            onMute: function (m) {
+                if (m) {
+                    try { SoundManager.stopBGM(); } catch (e) {}
+                } else if (gameState === "PLAYING") {
+                    try { SoundManager.startBGM(); } catch (e) {}
+                }
+            }
+        }));
+
+        if (window.MobileGameShell) window.MobileGameShell.setGameActive(false);
+
+        const stu = window.MobileGameShell ? window.MobileGameShell.getStudent() : null;
+        const tag = document.getElementById('mgs-player-tag');
+        if (stu) {
+            currentPlayer = stu.name || (stu.classID + ' ' + stu.studentID);
+            if (tag) tag.textContent = '實名玩家：' + stu.classID + ' ' + (stu.name || stu.studentID);
+        } else if (tag) {
+            tag.textContent = '';
+        }
+
+        window.addEventListener('resize', adaptCanvas);
+        requestAnimationFrame(animateParticles);
+        requestAnimationFrame(animateRipples);
+        initBashPVP();
+    }
+
+    function adaptCanvas() {
+        const viz = document.getElementById('viz-layer');
+        if (!viz) return;
+        const rect = viz.getBoundingClientRect();
+        const cw = rect.width || viz.clientWidth;
+        const ch = rect.height || viz.clientHeight;
+        if (cw === 0 || ch === 0) return;
+
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        cssWidth = cw;
+        cssHeight = ch;
+
+        [canvas, pCanvas, rCanvas].forEach(c => {
+            c.width = Math.round(cw * dpr);
+            c.height = Math.round(ch * dpr);
+            c.style.width = '100%';
+            c.style.height = '100%';
+        });
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        pCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (window.__GAME3D && typeof window.__GAME3D.resize === 'function') window.__GAME3D.resize();
+
+        if (gameState === "PLAYING") {
+            calculateGemsLayout();
+            drawGems();
+        }
+    }
+
+    function showFloatingText(text, color) {
+        const viz = document.getElementById('viz-layer');
+        if (!viz) return;
+        const el = document.createElement('div');
+        el.className = 'ritual-text';
+        el.innerText = text;
+        el.style.color = color;
+        el.style.left = '50%';
+        el.style.top = '55%';
+        el.style.animation = 'flyUp 0.9s ease-out forwards';
+        viz.appendChild(el);
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 950);
+    }
+
+    function startGame() {
+        if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) {
+            return;
+        }
+        isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll();
+
+        roundId++;
+        clearAllTimers();
+        const myRound = roundId;
+
+        particles = [];
+        ripples = [];
+        const gp = document.getElementById("geometry-pane");
+        if (gp) gp.classList.remove("main-error");
+        document.querySelectorAll('.ritual-text').forEach(el => el.remove());
+
+        const stu = window.MobileGameShell ? window.MobileGameShell.getStudent() : null;
+        if (stu) currentPlayer = stu.name || (stu.classID + ' ' + stu.studentID);
+
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+        const goScreen = document.getElementById("game-over-screen");
+        if (goScreen) goScreen.remove();
+
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.MobileGameShell) window.MobileGameShell.setGameActive(true);
+
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+
+        totalItems = Math.floor(Math.random() * 51) + 250;
+        maxTake = Math.floor(Math.random() * 5) + 5;
+        remainingItems = totalItems;
+        currentTurn = Math.random() > 0.5 ? "player" : "ai";
+
+        document.getElementById("question-text").innerText = `祈福金星總數: ${totalItems}`;
+        document.getElementById("instruction").innerText = `每次最少 1 顆，最多取 ${maxTake} 顆`;
+
+        buildActionButtons();
+        adaptCanvas();
+        calculateGemsLayout();
+        if (window.__GAME3D && typeof window.__GAME3D.syncBash3D === 'function') {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, isReset: true, aiTurn: currentTurn === 'ai' });
+        }
+        updateUI();
+        const beginAfterCoin = () => {
+            if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+            _roundStartTs = Date.now();
+            updateUI();
+            if (window.MathNetPVP) window.MathNetPVP.onSinglePlayerStart();
+            if (currentTurn === "ai") {
+                aiTimerId = setTimeout(() => {
+                    aiTimerId = null;
+                    if (myRound !== roundId || gameState !== "PLAYING" || pvpPaused || isPvpMode) return;
+                    aiLogic();
+                }, 1000);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
+            }
+        };
+        if (fairnessCtrl) fairnessCtrl.runCoinToss(currentTurn, currentPlayer, beginAfterCoin);
+        else beginAfterCoin();
+    }
+
+    function buildActionButtons() {
+        const grid = document.getElementById("action-grid");
+        grid.innerHTML = "";
+        for (let i = 1; i <= maxTake; i++) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "take-btn";
+            btn.innerText = `拿 ${i}`;
+            btn.onclick = () => playerTake(i);
+            grid.appendChild(btn);
+        }
+    }
+
+    function updateUI() {
+        const remDisplay = document.getElementById("rem-display");
+        remDisplay.innerText = remainingItems;
+
+        const turnDisplay = document.getElementById("turn-display");
+        const fZone = document.getElementById("formula-zone");
+
+        if (isCoinTossPending()) {
+            turnDisplay.innerText = "🪙 拋硬幣決定先手中...";
+            turnDisplay.style.color = "var(--accent)";
+            remDisplay.className = "rem-box";
+            fZone.classList.add("locked");
+        } else if (currentTurn === "player") {
+            turnDisplay.innerText = isPvpMode ? `🟢 輪到你了（${pvpMyCode}）！` : `🟢 輪到你了，${currentPlayer}！`;
+            turnDisplay.style.color = "var(--success)";
+            remDisplay.className = "rem-box";
+            fZone.classList.remove("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟢 你的回合' });
+        } else {
+            turnDisplay.innerText = isPvpMode ? `🟣 等待對手（${pvpOppCode}）...` : `🟣 AI 思考中...`;
+            turnDisplay.style.color = "var(--ai-color)";
+            remDisplay.className = "rem-box ai-turn";
+            fZone.classList.add("locked");
+            if (isPvpMode && window.MathNetPVP) window.MathNetPVP.updateHud({ statusText: pvpDrawPending ? '🎲 先手抽籤中' : '🟣 對手回合' });
+        }
+
+        const btns = document.querySelectorAll(".take-btn");
+        btns.forEach((btn, idx) => {
+            const takeCount = idx + 1;
+            const disabled = isCoinTossPending() || (takeCount > remainingItems) || (isPvpMode && (currentTurn !== "player" || pvpDrawPending));
+            btn.disabled = disabled;
+            btn.style.opacity = disabled ? "0.3" : "1";
+        });
+
+        drawGems();
+    }
+
+    function calculateGemsLayout() {
+        if (cssWidth <= 0 || cssHeight <= 0) return;
+        gems = [];
+
+        const hdr = document.getElementById('q-floating-header');
+        const hdrClearance = hdr ? (hdr.offsetTop + hdr.offsetHeight + 8) : 58;
+        const paddingX = Math.max(12, cssWidth * 0.05);
+        const paddingY = Math.max(48, Math.min(hdrClearance, cssHeight * 0.42));
+        const bottomPad = 10;
+
+        const drawW = Math.max(40, cssWidth - paddingX * 2);
+        const drawH = Math.max(60, cssHeight - paddingY - bottomPad);
+
+        const ratio = drawW / drawH;
+        const cols = Math.max(1, Math.ceil(Math.sqrt(totalItems * ratio)));
+        const rows = Math.max(1, Math.ceil(totalItems / cols));
+
+        const spacingX = drawW / cols;
+        const spacingY = drawH / rows;
+        const activeStart = Math.max(0, totalItems - remainingItems);
+
+        for (let i = 0; i < totalItems; i++) {
+            const c = i % cols;
+            const r = Math.floor(i / cols);
+            const offsetX = (Math.random() - 0.5) * spacingX * 0.5;
+            const offsetY = (Math.random() - 0.5) * spacingY * 0.5;
+            const gx = Math.max(paddingX, Math.min(cssWidth - paddingX, paddingX + c * spacingX + spacingX / 2 + offsetX));
+            const gy = Math.max(paddingY, Math.min(cssHeight - bottomPad, paddingY + r * spacingY + spacingY / 2 + offsetY));
+            gems.push({
+                id: i,
+                x: gx,
+                y: gy,
+                active: i >= activeStart,
+                color: Math.random() > 0.25 ? `hsl(${Math.random() * 24 + 36}, 96%, 62%)` : `hsl(${Math.random() * 14 + 345}, 90%, 64%)`
+            });
+        }
+    }
+
+    function drawGems() {
+        if (!ctx || cssWidth <= 0 || cssHeight <= 0) return;
+        clearCanvasLayer(canvas, ctx);
+
+        ctx.save();
+        ctx.fillStyle = "rgba(250, 204, 21, 0.055)";
+        ctx.font = `900 ${Math.round(Math.min(cssWidth, cssHeight) * 0.28)}px Georgia, serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("29", cssWidth / 2, cssHeight * 0.58);
+        ctx.restore();
+
+        if (window.__GAME3D) return;
+        const gemRadius = Math.max(2.5, Math.min(6, Math.min(cssWidth, cssHeight) * 0.018));
+        const activeGems = gems.filter(g => g.active);
+
+        activeGems.forEach(gem => {
+            ctx.beginPath();
+            ctx.arc(gem.x, gem.y, gemRadius, 0, Math.PI * 2);
+            ctx.fillStyle = gem.color;
+            ctx.shadowColor = gem.color;
+            ctx.shadowBlur = 9;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.beginPath();
+            ctx.arc(gem.x - gemRadius * 0.3, gem.y - gemRadius * 0.3, Math.max(1, gemRadius * 0.3), 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,251,235,0.85)";
+            ctx.fill();
+        });
+    }
+
+    let _bashMoves = 0;
+    function executeTake(count, isPlayer) {
+        if (gameState !== "PLAYING") return;
+        const myRound = roundId;
+
+        if (count > remainingItems) count = remainingItems;
+        const prevRem = remainingItems;
+        remainingItems -= count;
+        if (isPlayer) _bashMoves++;
+        if (window.__GAME3D) {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, lastByAI: !isPlayer, aiTurn: isPlayer });
+            if (isPlayer && window.__GAME3D.marchEvent) {
+                const mod = maxTake + 1;
+                if (remainingItems === 0) window.__GAME3D.marchEvent('win', 25000, '勝利會師');
+                else if (prevRem % mod !== 0 && remainingItems % mod === 0) window.__GAME3D.marchEvent('combo', 2500, '必勝節點');
+                else if (prevRem % mod !== 0 && remainingItems % mod !== 0) window.__GAME3D.marchEvent('wrong', -1500, '錯失餘數');
+                else window.__GAME3D.marchEvent('hold', 0, '蓄力待發');
+            }
+            if (isPlayer && remainingItems > 0 && remainingItems <= 50) {
+                window.__GAME3D.setMilestonePhoto('award');
+                window.__GAME3D.triggerEncourage('milestone');
+            } else if (isPlayer && _bashMoves % 2 === 0) {
+                window.__GAME3D.triggerEncourage(count >= Math.max(4, maxTake - 1) ? 'combo' : 'steady');
+            }
+        }
+
+        const activeGems = gems.filter(g => g.active);
+        let removed = 0;
+        for (let i = activeGems.length - 1; i >= 0 && removed < count; i--) {
+            activeGems[i].active = false;
+            createExplosion(activeGems[i].x, activeGems[i].y, isPlayer ? '#10B981' : '#A855F7');
+            removed++;
+        }
+
+        if (isPlayer) {
+            try { SoundManager.play('take'); } catch (e) {}
+            showFloatingText(`-${count}`, '#10B981');
+        } else {
+            try { SoundManager.play('ai_take'); } catch (e) {}
+            showFloatingText(`AI 拿走 ${count} 個`, '#A855F7');
+            const geometryPane = document.getElementById("geometry-pane");
+            geometryPane.classList.add("main-error");
+            if (errorFlashTimerId !== null) clearTimeout(errorFlashTimerId);
+            errorFlashTimerId = setTimeout(() => {
+                errorFlashTimerId = null;
+                geometryPane.classList.remove("main-error");
+            }, 300);
+        }
+
+        if (remainingItems <= 0) {
+            updateUI();
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endGame(isPlayer ? "player" : "ai");
+            }, 750);
+        } else {
+            currentTurn = isPlayer ? "ai" : "player";
+            updateUI();
+            if (currentTurn === "ai") {
+                aiTimerId = setTimeout(() => {
+                    aiTimerId = null;
+                    if (myRound !== roundId || gameState !== "PLAYING") return;
+                    aiLogic();
+                }, Math.random() * 700 + 700);
+            } else if (fairnessCtrl) {
+                fairnessCtrl.checkAndTrigger();
+            }
+        }
+    }
+
+    function playerTake(count) {
+        if (gameState !== "PLAYING" || currentTurn !== "player" || pvpPaused || isCoinTossPending()) return;
+        if (!isPvpMode && fairnessCtrl) fairnessCtrl.dismissCard();
+        if (isPvpMode) {
+            if (pvpDrawPending || count < 1 || count > maxTake || count > remainingItems) return;
+            clearPvpTurnTimer();
+            createRipple(cssWidth / 2, cssHeight / 2);
+            if (pvpRole === 'host') {
+                const newRem = remainingItems - count;
+                const winnerRole = newRem <= 0 ? 'host' : null;
+                const nextRole = winnerRole ? null : 'guest';
+                window.MathNetPVP.send('BASH_STATE', { remainingItems: newRem, count, actorRole: 'host', nextRole, winnerRole });
+                applyBashPvpMove(count, true, nextRole, winnerRole);
+            } else {
+                currentTurn = 'pending';
+                updateUI();
+                window.MathNetPVP.send('BASH_MOVE', { count });
+            }
+            return;
+        }
+        createRipple(cssWidth / 2, cssHeight / 2);
+        executeTake(count, true);
+    }
+
+    function aiLogic() {
+        if (gameState !== "PLAYING") return;
+
+        const magicNumber = maxTake + 1;
+        const targetTake = remainingItems % magicNumber;
+        let takeCount = (targetTake === 0) ? (Math.floor(Math.random() * maxTake) + 1) : targetTake;
+
+        if (takeCount > remainingItems) takeCount = remainingItems;
+        executeTake(takeCount, false);
+    }
+
+    function returnToMenu() {
+        if (isPvpMode && window.MathNetPVP) {
+            isPvpMode = false;
+            window.MathNetPVP.leaveMatch(false);
+        }
+        pvpDrawPending = false; pvpPaused = false;
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "MENU";
+        if (window.MobileGameShell) window.MobileGameShell.setGameActive(false);
+
+        document.getElementById("main-wrapper").classList.add("hidden");
+        document.getElementById("start-screen").classList.remove("hidden");
+
+        const goScreen = document.getElementById("game-over-screen");
+        if (goScreen) goScreen.remove();
+    }
+
+    function endGame(winner) {
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "GAMEOVER";
+        try { if (window.MobileGameShell) window.MobileGameShell.setGameActive(false); } catch (e) {}
+        if (window.__GAME3D && window.__GAME3D.marchEvent) window.__GAME3D.marchEvent(winner === 'player' ? 'win' : 'lose');
+
+        let rep = null;
+        try {
+            if (window.MobileGameShell) {
+                rep = window.MobileGameShell.reportRound({
+                    gameId: GAME_ID,
+                    win: winner === 'player',
+                    durationMs: Date.now() - _roundStartTs
+                });
+            }
+        } catch (e) {}
+
+        const board = (rep && Array.isArray(rep.top10))
+            ? rep.top10
+            : (window.MathCoreBonus && window.MathCoreBonus.GameBridge ? window.MathCoreBonus.GameBridge.getTop10(GAME_ID) : []);
+        const stu = window.MobileGameShell ? window.MobileGameShell.getStudent() : null;
+        const top10Html = window.MobileGameShell ? window.MobileGameShell.renderTop10Html(board, stu) : '';
+
+        let title, subtitle, rewardHTML = "", photoHTML = "";
+        if (winner === "player") {
+            try { SoundManager.play('success'); } catch (e) {}
+            title = `<h1 style="color: var(--accent); text-shadow: 0 0 30px rgba(250,204,21,0.75);">VICTORY!</h1>`;
+            subtitle = `<div class="overlay-subtitle" style="color: #FFFBEB;">你點亮了 29 週年最後一顆祈福金星！</div>`;
+            rewardHTML = `
+            <div class="reward-banner">
+                <h2>🎁 校慶榮譽解鎖 🎁</h2>
+                <p>智商輾壓！恭喜完成 29 週年博弈挑戰！</p>
+            </div>`;
+            photoHTML = `<div class="anniv-photo-card"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;"><img src="../anniversary29/assets/thumbs/sunwah_2526_celebration_outstanding_dept_01_thumb.jpg" alt="慶功宴" onerror="this.parentElement.parentElement.style.display='none'"><small style="font-size:0.65rem;color:#cbd5e1;text-align:center;">慶功宴・優秀科組</small></div><span>🎖️ 恭喜完成 29 週年博弈挑戰！</span></div>`;
+        } else {
+            try { SoundManager.play('gameover'); } catch (e) {}
+            title = `<h1 style="color: var(--danger); text-shadow: 0 0 30px rgba(239,68,68,0.75);">DEFEAT</h1>`;
+            subtitle = `<div class="overlay-subtitle">AI 導師率先點亮了最後一顆金星...</div>`;
+            photoHTML = `<div class="anniv-photo-card"><div style="display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;"><img src="../anniversary29/assets/thumbs/sunwah_math_forum_04_thumb.jpg" alt="數學論壇" onerror="this.parentElement.parentElement.style.display='none'"><small style="font-size:0.65rem;color:#cbd5e1;text-align:center;">數學組・國際論壇</small></div><span>💡 提示：留意「M+1」同餘規律，再接再厲！</span></div>`;
+        }
+
+        const prevEnd = document.getElementById("game-over-screen");
+        if (prevEnd) prevEnd.remove();
+
+        const endScreen = document.createElement('div');
+        endScreen.id = "game-over-screen";
+        endScreen.className = "overlay";
+        endScreen.innerHTML = `
+        <div class="overlay-card">
+            ${title}
+            ${subtitle}
+            ${rewardHTML}
+            ${photoHTML}
+            <div class="leaderboard-box">
+                <h3 class="leaderboard-title">🏆 新華 29 週年榮譽榜 Top 10</h3>
+                ${top10Html}
+            </div>
+            <div class="end-actions">
+                <button type="button" class="mega-btn" onclick="startGame()">🔄 再挑戰一次</button>
+                <button type="button" class="mega-btn secondary" onclick="window.MobileGameShell && window.MobileGameShell.goToLobby()">🏠 返回遊戲大廳</button>
+            </div>
+        </div>`;
+
+        document.body.appendChild(endScreen);
+        if (cssWidth > 0 && cssHeight > 0) {
+            createExplosion(cssWidth / 2, cssHeight / 3, winner === 'player' ? '#10B981' : '#EF4444');
+        }
+    }
+
+    function initBashPVP() {
+        if (!window.MathNetPVP) return;
+        window.MathNetPVP.init({
+            gameId: 'bash-nim',
+            mode: 'turn',
+            onPauseSinglePlayer: function () {
+                pvpPaused = true;
+                clearAllTimers();
+            },
+            onResumeSinglePlayer: function (reason) {
+                pvpPaused = false;
+                if (reason) showFloatingText(reason, '#FACC15');
+                if (!isPvpMode && gameState === 'PLAYING' && currentTurn === 'ai') {
+                    const myRound = roundId;
+                    aiTimerId = setTimeout(() => {
+                        aiTimerId = null;
+                        if (myRound !== roundId || gameState !== 'PLAYING' || pvpPaused || isPvpMode) return;
+                        aiLogic();
+                    }, 900);
+                }
+            },
+            onStartMatch: function (info) {
+                isPvpMode = true;
+                pvpRole = info.role;
+                pvpMyCode = info.myCodename;
+                pvpOppCode = info.oppCodename;
+                pvpPaused = false;
+                if (info.role === 'host') {
+                    const tItems = Math.floor(Math.random() * 26) + 45;
+                    const mTake = Math.floor(Math.random() * 4) + 5;
+                    const firstRole = Math.random() < 0.5 ? 'host' : 'guest';
+                    window.MathNetPVP.send('BASH_INIT', { totalItems: tItems, maxTake: mTake, firstRole });
+                    startBashPvpMatch({ totalItems: tItems, maxTake: mTake, firstRole });
+                } else {
+                    window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '同步對戰開局…' });
+                }
+            },
+            onMessage: function (type, payload) {
+                if (!isPvpMode) return;
+                if (type === 'BASH_INIT' && pvpRole === 'guest') {
+                    startBashPvpMatch(payload);
+                } else if (type === 'BASH_MOVE' && pvpRole === 'host') {
+                    if (gameState !== 'PLAYING' || pvpDrawPending || currentTurn !== 'opponent') return;
+                    const c = parseInt(payload.count, 10);
+                    if (!Number.isFinite(c) || c < 1 || c > maxTake || c > remainingItems) return;
+                    const newRem = remainingItems - c;
+                    const winnerRole = newRem <= 0 ? 'guest' : null;
+                    const nextRole = winnerRole ? null : 'host';
+                    window.MathNetPVP.send('BASH_STATE', { remainingItems: newRem, count: c, actorRole: 'guest', nextRole, winnerRole });
+                    applyBashPvpMove(c, false, nextRole, winnerRole);
+                } else if (type === 'BASH_STATE' && pvpRole === 'guest') {
+                    const isMe = payload.actorRole === 'guest';
+                    applyBashPvpMove(payload.count, isMe, payload.nextRole, payload.winnerRole, !!payload.autoTimeout);
+                }
+            },
+            onOpponentLeft: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
+                showFloatingText('對手已離開對戰', '#FACC15');
+                returnToMenu();
+            },
+            onExitToSinglePlayer: function () {
+                isPvpMode = false; pvpDrawPending = false; pvpPaused = false; if (fairnessCtrl) fairnessCtrl.resetAll(); clearPvpTurnTimer();
+                returnToMenu();
+            }
+        });
+    }
+
+    function startBashPvpMatch(cfg) {
+        if (fairnessCtrl) fairnessCtrl.resetAll();
+        if (!shellReady || (window.MobileGameShell && (window.MobileGameShell.isLocked() || window.MobileGameShell.getPlaytimeStatus().locked))) return;
+        roundId++;
+        clearAllTimers();
+        particles = []; ripples = [];
+        const gp = document.getElementById("geometry-pane"); if (gp) gp.classList.remove("main-error");
+        document.querySelectorAll('.ritual-text').forEach(el => el.remove());
+        document.getElementById("start-screen").classList.add("hidden");
+        document.getElementById("main-wrapper").classList.remove("hidden");
+        if (window.__GAME3D && window.__GAME3D.resetMarch) window.__GAME3D.resetMarch();
+        const goScreen = document.getElementById("game-over-screen"); if (goScreen) goScreen.remove();
+
+        gameState = "PLAYING";
+        _roundStartTs = Date.now();
+        if (window.MobileGameShell) window.MobileGameShell.setGameActive(true);
+        try { SoundManager.init(); SoundManager.play('start'); SoundManager.startBGM(); } catch (e) {}
+
+        totalItems = cfg.totalItems;
+        maxTake = cfg.maxTake;
+        remainingItems = totalItems;
+        const firstIsMe = (cfg.firstRole === pvpRole);
+        currentTurn = firstIsMe ? "player" : "opponent";
+        pvpDrawPending = true;
+
+        document.getElementById("question-text").innerText = `祈福金星總數: ${totalItems}（匿名對戰）`;
+        document.getElementById("instruction").innerText = `每次最少 1 顆，最多取 ${maxTake} 顆`;
+        buildActionButtons();
+        adaptCanvas();
+        calculateGemsLayout();
+        if (window.__GAME3D && typeof window.__GAME3D.syncBash3D === 'function') {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, isReset: true, aiTurn: !firstIsMe });
+        }
+        updateUI();
+        window.MathNetPVP.updateHud({ myScore: '對戰', oppScore: '對戰', statusText: '🎲 抽籤決定先手…' });
+        window.MathNetPVP.showDrawOverlay(firstIsMe, pvpMyCode, pvpOppCode, function () {
+            pvpDrawPending = false;
+            updateUI();
+            startPvpTurnTimer();
+        });
+    }
+
+    function applyBashPvpMove(count, isMe, nextRole, winnerRole, autoTimeout) {
+        if (gameState !== "PLAYING") return;
+        clearPvpTurnTimer();
+        const myRound = roundId;
+        if (count > remainingItems) count = remainingItems;
+        remainingItems -= count;
+        if (window.__GAME3D) {
+            window.__GAME3D.syncBash3D({ totalItems, remainingItems, lastByAI: !isMe, aiTurn: !isMe });
+        }
+        const activeGems = gems.filter(g => g.active);
+        let removed = 0;
+        for (let i = activeGems.length - 1; i >= 0 && removed < count; i--) {
+            activeGems[i].active = false;
+            createExplosion(activeGems[i].x, activeGems[i].y, isMe ? '#10B981' : '#A855F7');
+            removed++;
+        }
+        if (isMe) {
+            try { SoundManager.play('take'); } catch (e) {}
+            showFloatingText(autoTimeout ? `⏰ 超時隨機 -${count}` : `-${count}`, '#10B981');
+        } else {
+            try { SoundManager.play('ai_take'); } catch (e) {}
+            showFloatingText(autoTimeout ? `⏰ ${pvpOppCode} 超時隨機拿走 ${count} 個` : `${pvpOppCode} 拿走 ${count} 個`, '#A855F7');
+        }
+        if (winnerRole) {
+            updateUI();
+            const iWon = (winnerRole === pvpRole);
+            endTimerId = setTimeout(() => {
+                endTimerId = null;
+                if (myRound !== roundId || gameState !== "PLAYING") return;
+                endBashPvpMatch(iWon);
+            }, 700);
+        } else {
+            currentTurn = (nextRole === pvpRole) ? 'player' : 'opponent';
+            updateUI();
+            startPvpTurnTimer();
+        }
+    }
+
+    function endBashPvpMatch(iWon) {
+        clearPvpTurnTimer();
+        roundId++;
+        clearAllTimers();
+        try { SoundManager.stopBGM(); } catch (e) {}
+        gameState = "GAMEOVER";
+        try { if (window.MobileGameShell) window.MobileGameShell.setGameActive(false); } catch (e) {}
+        try { SoundManager.play(iWon ? 'success' : 'gameover'); } catch (e) {}
+        try {
+            if (window.MobileGameShell) {
+                window.MobileGameShell.reportRound({
+                    gameId: GAME_ID,
+                    win: iWon,
+                    durationMs: Date.now() - _roundStartTs
+                });
+            }
+        } catch (e) {}
+        isPvpMode = false;
+        window.MathNetPVP.showResult({
+            won: iWon,
+            winSeconds: iWon ? Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) : null,
+            title: iWon ? '🏆 VICTORY! 對戰勝利' : '⚔️ 惜敗對手',
+            subtitle: iWon ? '你點亮了最後一顆祈福金星！' : `${pvpOppCode} 率先點亮了最後一顆祈福金星`,
+            myScore: iWon ? ('WIN ' + Math.max(1, Math.round((Date.now() - _roundStartTs) / 1000)) + 's') : '負',
+            oppScore: iWon ? '負' : '勝',
+            onReturnSingle: function () { returnToMenu(); }
+        });
+    }
+
+    initSystem();
+</script>
+<script type="module">
+    import { createGame3DStage } from '../anniversary29/js/game3d-kit.js';
+    window.__GAME3D = createGame3DStage(document.getElementById('three-stage'), { gameType: 'bash', mobile: true });
+</script>
+</body>
+</html>
