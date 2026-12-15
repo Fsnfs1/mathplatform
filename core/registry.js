@@ -366,7 +366,12 @@
     { id: 1, name: '李家裕', grade: 11, classID: '高階數學建模' },
     { id: 2, name: '高文禧', grade: 11, classID: '高階數學建模' },
     { id: 3, name: '麥子豪', grade: 11, classID: '高階數學建模' },
-    { id: 4, name: '周運成', grade: 11, classID: '高階數學建模' }
+    { id: 4, name: '周運成', grade: 11, classID: '高階數學建模' },
+    { id: 5, name: '袁启泓', grade: 11, classID: '高階數學建模' },
+    { id: 6, name: '余文樂', grade: 11, classID: '高階數學建模' },
+    { id: 7, name: '曾昊賢', grade: 11, classID: '高階數學建模' },
+    { id: 8, name: '吳保島', grade: 11, classID: '高階數學建模' },
+    { id: 9, name: '林書琪', grade: 11, classID: '高階數學建模' }
   );
 
   const registry = {
