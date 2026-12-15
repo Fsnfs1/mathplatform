@@ -1,96 +1,27 @@
 {
-  "bankId": "modeling_icecream_ai_audit_2026",
-  "title": "高階數學建模任務：雪糕融化報告 AI 濃度檢測與模型優化",
+  "bankId": "modeling_icecream_ai_audit",
+  "examId": "task_modeling_icecream_ai_audit",
+  "title": "高階建模待測任務：雪糕模型 AI 濃度檢測、修訂與優化",
   "targetClass": "高階數學建模",
-  "sourceMaterial": "雪糕的數學模型——函數與熱傳導的關係（學生初稿）",
-  "createdAt": "2026-12-15",
-  "deliverable": {
-    "driveFolder": "5A6A建模班/建模報告",
-    "fileName": "雪糕的數學模型_去AI優化報告.docx",
-    "requiresAiDeclaration": true
+  "noticeId": "Nmodeling_icecream_20261215",
+  "sourceDocument": {
+    "title": "雪糕的數學模型——函數與熱傳導的關係",
+    "repoDocPath": "tasks/學習材料.doc",
+    "workbenchPath": "tasks/modeling_icecream_workbench.html",
+    "supportsClientDocxDownload": true
   },
-  "questions": [
-    {
-      "id": "MOD-IC-01",
-      "type": "single_choice",
-      "skill": "AI 濃度檢測與文體診斷",
-      "prompt": "閱讀原稿第 3、4 節（「能很好解釋勻變溫相關的問題、使用門檻低」、「可用在簡單預測溫度變化，如預測某溫度的水會在多久後沸騰」），下列哪項最準確描述了此處的寫作問題？",
-      "options": [
-        "A. 屬於典型的 AI 模板化總結與過度泛化，缺乏具體數據支撐，且水沸騰涉及劇烈相變與對流，不能直接套用線性勻變溫模型",
-        "B. 語言過於口語化，完全沒有 AI 輔助痕跡",
-        "C. 數學推導過於嚴謹，超出中學範圍",
-        "D. 引用了過多大學物理文獻"
-      ],
-      "answer": "A",
-      "explanation": "原稿前半段（如『嘴饞』『買甜筒』）具真實學生口吻，但後半段優缺點與泛用性出現明顯的 AI 套話與空洞歸納，且錯誤地將水沸騰類比為勻變溫線性問題。"
-    },
-    {
-      "id": "MOD-IC-02",
-      "type": "single_choice",
-      "skill": "物理量單位與 AI 幻覺排雷",
-      "prompt": "原稿情景 2 計算冰箱斷電後雪糕（-18℃）與室溫（25℃）的溫差時，寫作「溫差 = 316.15（開爾文）」。這個錯誤的根本原因是什麼？",
-      "options": [
-        "A. 室溫應為 20℃ 而非 25℃",
-        "B. 混淆了『絕對溫度』與『溫差』：攝氏與開爾文的刻度間距相同，溫差 ΔT = 25 - (-18) = 43 K，不應再加上 273.15",
-        "C. 應將 43 乘以 273.15",
-        "D. 開爾文只能用於液體，不能用於固體雪糕"
-      ],
-      "answer": "B",
-      "explanation": "ΔT(K) = (25 + 273.15) - (-18 + 273.15) = 43 K。將溫差直接加 273.15 是學生或 AI 盲目套用單位換算公式時的典型致命錯誤，導致熱流量被高估超過 7 倍。"
-    },
-    {
-      "id": "MOD-IC-03",
-      "type": "single_choice",
-      "skill": "模型內部一致性與熱傳導定律",
-      "prompt": "原稿情景 2 列出「熱流量 = 溫差 × 導熱係數 × 面積/厚度 ≈ 6」，但隨後卻直接用題目給出的「每小時升溫 2℃」建立 y = 2x - 18。這暴露了建模報告中的哪個結構問題？",
-      "options": [
-        "A. 計算精度太高",
-        "B. 導入了未參與後續推導的『裝飾性公式』，導致物理機理與數學方程完全脫節",
-        "C. 沒有使用三維立體圖形",
-        "D. 導熱係數不應使用科學記數法"
-      ],
-      "answer": "B",
-      "explanation": "優秀的數學建模報告中，每個引入的物理量與公式都必須服務於後續求解。若要使用熱流量 Φ，應結合比熱容 c 與融化潛熱 L（Q = cmΔT + mL）來反推融化時間 t = Q / Φ。"
-    },
-    {
-      "id": "MOD-IC-04",
-      "type": "single_choice",
-      "skill": "定義域約束與現實意義檢驗",
-      "prompt": "原稿情景 1 得出 y = 3x - 5 (x ∈ R)，並將 y = 25 代入得出「雪糕可堅持 10 分鐘不融化」。下列哪項修正最符合現實與數學嚴謹性？",
-      "options": [
-        "A. 保留 x ∈ R，但把 k 改為 5",
-        "B. 定義域應限定在合理時間區間（如 0 ≤ x ≤ 10），且應以雪糕開始明顯軟化/融化的臨界溫度（約 -2℃ 至 0℃）計算『可食用時間』，而非等到與室溫 25℃ 相等",
-        "C. 只需把單位從分鐘改為秒",
-        "D. 因為散點圖呈直線，所以 x 可以取負數"
-      ],
-      "answer": "B",
-      "explanation": "若 x ∈ R，當 x = 100 分鐘時雪糕溫度會變成 295℃，違背熱力學第二定律；且雪糕在 0℃ 左右即大幅融化流淌，等到 25℃ 時早已完全變成溫熱液體。"
-    },
-    {
-      "id": "MOD-IC-05",
-      "type": "single_choice",
-      "skill": "模型迭代：線性模型 vs 牛頓升溫定律",
-      "prompt": "真實環境中，雪糕與室溫的溫差越大，吸熱升溫越快；越接近室溫，升溫越慢。下列哪個函數最能刻畫這種『速率與溫差成正比』的升溫過程？",
-      "options": [
-        "A. 一次函數 T(t) = kt + b",
-        "B. 二次函數 T(t) = at² + bt + c",
-        "C. 牛頓升溫指數模型 T(t) = T_env - (T_env - T_0)·e^(-kt)",
-        "D. 正弦函數 T(t) = A·sin(ωt) + b"
-      ],
-      "answer": "C",
-      "explanation": "根據牛頓冷卻/升溫定律 dT/dt = k(T_env - T)，求解可得 T(t) = T_env - (T_env - T_0)e^(-kt)。當 t → ∞ 時，T(t) 漸近趨於環境溫度 T_env，符合熱平衡規律。"
-    },
-    {
-      "id": "MOD-IC-06",
-      "type": "open_task",
-      "skill": "去 AI 化改寫與實驗設計",
-      "prompt": "請刪除原稿中『涉及較為高等的數學和物理知識』這類空洞表述，改用自己的語言提出 2 個在中學實驗室即可操作的改進實驗（例如實測數據收集、容器隔熱對比或融化潛熱觀察），並附上建模班規定的 AI 使用聲明。",
-      "rubric": [
-        "語言自然具體，無明顯 AI 總結套話（如『綜上所述』『具有深遠意義』）",
-        "明確區分自變量、因變量與控制變量（如環境溫度、初始溫度、包裝材質）",
-        "實驗步驟具備可重複性（如使用探針溫度計每 1 分鐘記錄一次溫度並繪製實測曲線）",
-        "完整填寫 AI 輔助工具使用聲明（工具名稱、使用環節、具體提示詞）"
-      ]
-    }
-  ]
+  "workflowSteps": [
+    "1. 從 GitHub 倉庫或工作台下載完整 Word 原稿《學習材料》（.docx / .doc）",
+    "2. 逐段檢查文章 AI 濃度（模板套話、重複結構、公式幻覺與物理硬傷）",
+    "3. 修訂 AI 濃度問題，改寫為真實自然的中學生數學建模語言",
+    "4. 優化數學模型（修正 ΔT = 43 K、傅立葉公式分母、0℃ 軟化點與定義域、升級牛頓升溫模型與實操實驗）",
+    "5. 使用倉庫內置方法（core/config.js + core/api.js GAS Drive Uploader）將修改後的文章上傳至 Google Drive"
+  ],
+  "uploadMethod": {
+    "module": "core/api.js -> MathCoreApi.uploadDriveFile / uploadDrivePhoto",
+    "configKey": "MathCoreConfig.endpoints.gasDriveUploaderUrl",
+    "acceptedFormats": [".docx", ".doc", ".pdf"]
+  },
+  "bankScript": "js/bank_modeling_icecream.js",
+  "updatedAt": "2026-12-15"
 }

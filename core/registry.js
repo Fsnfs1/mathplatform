@@ -22,6 +22,13 @@
 
   const DEFAULT_BANKS = [
     {
+      id: 'modeling_icecream_ai_audit',
+      title: '高階建模待測任務：雪糕模型 AI 濃度檢測、修訂與優化',
+      globalVar: 'BANK_MODELING_ICECREAM',
+      script: 'js/bank_modeling_icecream.js',
+      classes: ['高階數學建模'],
+    },
+    {
       id: '4cd_1023',
       title: '高一 1023 函數題庫',
       globalVar: 'QUESTIONS_4CD1023',
@@ -65,6 +72,16 @@
   ];
 
   const DEFAULT_EXAMS = [
+    {
+      id: 'task_modeling_icecream_ai_audit',
+      title: '高階建模待測任務：雪糕模型 AI 濃度檢測、修訂與優化（含原稿下載與 Drive 上傳）',
+      bankId: 'modeling_icecream_ai_audit',
+      mode: 'drill',
+      classes: ['高階數學建模'],
+      timeLimitMin: 0,
+      feedbackMode: 'immediate',
+      adaptive: false,
+    },
     {
       id: 'drill_4cd_1023',
       title: '4CD 1023 函數自適應刷題',
@@ -371,9 +388,7 @@
     { id: 6, name: '余文樂', grade: 11, classID: '高階數學建模' },
     { id: 7, name: '曾昊賢', grade: 11, classID: '高階數學建模' },
     { id: 8, name: '吳保島', grade: 11, classID: '高階數學建模' },
-    { id: 9, name: '林書琪', grade: 11, classID: '高階數學建模' },
-    { id: 10, name: '洪雅嫻', grade: 11, classID: '高階數學建模' },
-    { id: 11, name: '區明德', grade: 11, classID: '高階數學建模' }
+    { id: 9, name: '林書琪', grade: 11, classID: '高階數學建模' }
   );
 
   const registry = {
