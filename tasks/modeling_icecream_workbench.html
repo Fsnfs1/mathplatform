@@ -10,6 +10,7 @@
   <script src="../core/storage.js"></script>
   <script src="../core/registry.js"></script>
   <script src="../core/api.js"></script>
+  <script src="./modeling_icecream_docx.js"></script>
   <style>
     body { font-family: "Inter", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
   </style>
@@ -23,7 +24,7 @@
           <span class="text-xs text-slate-400">待測任務 · 2026-12-15</span>
         </div>
         <h1 class="text-lg sm:text-xl font-bold mt-1">雪糕融化數學模型：AI 濃度檢測、去 AI 化修訂與論文優化</h1>
-        <p class="text-xs text-slate-300 mt-1">下載原稿 → 檢查 AI 濃度 → 修訂濃度問題 → 優化為更佳論文 → 透過倉庫內置接口上傳 Google Drive</p>
+        <p class="text-xs text-slate-300 mt-1">從 GitHub 下載原稿 → 檢查 AI 濃度 → 修訂濃度問題 → 優化為更佳論文 → 透過倉庫內置接口上傳 Google Drive</p>
       </div>
       <a href="../app.html" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-700 transition">
         ← 返回數學平台主頁
@@ -46,18 +47,18 @@
       </div>
     </section>
 
-    <!-- Step 1: 下載完整原稿 DOCX -->
+    <!-- Step 1: 從 GitHub 下載完整原稿 DOCX -->
     <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
       <div class="flex items-center gap-2">
         <span class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">1</span>
-        <h2 class="text-base font-bold text-slate-900">步驟一：下載待測學生原稿（《雪糕的數學模型——函數與熱傳導的關係》）</h2>
+        <h2 class="text-base font-bold text-slate-900">步驟一：從 GitHub 倉庫下載待測學生原稿（《雪糕的數學模型——函數與熱傳導的關係》）</h2>
       </div>
       <p class="text-sm text-slate-600 leading-relaxed">
-        請先下載下方完整 Word 文件，通讀全文並保留原稿作對照，再進行 AI 濃度檢查與數學建模修訂。
+        請先從本 GitHub 倉庫下載完整 Word 文件（內含完整章節、數據表、公式與兩張原稿散點圖），通讀全文並保留原稿作對照，再進行 AI 濃度檢查與數學建模修訂。
       </p>
       <div class="flex flex-wrap gap-3">
         <button id="btnDownloadDocx" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition">
-          📥 下載標準 Word 檔（學習材料.docx）
+          📥 從 GitHub 下載完整 Word 檔（學習材料.docx）
         </button>
         <a href="./學習材料.doc" download="學習材料.doc" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-indigo-700 text-sm font-semibold border border-indigo-200 transition">
           📄 下載備用 Word 檔（學習材料.doc）
@@ -84,7 +85,7 @@
         </label>
         <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
           <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
-          <span><strong>裝飾性熱傳導公式：</strong>寫成「面積厚度」漏掉除號（正確為 <code>Φ = λ·A·ΔT / d</code>），且算出熱流量 ≈ 6 後完全未用於後續時間求解。</span>
+          <span><strong>單位混用與裝飾性公式：</strong>面積（200 cm²）、厚度（5 cm）與導熱係數未統一國際單位及標註量綱，且算出熱流量 ≈ 6 後完全未用於後續時間求解（直接改用每小時升溫 2℃）。</span>
         </label>
         <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
           <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
@@ -112,7 +113,7 @@
           <h3 class="font-bold text-indigo-900 mb-1">📐 優化為更高質素的建模論文</h3>
           <ul class="list-disc pl-5 text-indigo-950/90 space-y-1 text-xs leading-relaxed">
             <li>明確區分「最佳食用上限（0℃ 軟化點）」與「完全熱平衡（25℃）」，並補齊定義域約束。</li>
-            <li>修正傅立葉公式分母與 <code>ΔT = 43 K</code>，結合比熱容與融化潛熱解釋相變。</li>
+            <li>修正 <code>ΔT = 43 K</code> 與國際單位量綱，將熱流量真正銜接比熱容與融化潛熱解釋相變。</li>
             <li>將一次函數基準模型迭代升級為<strong>牛頓升溫指數模型</strong> <code>T(t) = T_env - (T_env - T_0)e^(-kt)</code> 並對比預測誤差。</li>
             <li>設計 1–2 個中學實驗室可執行的探針溫度計實測或容器對照實驗。</li>
           </ul>
@@ -177,7 +178,6 @@
       let selectedFile = null;
       let selectedDataUrl = '';
 
-      // 1. Populate student roster from core/registry.js & auto-sync MP_V2_SESSION
       function initStudentSelector() {
         let students = [];
         if (window.MathPlatformRegistry && typeof window.MathPlatformRegistry.getMergedRoster === 'function') {
@@ -188,7 +188,8 @@
           students = [
             { id: 1, name: '李家裕' }, { id: 2, name: '高文禧' }, { id: 3, name: '麥子豪' },
             { id: 4, name: '周運成' }, { id: 5, name: '袁启泓' }, { id: 6, name: '余文樂' },
-            { id: 7, name: '曾昊賢' }, { id: 8, name: '吳保島' }, { id: 9, name: '林書琪' }
+            { id: 7, name: '曾昊賢' }, { id: 8, name: '吳保島' }, { id: 9, name: '林書琪' },
+            { id: 10, name: '洪雅嫻' }, { id: 11, name: '區明德' }
           ];
         }
 
@@ -214,226 +215,27 @@
         } catch (_) {}
       }
 
-      // 2. Pure-JS OOXML (.docx) ZIP STORE Builder (zero external dependencies)
-      const CRC_TABLE = (function () {
-        const tbl = new Uint32Array(256);
-        for (let i = 0; i < 256; i++) {
-          let c = i;
-          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-          tbl[i] = c >>> 0;
-        }
-        return tbl;
-      })();
-
-      function crc32(bytes) {
-        let c = 0xffffffff;
-        for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
-        return (c ^ 0xffffffff) >>> 0;
-      }
-
-      function buildZipStore(entries) {
-        const enc = new TextEncoder();
-        const localParts = [];
-        const centralParts = [];
-        let offset = 0;
-
-        entries.forEach(entry => {
-          const nameBytes = enc.encode(entry.name);
-          const dataBytes = typeof entry.content === 'string' ? enc.encode(entry.content) : entry.content;
-          const crc = crc32(dataBytes);
-
-          const lh = new ArrayBuffer(30 + nameBytes.length);
-          const lhv = new DataView(lh);
-          lhv.setUint32(0, 0x04034b50, true);
-          lhv.setUint16(4, 20, true);
-          lhv.setUint16(6, 0x0800, true);
-          lhv.setUint16(8, 0, true);
-          lhv.setUint16(10, 0, true);
-          lhv.setUint16(12, 0, true);
-          lhv.setUint32(14, crc, true);
-          lhv.setUint32(18, dataBytes.length, true);
-          lhv.setUint32(22, dataBytes.length, true);
-          lhv.setUint16(26, nameBytes.length, true);
-          lhv.setUint16(28, 0, true);
-          new Uint8Array(lh, 30).set(nameBytes);
-
-          const ch = new ArrayBuffer(46 + nameBytes.length);
-          const chv = new DataView(ch);
-          chv.setUint32(0, 0x02014b50, true);
-          chv.setUint16(4, 20, true);
-          chv.setUint16(6, 20, true);
-          chv.setUint16(8, 0x0800, true);
-          chv.setUint16(10, 0, true);
-          chv.setUint16(12, 0, true);
-          chv.setUint16(14, 0, true);
-          chv.setUint32(16, crc, true);
-          chv.setUint32(20, dataBytes.length, true);
-          chv.setUint32(24, dataBytes.length, true);
-          chv.setUint16(28, nameBytes.length, true);
-          chv.setUint16(30, 0, true);
-          chv.setUint16(32, 0, true);
-          chv.setUint16(34, 0, true);
-          chv.setUint16(36, 0, true);
-          chv.setUint32(38, 0, true);
-          chv.setUint32(42, offset, true);
-          new Uint8Array(ch, 46).set(nameBytes);
-
-          localParts.push(new Uint8Array(lh), dataBytes);
-          centralParts.push(new Uint8Array(ch));
-          offset += 30 + nameBytes.length + dataBytes.length;
-        });
-
-        const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
-        const eocd = new ArrayBuffer(22);
-        const ev = new DataView(eocd);
-        ev.setUint32(0, 0x06054b50, true);
-        ev.setUint16(4, 0, true);
-        ev.setUint16(6, 0, true);
-        ev.setUint16(8, entries.length, true);
-        ev.setUint16(10, entries.length, true);
-        ev.setUint32(12, cdSize, true);
-        ev.setUint32(16, offset, true);
-        ev.setUint16(20, 0, true);
-
-        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
-          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        });
-      }
-
-      function xmlEsc(s) {
-        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      }
-
-      function wPara(text, bold, sizeHalfPt) {
-        const rPr = (bold ? '<w:b/>' : '') + (sizeHalfPt ? `<w:sz w:val="${sizeHalfPt}"/><w:szCs w:val="${sizeHalfPt}"/>` : '');
-        return `<w:p><w:r>${rPr ? '<w:rPr>' + rPr + '</w:rPr>' : ''}<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`;
-      }
-
-      function wTable(rows) {
-        const trXml = rows.map(r =>
-          '<w:tr>' + r.map(cell =>
-            `<w:tc><w:tcPr><w:tcBorders><w:top w:val="single" w:sz="4" w:color="333333"/><w:left w:val="single" w:sz="4" w:color="333333"/><w:bottom w:val="single" w:sz="4" w:color="333333"/><w:right w:val="single" w:sz="4" w:color="333333"/></w:tcBorders></w:tcPr><w:p><w:r><w:t xml:space="preserve">${xmlEsc(cell)}</w:t></w:r></w:p></w:tc>`
-          ).join('') + '</w:tr>'
-        ).join('');
-        return `<w:tbl><w:tblPr><w:tblW w:w="8500" w:type="dxa"/></w:tblPr>${trXml}</w:tbl>`;
-      }
-
-      function createOriginalDocxBlob() {
-        const bodyXml = [
-          wPara('雪糕的數學模型——函數與熱傳導的關係', true, 32),
-          wPara('目錄：', true, 24),
-          wPara('問題背景：雪糕的融化'),
-          wPara('  對融化的思考：融化何時發生及發生融化的條件'),
-          wPara('模型架設：要在多少時間之內吃完雪糕？'),
-          wPara('  情景構想：以兩個模擬情景引出數學模型的線索'),
-          wPara('  求解：以引出來的線索推出數學模型的全貌'),
-          wPara('  檢驗：驗證推導結果是否與模擬情景相符合'),
-          wPara('  結論：總結該模型的結構及可用性'),
-          wPara('研究討論：補充研究過程中所遺留的問題'),
-          wPara('  優劣：列舉該模型的優缺點'),
-          wPara('  改進：思考有待改進的空間'),
-          wPara('結論：歸納研究成果'),
-          wPara('  模型及其影響因素'),
-          wPara('  可行性及泛用性'),
-          wPara('1. 問題背景：雪糕的融化', true, 28),
-          wPara('我們嘴饞的時候可能附近會有一間小賣部，這個時候我們會買雪糕吃，在不知不覺間喜歡上這個零食。雖然雪糕是好吃，但卻有一個非常令人討厭的特點，那就是融化！因為雪糕融化之後會變成液體，很容易把手弄髒，所以每個人都想快點把雪糕吃完，不過一個問題也隨之而來：要在多少時間之內就搶在雪糕融化之前吃完它？'),
-          wPara('這就不得不說雪糕在什麽情況下會融化了。'),
-          wPara('1.1 對融化的思考', true, 24),
-          wPara('雪糕在-18℃以下的環境是不會融化的，所以若雪糕所處環境的溫度大於-18℃，那麼雪糕的溫度會緩慢上升並融化，直到雪糕溫度與外界溫度一致或環境溫度低於-18℃。'),
-          wPara('那麼我們在雪糕融化之前有多少時間吃完它呢？'),
-          wPara('2. 模型架設', true, 28),
-          wPara('2.1 情景構想', true, 24),
-          wPara('情景1：你去McDonald幫你的同學買了一個甜筒，甜筒的溫度是-5℃，戶外的溫度是25℃。你的同學接了一個電話，沒有馬上吃甜筒，你想知道甜筒最多能堅持多少分鐘不融化？'),
-          wPara('情景2：你家的冰箱里放了一盒長方體形狀的雪糕，長20cm，寬10cm，高5cm，雪糕的溫度是-18℃，冰箱斷電時會以每小時上升2℃的速度升溫。有一天，冰箱突然斷電了，你想知道這些雪糕最多能堅持多少分鐘不融化？'),
-          wPara('從這兩個情景可知，影響雪糕融化時間的因素主要是雪糕與外界的溫差。'),
-          wPara('2.2 模型求解', true, 24),
-          wPara('我們可以利用計量工具如溫度計來收集隨時間變化的數據，如：'),
-          wTable([
-            ['時間 / min', '0', '2', '4', '6', '8', '10'],
-            ['溫度 / ℃', '-5', '1', '7', '13', '19', '25']
-          ]),
-          wPara('然後繪製散點圖：［原稿附圖 1：散點 A(0,-5) 至 K(10,25) 呈直線分佈］'),
-          wPara('根據該圖的分佈狀況，可選擇 y = kx - 5 (k∈R, x∈R) 近似地建立對應模型。'),
-          wPara('當 x = 0 時，y = -5；當 x = 2 時，y = 1。所以 k = 3，得 y = 3x - 5（x∈R）。'),
-          wPara('對於情景2同理，已知外界溫度為25度（室溫），熱流量公式為：'),
-          wPara('熱流量 = 溫差 × 導熱係數（4.8×10^-4）× 面積厚度'),
-          wPara('代入已知條件得：熱流量 = 316.15（開爾文）× 4.8×10^-4 × 2005 ≈ 6'),
-          wPara('已知從 -18℃ 到 25℃ 耗時 21.5 小時，可作下圖：［原稿附圖 2：直線過 L(0,-18), N(4,-10), O(8,-2), P(12,6), M(21.5,25)］'),
-          wPara('得函數 y = kx - 18（k∈R，x∈R）。當 x = 0 時，y = -18；當 x = 4 時，y = -10。所以 k = 2，得 y = 2x - 18（x∈R）。'),
-          wPara('2.3 函數檢驗', true, 24),
-          wPara('情景1：將 y = 25 代入 y = 3x - 5（x∈R），得 3x - 5 = 25，x = 10。驗證結果與測量相等，得知雪糕可堅持 10 分鐘。'),
-          wPara('情景2：將 y = 25 代入 y = 2x - 18（x∈R），得 2x - 18 = 25，x = 21.5。驗證結果與測量相等，得知雪糕可堅持 21.5 小時，即 1290 分鐘。'),
-          wPara('2.4 結論', true, 24),
-          wPara('由前兩個情景可知對應的數學模型為 y = kx + b，即一次函數。其中，b 為初始溫度，k 值可由設 x 值求得。'),
-          wPara('3. 研究討論', true, 28),
-          wPara('3.1 模型優劣', true, 24),
-          wPara('優點：能很好解釋勻變溫相關的問題、使用門檻低'),
-          wPara('缺點：對其他可能影響溫度變化的因素的探究未深入'),
-          wPara('3.2 模型改進', true, 24),
-          wPara('該模型可以從面積、厚度和導熱係數方面改進，但涉及較為高等的數學和物理知識。'),
-          wPara('4. 結論', true, 28),
-          wPara('4.1 模型及影響因素', true, 24),
-          wPara('對勻變溫問題，可用一次函數解決。主要影響因素為初始溫度與結束溫度，其他因素包括面積、厚度、導熱係數等。'),
-          wPara('4.2 可行性及泛用性', true, 24),
-          wPara('該模型在處理勻變溫問題的能力較強，可用在簡單預測溫度變化，如預測某溫度的水會在多久後沸騰。')
-        ].join('');
-
-        const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-          '<Default Extension="xml" ContentType="application/xml"/>' +
-          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-          '</Types>';
-
-        const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
-          '</Relationships>';
-
-        const docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
-
-        const docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
-          bodyXml +
-          '<w:sectPr/></w:body></w:document>';
-
-        return buildZipStore([
-          { name: '[Content_Types].xml', content: contentTypes },
-          { name: '_rels/.rels', content: rootRels },
-          { name: 'word/_rels/document.xml.rels', content: docRels },
-          { name: 'word/document.xml', content: docXml }
-        ]);
-      }
-
       btnDownloadDocx.addEventListener('click', async () => {
-        downloadStatus.textContent = '⏳ 正在準備標準 .docx 原稿...';
+        downloadStatus.textContent = '⏳ 正在從 GitHub 倉庫準備完整 Word 檔（學習材料.docx）...';
         try {
-          // If teacher later pushes binary tasks/學習材料.docx with embedded screenshots, serve it directly
-          const probe = await fetch('./學習材料.docx', { method: 'HEAD', cache: 'no-store' });
-          if (probe.ok) {
-            const a = document.createElement('a');
-            a.href = './學習材料.docx';
-            a.download = '學習材料.docx';
-            a.click();
-            downloadStatus.textContent = '✅ 已開始下載倉庫中的完整原稿（學習材料.docx）。';
+          if (window.ModelingIcecreamDocx && typeof window.ModelingIcecreamDocx.downloadDocx === 'function') {
+            const res = await window.ModelingIcecreamDocx.downloadDocx({
+              fileName: '學習材料.docx',
+              probePath: './學習材料.docx'
+            });
+            downloadStatus.textContent = res.source === 'repo_binary'
+              ? '✅ 已開始下載倉庫中的原版二進位檔案（學習材料.docx）。'
+              : '✅ 已從本 GitHub 倉庫封裝並下載完整 Word 檔（學習材料.docx，含數據表、公式與兩張散點圖）。';
             return;
           }
         } catch (_) {}
-
-        const blob = createOriginalDocxBlob();
-        const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url;
-        a.download = '學習材料.docx';
-        document.body.appendChild(a);
+        a.href = './學習材料.doc';
+        a.download = '學習材料.doc';
         a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 5000);
-        downloadStatus.textContent = '✅ 已生成並下載標準 Word 檔（學習材料.docx），請使用 Word / WPS 開啟進行 AI 濃度檢查與修訂。';
+        downloadStatus.textContent = '✅ 已下載備用 Word 檔（學習材料.doc）。';
       });
 
-      // 3. File Selection & Built-in Drive Upload via core/api.js
       reportFileInput.addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) {
@@ -492,7 +294,6 @@
             throw new Error((res && res.error) || '上傳回傳異常，請檢查網絡後重試。');
           }
 
-          // Also log a signed completion event via repo's built-in Google Form gateway
           if (typeof window.MathCoreApi.postFormEvents === 'function') {
             const checkedCount = document.querySelectorAll('#auditChecklist input:checked').length;
             window.MathCoreApi.postFormEvents([
