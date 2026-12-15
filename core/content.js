@@ -11,7 +11,7 @@
  * 4. step_order (解答步驟排序, alias: ordering)
  * 5. error_find (找錯題：點選錯誤步驟 + 選擇錯誤類型)
  * 6. graph_plot & plotting (手指作圖題 & 數列/函數離散坐標網格描點題)
- * 7. upload_solution (解答題拍照/手寫上傳)
+ * 7. upload_solution (解答題拍照/手寫上傳 或 建模報告檔案上傳至 Google Drive)
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -91,11 +91,6 @@
       .replace(/"/g, '&quot;');
   }
 
-  /**
-   * Normalizes matching question schemas:
-   * - Schema A (T7_3): `leftItems: [{key:'L1', text:'...'}]`, `rightItems: [{key:'A', text:'...'}]`, `correctPairs: {L1:'B', L2:'A'}`
-   * - Schema B (BANK_4CD_T2 & BANK_5BC1102): `pairs: [{left:'...', right:'...'}]`, `leftItems: ['...']`, `rightItems: ['...']`
-   */
   function resolveMatchingSpec(q) {
     const rawLeft = Array.isArray(q.leftItems) && q.leftItems.length > 0
       ? q.leftItems
@@ -108,7 +103,6 @@
       return { key: String(idx), text: String(item || '') };
     });
 
-    // If `q.correctPairs` is already a plain key-value map (and not an Array)
     if (q.correctPairs && typeof q.correctPairs === 'object' && !Array.isArray(q.correctPairs)) {
       const rawRight = Array.isArray(q.rightItems) ? q.rightItems : [];
       const rightList = rawRight.map(function (r, ri) {
@@ -137,13 +131,11 @@
       };
     }
 
-    // Schema B: `q.pairs` is an Array of `{ left, right }` objects (or `q.pairs` is an object map)
     if (Array.isArray(q.pairs)) {
       const rawRightTexts = Array.isArray(q.rightItems) && q.rightItems.length > 0
         ? q.rightItems.map(r => (r && typeof r === 'object' ? String(r.text || '') : String(r || '')))
         : q.pairs.map(p => String(p.right || ''));
 
-      // Deduplicate right texts so identical texts (like "異面垂直" in 5BC_MAT02) don't create ambiguous duplicate options
       const uniqueRightTexts = [];
       rawRightTexts.forEach(function (t) {
         const trimmed = t.trim();
@@ -152,7 +144,6 @@
         }
       });
 
-      // Deterministic rotation if right options are in the exact same order as pairs (so answers aren't always A, B, C, D)
       if (uniqueRightTexts.length >= 2) {
         const firstLeft = q.pairs[0] && String(q.pairs[0].right || '').trim();
         if (uniqueRightTexts[0] === firstLeft) {
@@ -192,7 +183,6 @@
       };
     }
 
-    // Fallback when `q.pairs` is a plain object `{ L1: 'B' }`
     const fallbackPairs = (q.pairs && typeof q.pairs === 'object') ? q.pairs : {};
     const rightList = (Array.isArray(q.rightItems) ? q.rightItems : []).map(function (r, ri) {
       if (r && typeof r === 'object') {
@@ -402,7 +392,6 @@
         currentOrder = ctx.currentAnswer.map(String);
       } else {
         currentOrder = stepIds.slice();
-        // If rawSteps in bank are pre-sorted in exact correctOrder, deterministically rotate so student sees a real ordering puzzle
         if (
           currentOrder.length >= 2 &&
           correctOrder.length === currentOrder.length &&
@@ -412,7 +401,6 @@
         }
       }
 
-      // Immediately notify ctx.onAnswer so currentDraftAnswer is initialized even without clicking ▲/▼
       if (ctx.onAnswer) {
         ctx.onAnswer(currentOrder.slice());
       }
@@ -543,7 +531,7 @@
     }
   });
 
-  // 6a. Graph Plot (圖像相對坐標點選作圖題: plotTarget { x, y, tolerance })
+  // 6a. Graph Plot
   QuestionTypes.register('graph_plot', {
     render: function (q, container, ctx) {
       const wrap = document.createElement('div');
@@ -608,7 +596,7 @@
     }
   });
 
-  // 6b. Discrete Sequence / Coordinate Grid Plotting (`type: 'plotting'`, used in 5BC_PLT01, 5BC_PLT02, P31, P36)
+  // 6b. Discrete Sequence / Coordinate Grid Plotting
   function extractTargetPoints(q) {
     if (Array.isArray(q.targetPoints) && q.targetPoints.length > 0) {
       return q.targetPoints.map(function (pt) {
@@ -657,7 +645,6 @@
       updateInfoText();
       wrap.appendChild(infoBar);
 
-      // Build interactive coordinate grid table
       const gridWrap = document.createElement('div');
       gridWrap.className = 'table-responsive mb-2';
       const table = document.createElement('table');
@@ -693,12 +680,10 @@
             } else if (targets.length === 1) {
               selectedPoints = [{ n: x, an: y }];
             } else {
-              // Replace any existing point with the same x (n) so sequence plotting is 1-click per n
               const sameNIdx = selectedPoints.findIndex(p => Number(p.n) === x);
               if (sameNIdx >= 0) selectedPoints.splice(sameNIdx, 1);
               selectedPoints.push({ n: x, an: y });
             }
-            // Refresh button states
             tbody.querySelectorAll('button[data-coord]').forEach(function (b) {
               const parts = b.getAttribute('data-coord').split(',');
               const bx = Number(parts[0]);
@@ -717,7 +702,6 @@
         tbody.appendChild(tr);
       }
 
-      // X-axis footer row
       const tfoot = document.createElement('tfoot');
       const footTr = document.createElement('tr');
       footTr.className = 'bg-light small text-muted';
@@ -741,7 +725,6 @@
     },
     grade: function (q, ans) {
       const targets = extractTargetPoints(q);
-      // Also allow grading if user answered via option key (for hybrid questions P31/P36)
       if (typeof ans === 'string' && q.options && q.options.length > 0 && !ans.includes(',')) {
         return QuestionTypes.get('single_choice').grade(q, ans);
       }
@@ -785,12 +768,52 @@
     }
   });
 
-  // 7. Upload Solution (解答題拍照/手寫上傳題)
+  // 7. Upload Solution (解答題拍照/手寫上傳 或 建模報告檔案直接上傳至 Google Drive)
+  function getActiveStudentSession() {
+    try {
+      const raw = typeof localStorage !== 'undefined' && localStorage.getItem('MP_V2_SESSION');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && (parsed.student || parsed.classID)) {
+          return parsed.student || parsed;
+        }
+      }
+    } catch (_) {}
+    return { classID: '高階數學建模', studentID: '0', name: '同學' };
+  }
+
   QuestionTypes.register('upload_solution', {
     render: function (q, container, ctx) {
       const wrap = document.createElement('div');
       wrap.className = 'q-upload-solution';
-      const userAns = ctx.currentAnswer || { imageBase64: '', fileId: '', uploadedAt: null };
+      const userAns = Object.assign(
+        { imageBase64: '', fileBase64: '', fileName: '', mimeType: '', fileId: '', fileUrl: '', uploadedAt: null },
+        ctx.currentAnswer || {}
+      );
+
+      // Optional Download / Workbench bar for document-based modeling tasks
+      if (q.downloadUrl || q.workbenchUrl) {
+        const resBar = document.createElement('div');
+        resBar.className = 'd-flex flex-wrap gap-2 mb-3 p-3 border rounded bg-white';
+        if (q.workbenchUrl) {
+          const wbLink = document.createElement('a');
+          wbLink.href = q.workbenchUrl;
+          wbLink.target = '_blank';
+          wbLink.rel = 'noopener noreferrer';
+          wbLink.className = 'btn btn-primary btn-sm fw-bold';
+          wbLink.textContent = '🚀 ' + (q.workbenchLabel || '開啟任務工作台（下載 .docx 原稿與檢核）');
+          resBar.appendChild(wbLink);
+        }
+        if (q.downloadUrl) {
+          const dlLink = document.createElement('a');
+          dlLink.href = q.downloadUrl;
+          dlLink.setAttribute('download', '');
+          dlLink.className = 'btn btn-outline-primary btn-sm fw-semibold';
+          dlLink.textContent = '📥 ' + (q.downloadLabel || '下載待測原稿');
+          resBar.appendChild(dlLink);
+        }
+        wrap.appendChild(resBar);
+      }
 
       const box = document.createElement('div');
       box.className = 'upload-box p-3 border rounded text-center bg-light';
@@ -798,15 +821,42 @@
       const preview = document.createElement('img');
       preview.className = 'solution-preview mb-2 img-fluid rounded mx-auto';
       preview.style.maxHeight = '240px';
-      preview.style.display = userAns.imageBase64 ? 'block' : 'none';
-      if (userAns.imageBase64) preview.src = userAns.imageBase64;
+      const isImageData = userAns.imageBase64 && String(userAns.imageBase64).startsWith('data:image/');
+      preview.style.display = isImageData ? 'block' : 'none';
+      if (isImageData) preview.src = userAns.imageBase64;
+
+      const fileBadge = document.createElement('div');
+      fileBadge.className = 'small fw-semibold text-secondary mb-2';
+      fileBadge.style.display = userAns.fileName ? 'block' : 'none';
+      if (userAns.fileName) {
+        fileBadge.textContent = '📎 已選取檔案：' + userAns.fileName;
+      }
 
       const fileInput = document.createElement('input');
       fileInput.type = 'file';
-      fileInput.accept = 'image/*';
-      fileInput.capture = 'environment';
+      const customAccept = q.accept ? String(q.accept) : 'image/*';
+      fileInput.accept = customAccept;
+      if (customAccept === 'image/*') {
+        fileInput.capture = 'environment';
+      }
       fileInput.className = 'form-control mt-2';
       if (ctx.disabled) fileInput.disabled = true;
+
+      const statusMsg = document.createElement('div');
+      statusMsg.className = 'small mt-2';
+      if (userAns.fileId || userAns.driveUploaded) {
+        statusMsg.className = 'small mt-2 text-success fw-semibold';
+        statusMsg.textContent = '✅ 已透過倉庫內置方法上傳至 Google Drive' + (userAns.fileName ? '（' + userAns.fileName + '）' : '');
+      }
+
+      const btnDriveUpload = document.createElement('button');
+      btnDriveUpload.type = 'button';
+      btnDriveUpload.className = 'btn btn-success btn-sm fw-bold mt-2';
+      btnDriveUpload.textContent = '☁️ 立即上傳至 Google Drive';
+      btnDriveUpload.style.display = (q.accept && (userAns.fileBase64 || userAns.imageBase64)) ? 'inline-block' : 'none';
+      if (ctx.disabled) btnDriveUpload.disabled = true;
+
+      let latestAns = userAns;
 
       fileInput.onchange = function (e) {
         const file = e.target.files && e.target.files[0];
@@ -814,29 +864,101 @@
         const reader = new FileReader();
         reader.onload = function (ev) {
           const b64 = ev.target.result;
-          preview.src = b64;
-          preview.style.display = 'block';
-          const ans = { imageBase64: b64, fileName: file.name, uploadedAt: Date.now() };
-          if (ctx.onAnswer) ctx.onAnswer(ans);
+          if (String(b64).startsWith('data:image/')) {
+            preview.src = b64;
+            preview.style.display = 'block';
+          } else {
+            preview.style.display = 'none';
+          }
+          fileBadge.textContent = `📎 已選取檔案：${file.name}（${(file.size / 1024).toFixed(1)} KB）`;
+          fileBadge.style.display = 'block';
+          latestAns = {
+            imageBase64: b64,
+            fileBase64: b64,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            uploadedAt: Date.now(),
+            driveUploaded: false
+          };
+          if (q.accept) {
+            btnDriveUpload.style.display = 'inline-block';
+            statusMsg.className = 'small mt-2 text-primary';
+            statusMsg.textContent = '檔案已讀取完成，請點擊下方按鈕上傳至 Google Drive。';
+          }
+          if (ctx.onAnswer) ctx.onAnswer(latestAns);
         };
         reader.readAsDataURL(file);
       };
 
+      btnDriveUpload.onclick = async function () {
+        if (!latestAns || !(latestAns.fileBase64 || latestAns.imageBase64)) return;
+        btnDriveUpload.disabled = true;
+        statusMsg.className = 'small mt-2 text-primary';
+        statusMsg.textContent = '⏳ 正在透過倉庫內置 GAS 接口上傳至 Google Drive...';
+        try {
+          const stu = getActiveStudentSession();
+          const api = typeof window !== 'undefined' ? window.MathCoreApi : null;
+          let res;
+          if (api && typeof api.uploadDriveFile === 'function') {
+            res = await api.uploadDriveFile({
+              student: stu,
+              examId: q.examId || 'task_modeling_icecream_ai_audit',
+              qid: q.id || 'MOD_IC_06',
+              fileName: latestAns.fileName,
+              mimeType: latestAns.mimeType,
+              fileBase64: latestAns.fileBase64 || latestAns.imageBase64
+            });
+          } else if (api && typeof api.uploadDrivePhoto === 'function') {
+            res = await api.uploadDrivePhoto({
+              student: stu,
+              examId: q.examId || 'task_modeling_icecream_ai_audit',
+              qid: q.id || 'MOD_IC_06',
+              photoType: 'modeling_report',
+              checkPoint: 'submit',
+              imageBase64: latestAns.imageBase64
+            });
+          } else {
+            throw new Error('找不到 MathCoreApi 模組，請改用任務工作台頁面上傳');
+          }
+          if (res && res.ok) {
+            latestAns = Object.assign({}, latestAns, {
+              driveUploaded: true,
+              fileId: res.fileId || '',
+              fileUrl: res.fileUrl || '',
+              uploadedAt: Date.now()
+            });
+            statusMsg.className = 'small mt-2 text-success fw-semibold';
+            statusMsg.textContent = '✅ 已成功上傳至 Google Drive！' + (res.fileUrl ? '（雲端已存檔）' : '');
+            if (ctx.onAnswer) ctx.onAnswer(latestAns);
+          } else {
+            throw new Error((res && res.error) || '上傳未成功，請確認網絡狀態後重試');
+          }
+        } catch (err) {
+          statusMsg.className = 'small mt-2 text-danger fw-semibold';
+          statusMsg.textContent = '❌ 上傳失敗：' + (err && err.message ? err.message : String(err));
+        } finally {
+          btnDriveUpload.disabled = false;
+        }
+      };
+
       box.appendChild(preview);
-      box.appendChild(document.createTextNode('📷 拍照上傳解答過程或手寫草稿：'));
+      box.appendChild(fileBadge);
+      box.appendChild(document.createTextNode(q.uploadLabel || '📷 拍照上傳解答過程或手寫草稿：'));
       box.appendChild(fileInput);
+      box.appendChild(btnDriveUpload);
+      box.appendChild(statusMsg);
       wrap.appendChild(box);
 
       container.appendChild(wrap);
       return wrap;
     },
     grade: function (q, ans) {
-      // Manual grading required by teacher in A9 Teacher Console
-      const hasUpload = !!(ans && ans.imageBase64);
+      const hasUpload = !!(ans && (ans.imageBase64 || ans.fileBase64));
       return {
         isCorrect: null,
         pendingTeacherGrade: true,
         hasUpload: hasUpload,
+        driveUploaded: !!(ans && ans.driveUploaded),
         score: 0,
         correct: '待教師批改',
         user: ans

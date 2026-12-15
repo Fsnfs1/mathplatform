@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高階數學建模班待測任務工作台｜AI 濃度檢測、修訂與論文優化</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="../core/config.js"></script>
+  <script src="../core/crypto.js"></script>
+  <script src="../core/storage.js"></script>
+  <script src="../core/registry.js"></script>
+  <script src="../core/api.js"></script>
+  <style>
+    body { font-family: "Inter", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <header class="bg-slate-900 text-white border-b border-slate-800">
+    <div class="max-w-4xl mx-auto px-4 py-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-amber-400 text-slate-950">高階數學建模班</span>
+          <span class="text-xs text-slate-400">待測任務 · 2026-12-15</span>
+        </div>
+        <h1 class="text-lg sm:text-xl font-bold mt-1">雪糕融化數學模型：AI 濃度檢測、去 AI 化修訂與論文優化</h1>
+        <p class="text-xs text-slate-300 mt-1">下載原稿 → 檢查 AI 濃度 → 修訂濃度問題 → 優化為更佳論文 → 透過倉庫內置接口上傳 Google Drive</p>
+      </div>
+      <a href="../app.html" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-100 border border-slate-700 transition">
+        ← 返回數學平台主頁
+      </a>
+    </div>
+  </header>
+
+  <main class="max-w-4xl w-full mx-auto px-4 py-6 space-y-6 flex-1">
+    <!-- 學生身分識別卡片 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">👤 學生身分確認（與平台登入自動同步）</h2>
+          <p id="sessionHint" class="text-xs text-slate-500 mt-0.5">系統會優先讀取您在 MathPlatform 的登入狀態；如未登入請手動選擇座號。</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">高階數學建模</span>
+          <select id="studentSelect" class="px-3 py-1.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 1: 下載完整原稿 DOCX -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-7 h-7 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+        <h2 class="text-base font-bold text-slate-900">步驟一：下載待測學生原稿（《雪糕的數學模型——函數與熱傳導的關係》）</h2>
+      </div>
+      <p class="text-sm text-slate-600 leading-relaxed">
+        請先下載下方完整 Word 文件，通讀全文並保留原稿作對照，再進行 AI 濃度檢查與數學建模修訂。
+      </p>
+      <div class="flex flex-wrap gap-3">
+        <button id="btnDownloadDocx" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-sm transition">
+          📥 下載標準 Word 檔（學習材料.docx）
+        </button>
+        <a href="./學習材料.doc" download="學習材料.doc" class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-indigo-700 text-sm font-semibold border border-indigo-200 transition">
+          📄 下載備用 Word 檔（學習材料.doc）
+        </a>
+      </div>
+      <p id="downloadStatus" class="text-xs text-slate-500"></p>
+    </section>
+
+    <!-- Step 2: 檢查 AI 濃度 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+      <div class="flex items-center gap-2">
+        <span class="w-7 h-7 rounded-full bg-amber-500 text-white text-xs font-bold flex items-center justify-center">2</span>
+        <h2 class="text-base font-bold text-slate-900">步驟二：檢查原稿 AI 濃度與「偽科學」硬傷（勾選自檢）</h2>
+      </div>
+      <p class="text-sm text-slate-600">請逐一核對原稿中疑似 AI 模板生成或盲目套用公式的段落，勾選確認你已完成檢查：</p>
+      <div class="space-y-2.5 text-sm text-slate-700" id="auditChecklist">
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
+          <span><strong>語氣割裂與模板總結：</strong>開頭口語化（「嘴饞」「McDonald 甜筒」），但第 3、4 節突變為空泛套話（「使用門檻低」「處理勻變溫能力較強」「預測水何時沸騰」），且目錄中「結論」重複兩次。</span>
+        </label>
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
+          <span><strong>溫差開爾文換算幻覺：</strong>情景 2 把 -18℃ 到 25℃ 的溫差寫成 <code>316.15（開爾文）</code>（誤加 273.15），正確溫差應為 <code>ΔT = 43 K</code>。</span>
+        </label>
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
+          <span><strong>裝飾性熱傳導公式：</strong>寫成「面積厚度」漏掉除號（正確為 <code>Φ = λ·A·ΔT / d</code>），且算出熱流量 ≈ 6 後完全未用於後續時間求解。</span>
+        </label>
+        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+          <input type="checkbox" class="mt-1 w-4 h-4 accent-indigo-600" />
+          <span><strong>定義域與融點判定謬誤：</strong><code>y = 3x - 5 (x ∈ R)</code> 沒有時間邊界會推導出無限升溫；且將升至室溫 25℃ 當成「不融化」，忽略雪糕在 -2℃～0℃ 即軟化滴水。</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Step 3: 修訂濃度問題並優化為更好文章 -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+      <div class="flex items-center gap-2">
+        <span class="w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+        <h2 class="text-base font-bold text-slate-900">步驟三：去 AI 化修訂與數學建模報告升級要求</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+        <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+          <h3 class="font-bold text-emerald-900 mb-1">✍️ 去除 AI 濃度（文風與誠信）</h3>
+          <ul class="list-disc pl-5 text-emerald-950/90 space-y-1 text-xs leading-relaxed">
+            <li>刪除空洞套話（如「使用門檻低」「涉及較高等知識」「綜上所述」）。</li>
+            <li>統一全篇結構，消除重複「結論」章節，用具體數據與分析替代泛泛而談。</li>
+            <li>文末附上<strong>「AI 輔助工具使用聲明表」</strong>（說明使用工具、環節與人工核驗紀錄）。</li>
+          </ul>
+        </div>
+        <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
+          <h3 class="font-bold text-indigo-900 mb-1">📐 優化為更高質素的建模論文</h3>
+          <ul class="list-disc pl-5 text-indigo-950/90 space-y-1 text-xs leading-relaxed">
+            <li>明確區分「最佳食用上限（0℃ 軟化點）」與「完全熱平衡（25℃）」，並補齊定義域約束。</li>
+            <li>修正傅立葉公式分母與 <code>ΔT = 43 K</code>，結合比熱容與融化潛熱解釋相變。</li>
+            <li>將一次函數基準模型迭代升級為<strong>牛頓升溫指數模型</strong> <code>T(t) = T_env - (T_env - T_0)e^(-kt)</code> 並對比預測誤差。</li>
+            <li>設計 1–2 個中學實驗室可執行的探針溫度計實測或容器對照實驗。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 4: 使用倉庫內置方法上傳修改後的文章至 Google Drive -->
+    <section class="bg-white rounded-2xl border-2 border-indigo-200 p-5 shadow-sm space-y-4">
+      <div class="flex items-center gap-2">
+        <span class="w-7 h-7 rounded-full bg-sky-600 text-white text-xs font-bold flex items-center justify-center">4</span>
+        <h2 class="text-base font-bold text-slate-900">步驟四：使用倉庫內置方法上傳修改後的文章至 Google Drive</h2>
+      </div>
+      <p class="text-sm text-slate-600">
+        本區直接呼叫本倉庫 <code>core/config.js</code> 與 <code>core/api.js</code> 內置的 Google Apps Script Drive Uploader（<code>MathCoreApi.uploadDriveFile</code>），將您修訂優化後的論文上傳至指定 Google Drive，並同步寫入繳交紀錄。
+      </p>
+
+      <div class="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 space-y-3">
+        <div>
+          <label for="reportFileInput" class="block text-xs font-bold text-slate-700 mb-1.5">
+            選擇修訂並優化後的文章檔案（支援 .docx / .doc / .pdf，建議 10 MB 以內）
+          </label>
+          <input id="reportFileInput" type="file" accept=".docx,.doc,.pdf"
+            class="block w-full text-sm text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+        </div>
+        <div id="filePreviewInfo" class="hidden text-xs text-slate-600 bg-white p-2.5 rounded-lg border border-slate-200"></div>
+        <div>
+          <label for="revisionNote" class="block text-xs font-bold text-slate-700 mb-1">修訂重點簡述（選填：記錄你降 AI 濃度與優化模型的關鍵改動）</label>
+          <textarea id="revisionNote" rows="2" placeholder="例如：已修正溫差 316.15K 錯誤為 43K，刪除結尾 AI 套話，新增牛頓升溫模型與實測對照實驗設計..."
+            class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span id="uploadStatus" class="text-xs font-medium text-slate-500">尚未選擇檔案。</span>
+          <button id="btnUploadDrive" type="button" disabled
+            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-bold shadow-sm transition">
+            ☁️ 透過內置方法上傳至 Google Drive
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-4xl w-full mx-auto px-4 py-4 text-[11px] text-slate-400 text-center">
+    MathPlatform 高階數學建模任務工作台｜內置整合 core/config.js · core/api.js · core/registry.js
+  </footer>
+
+  <script>
+    (function () {
+      const CLASS_ID = '高階數學建模';
+      const EXAM_ID = 'task_modeling_icecream_ai_audit';
+
+      const studentSelect = document.getElementById('studentSelect');
+      const sessionHint = document.getElementById('sessionHint');
+      const btnDownloadDocx = document.getElementById('btnDownloadDocx');
+      const downloadStatus = document.getElementById('downloadStatus');
+      const reportFileInput = document.getElementById('reportFileInput');
+      const filePreviewInfo = document.getElementById('filePreviewInfo');
+      const revisionNote = document.getElementById('revisionNote');
+      const btnUploadDrive = document.getElementById('btnUploadDrive');
+      const uploadStatus = document.getElementById('uploadStatus');
+
+      let selectedFile = null;
+      let selectedDataUrl = '';
+
+      // 1. Populate student roster from core/registry.js & auto-sync MP_V2_SESSION
+      function initStudentSelector() {
+        let students = [];
+        if (window.MathPlatformRegistry && typeof window.MathPlatformRegistry.getMergedRoster === 'function') {
+          const merged = window.MathPlatformRegistry.getMergedRoster();
+          students = (merged[CLASS_ID] || []).filter(s => String(s.id) !== '98');
+        }
+        if (students.length === 0) {
+          students = [
+            { id: 1, name: '李家裕' }, { id: 2, name: '高文禧' }, { id: 3, name: '麥子豪' },
+            { id: 4, name: '周運成' }, { id: 5, name: '袁启泓' }, { id: 6, name: '余文樂' },
+            { id: 7, name: '曾昊賢' }, { id: 8, name: '吳保島' }, { id: 9, name: '林書琪' }
+          ];
+        }
+
+        studentSelect.innerHTML = '';
+        students.forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = String(s.id);
+          opt.dataset.name = s.name;
+          opt.textContent = `${s.id} 號 - ${s.name}`;
+          studentSelect.appendChild(opt);
+        });
+
+        try {
+          const raw = localStorage.getItem('MP_V2_SESSION');
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const stu = parsed.student || parsed;
+            if (stu && stu.classID === CLASS_ID && stu.studentID !== undefined) {
+              studentSelect.value = String(stu.studentID);
+              sessionHint.textContent = `已自動識別登入身分：${CLASS_ID} ${stu.studentID} 號 ${stu.name || ''}`;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2. Pure-JS OOXML (.docx) ZIP STORE Builder (zero external dependencies)
+      const CRC_TABLE = (function () {
+        const tbl = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          tbl[i] = c >>> 0;
+        }
+        return tbl;
+      })();
+
+      function crc32(bytes) {
+        let c = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+        return (c ^ 0xffffffff) >>> 0;
+      }
+
+      function buildZipStore(entries) {
+        const enc = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        entries.forEach(entry => {
+          const nameBytes = enc.encode(entry.name);
+          const dataBytes = typeof entry.content === 'string' ? enc.encode(entry.content) : entry.content;
+          const crc = crc32(dataBytes);
+
+          const lh = new ArrayBuffer(30 + nameBytes.length);
+          const lhv = new DataView(lh);
+          lhv.setUint32(0, 0x04034b50, true);
+          lhv.setUint16(4, 20, true);
+          lhv.setUint16(6, 0x0800, true);
+          lhv.setUint16(8, 0, true);
+          lhv.setUint16(10, 0, true);
+          lhv.setUint16(12, 0, true);
+          lhv.setUint32(14, crc, true);
+          lhv.setUint32(18, dataBytes.length, true);
+          lhv.setUint32(22, dataBytes.length, true);
+          lhv.setUint16(26, nameBytes.length, true);
+          lhv.setUint16(28, 0, true);
+          new Uint8Array(lh, 30).set(nameBytes);
+
+          const ch = new ArrayBuffer(46 + nameBytes.length);
+          const chv = new DataView(ch);
+          chv.setUint32(0, 0x02014b50, true);
+          chv.setUint16(4, 20, true);
+          chv.setUint16(6, 20, true);
+          chv.setUint16(8, 0x0800, true);
+          chv.setUint16(10, 0, true);
+          chv.setUint16(12, 0, true);
+          chv.setUint16(14, 0, true);
+          chv.setUint32(16, crc, true);
+          chv.setUint32(20, dataBytes.length, true);
+          chv.setUint32(24, dataBytes.length, true);
+          chv.setUint16(28, nameBytes.length, true);
+          chv.setUint16(30, 0, true);
+          chv.setUint16(32, 0, true);
+          chv.setUint16(34, 0, true);
+          chv.setUint16(36, 0, true);
+          chv.setUint32(38, 0, true);
+          chv.setUint32(42, offset, true);
+          new Uint8Array(ch, 46).set(nameBytes);
+
+          localParts.push(new Uint8Array(lh), dataBytes);
+          centralParts.push(new Uint8Array(ch));
+          offset += 30 + nameBytes.length + dataBytes.length;
+        });
+
+        const cdSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new ArrayBuffer(22);
+        const ev = new DataView(eocd);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, cdSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        });
+      }
+
+      function xmlEsc(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function wPara(text, bold, sizeHalfPt) {
+        const rPr = (bold ? '<w:b/>' : '') + (sizeHalfPt ? `<w:sz w:val="${sizeHalfPt}"/><w:szCs w:val="${sizeHalfPt}"/>` : '');
+        return `<w:p><w:r>${rPr ? '<w:rPr>' + rPr + '</w:rPr>' : ''}<w:t xml:space="preserve">${xmlEsc(text)}</w:t></w:r></w:p>`;
+      }
+
+      function wTable(rows) {
+        const trXml = rows.map(r =>
+          '<w:tr>' + r.map(cell =>
+            `<w:tc><w:tcPr><w:tcBorders><w:top w:val="single" w:sz="4" w:color="333333"/><w:left w:val="single" w:sz="4" w:color="333333"/><w:bottom w:val="single" w:sz="4" w:color="333333"/><w:right w:val="single" w:sz="4" w:color="333333"/></w:tcBorders></w:tcPr><w:p><w:r><w:t xml:space="preserve">${xmlEsc(cell)}</w:t></w:r></w:p></w:tc>`
+          ).join('') + '</w:tr>'
+        ).join('');
+        return `<w:tbl><w:tblPr><w:tblW w:w="8500" w:type="dxa"/></w:tblPr>${trXml}</w:tbl>`;
+      }
+
+      function createOriginalDocxBlob() {
+        const bodyXml = [
+          wPara('雪糕的數學模型——函數與熱傳導的關係', true, 32),
+          wPara('目錄：', true, 24),
+          wPara('問題背景：雪糕的融化'),
+          wPara('  對融化的思考：融化何時發生及發生融化的條件'),
+          wPara('模型架設：要在多少時間之內吃完雪糕？'),
+          wPara('  情景構想：以兩個模擬情景引出數學模型的線索'),
+          wPara('  求解：以引出來的線索推出數學模型的全貌'),
+          wPara('  檢驗：驗證推導結果是否與模擬情景相符合'),
+          wPara('  結論：總結該模型的結構及可用性'),
+          wPara('研究討論：補充研究過程中所遺留的問題'),
+          wPara('  優劣：列舉該模型的優缺點'),
+          wPara('  改進：思考有待改進的空間'),
+          wPara('結論：歸納研究成果'),
+          wPara('  模型及其影響因素'),
+          wPara('  可行性及泛用性'),
+          wPara('1. 問題背景：雪糕的融化', true, 28),
+          wPara('我們嘴饞的時候可能附近會有一間小賣部，這個時候我們會買雪糕吃，在不知不覺間喜歡上這個零食。雖然雪糕是好吃，但卻有一個非常令人討厭的特點，那就是融化！因為雪糕融化之後會變成液體，很容易把手弄髒，所以每個人都想快點把雪糕吃完，不過一個問題也隨之而來：要在多少時間之內就搶在雪糕融化之前吃完它？'),
+          wPara('這就不得不說雪糕在什麽情況下會融化了。'),
+          wPara('1.1 對融化的思考', true, 24),
+          wPara('雪糕在-18℃以下的環境是不會融化的，所以若雪糕所處環境的溫度大於-18℃，那麼雪糕的溫度會緩慢上升並融化，直到雪糕溫度與外界溫度一致或環境溫度低於-18℃。'),
+          wPara('那麼我們在雪糕融化之前有多少時間吃完它呢？'),
+          wPara('2. 模型架設', true, 28),
+          wPara('2.1 情景構想', true, 24),
+          wPara('情景1：你去McDonald幫你的同學買了一個甜筒，甜筒的溫度是-5℃，戶外的溫度是25℃。你的同學接了一個電話，沒有馬上吃甜筒，你想知道甜筒最多能堅持多少分鐘不融化？'),
+          wPara('情景2：你家的冰箱里放了一盒長方體形狀的雪糕，長20cm，寬10cm，高5cm，雪糕的溫度是-18℃，冰箱斷電時會以每小時上升2℃的速度升溫。有一天，冰箱突然斷電了，你想知道這些雪糕最多能堅持多少分鐘不融化？'),
+          wPara('從這兩個情景可知，影響雪糕融化時間的因素主要是雪糕與外界的溫差。'),
+          wPara('2.2 模型求解', true, 24),
+          wPara('我們可以利用計量工具如溫度計來收集隨時間變化的數據，如：'),
+          wTable([
+            ['時間 / min', '0', '2', '4', '6', '8', '10'],
+            ['溫度 / ℃', '-5', '1', '7', '13', '19', '25']
+          ]),
+          wPara('然後繪製散點圖：［原稿附圖 1：散點 A(0,-5) 至 K(10,25) 呈直線分佈］'),
+          wPara('根據該圖的分佈狀況，可選擇 y = kx - 5 (k∈R, x∈R) 近似地建立對應模型。'),
+          wPara('當 x = 0 時，y = -5；當 x = 2 時，y = 1。所以 k = 3，得 y = 3x - 5（x∈R）。'),
+          wPara('對於情景2同理，已知外界溫度為25度（室溫），熱流量公式為：'),
+          wPara('熱流量 = 溫差 × 導熱係數（4.8×10^-4）× 面積厚度'),
+          wPara('代入已知條件得：熱流量 = 316.15（開爾文）× 4.8×10^-4 × 2005 ≈ 6'),
+          wPara('已知從 -18℃ 到 25℃ 耗時 21.5 小時，可作下圖：［原稿附圖 2：直線過 L(0,-18), N(4,-10), O(8,-2), P(12,6), M(21.5,25)］'),
+          wPara('得函數 y = kx - 18（k∈R，x∈R）。當 x = 0 時，y = -18；當 x = 4 時，y = -10。所以 k = 2，得 y = 2x - 18（x∈R）。'),
+          wPara('2.3 函數檢驗', true, 24),
+          wPara('情景1：將 y = 25 代入 y = 3x - 5（x∈R），得 3x - 5 = 25，x = 10。驗證結果與測量相等，得知雪糕可堅持 10 分鐘。'),
+          wPara('情景2：將 y = 25 代入 y = 2x - 18（x∈R），得 2x - 18 = 25，x = 21.5。驗證結果與測量相等，得知雪糕可堅持 21.5 小時，即 1290 分鐘。'),
+          wPara('2.4 結論', true, 24),
+          wPara('由前兩個情景可知對應的數學模型為 y = kx + b，即一次函數。其中，b 為初始溫度，k 值可由設 x 值求得。'),
+          wPara('3. 研究討論', true, 28),
+          wPara('3.1 模型優劣', true, 24),
+          wPara('優點：能很好解釋勻變溫相關的問題、使用門檻低'),
+          wPara('缺點：對其他可能影響溫度變化的因素的探究未深入'),
+          wPara('3.2 模型改進', true, 24),
+          wPara('該模型可以從面積、厚度和導熱係數方面改進，但涉及較為高等的數學和物理知識。'),
+          wPara('4. 結論', true, 28),
+          wPara('4.1 模型及影響因素', true, 24),
+          wPara('對勻變溫問題，可用一次函數解決。主要影響因素為初始溫度與結束溫度，其他因素包括面積、厚度、導熱係數等。'),
+          wPara('4.2 可行性及泛用性', true, 24),
+          wPara('該模型在處理勻變溫問題的能力較強，可用在簡單預測溫度變化，如預測某溫度的水會在多久後沸騰。')
+        ].join('');
+
+        const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '</Types>';
+
+        const rootRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+          '</Relationships>';
+
+        const docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>';
+
+        const docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+          bodyXml +
+          '<w:sectPr/></w:body></w:document>';
+
+        return buildZipStore([
+          { name: '[Content_Types].xml', content: contentTypes },
+          { name: '_rels/.rels', content: rootRels },
+          { name: 'word/_rels/document.xml.rels', content: docRels },
+          { name: 'word/document.xml', content: docXml }
+        ]);
+      }
+
+      btnDownloadDocx.addEventListener('click', async () => {
+        downloadStatus.textContent = '⏳ 正在準備標準 .docx 原稿...';
+        try {
+          // If teacher later pushes binary tasks/學習材料.docx with embedded screenshots, serve it directly
+          const probe = await fetch('./學習材料.docx', { method: 'HEAD', cache: 'no-store' });
+          if (probe.ok) {
+            const a = document.createElement('a');
+            a.href = './學習材料.docx';
+            a.download = '學習材料.docx';
+            a.click();
+            downloadStatus.textContent = '✅ 已開始下載倉庫中的完整原稿（學習材料.docx）。';
+            return;
+          }
+        } catch (_) {}
+
+        const blob = createOriginalDocxBlob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '學習材料.docx';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        downloadStatus.textContent = '✅ 已生成並下載標準 Word 檔（學習材料.docx），請使用 Word / WPS 開啟進行 AI 濃度檢查與修訂。';
+      });
+
+      // 3. File Selection & Built-in Drive Upload via core/api.js
+      reportFileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) {
+          selectedFile = null;
+          selectedDataUrl = '';
+          btnUploadDrive.disabled = true;
+          filePreviewInfo.classList.add('hidden');
+          uploadStatus.textContent = '尚未選擇檔案。';
+          return;
+        }
+        if (file.size > 15 * 1024 * 1024) {
+          uploadStatus.textContent = '⚠️ 檔案超過 15 MB，請壓縮圖片後再上傳。';
+          uploadStatus.className = 'text-xs font-semibold text-rose-600';
+          btnUploadDrive.disabled = true;
+          return;
+        }
+        selectedFile = file;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          selectedDataUrl = ev.target.result;
+          filePreviewInfo.textContent = `📎 已就緒：${file.name}（${(file.size / 1024).toFixed(1)} KB）`;
+          filePreviewInfo.classList.remove('hidden');
+          btnUploadDrive.disabled = false;
+          uploadStatus.textContent = '檔案已讀取，點擊右側按鈕即可透過倉庫內置接口上傳至 Google Drive。';
+          uploadStatus.className = 'text-xs font-medium text-indigo-700';
+        };
+        reader.readAsDataURL(file);
+      });
+
+      btnUploadDrive.addEventListener('click', async () => {
+        if (!selectedFile || !selectedDataUrl) return;
+        const opt = studentSelect.options[studentSelect.selectedIndex];
+        const studentID = studentSelect.value || '0';
+        const studentName = (opt && opt.dataset.name) || '同學';
+        const safeName = `${CLASS_ID}_${studentID}_${studentName}_${selectedFile.name}`;
+
+        btnUploadDrive.disabled = true;
+        uploadStatus.textContent = '⏳ 正在透過 core/api.js（GAS Drive Uploader）上傳至 Google Drive...';
+        uploadStatus.className = 'text-xs font-semibold text-indigo-600';
+
+        try {
+          if (!window.MathCoreApi || typeof window.MathCoreApi.uploadDriveFile !== 'function') {
+            throw new Error('找不到 MathCoreApi.uploadDriveFile，請重新整理頁面。');
+          }
+
+          const res = await window.MathCoreApi.uploadDriveFile({
+            student: { classID: CLASS_ID, studentID: studentID, name: studentName },
+            examId: EXAM_ID,
+            qid: 'MOD_IC_06',
+            fileName: safeName,
+            mimeType: selectedFile.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            fileBase64: selectedDataUrl
+          });
+
+          if (!res || !res.ok) {
+            throw new Error((res && res.error) || '上傳回傳異常，請檢查網絡後重試。');
+          }
+
+          // Also log a signed completion event via repo's built-in Google Form gateway
+          if (typeof window.MathCoreApi.postFormEvents === 'function') {
+            const checkedCount = document.querySelectorAll('#auditChecklist input:checked').length;
+            window.MathCoreApi.postFormEvents([
+              {
+                classID: CLASS_ID,
+                studentID: studentID,
+                sid: `${CLASS_ID}_${studentID}`,
+                examId: EXAM_ID,
+                qid: 'MOD_IC_06',
+                action: 'modeling_report_drive_upload',
+                seq: Date.now(),
+                clientTs: Date.now(),
+                payload: {
+                  fileName: safeName,
+                  fileId: res.fileId || '',
+                  auditChecked: checkedCount,
+                  note: (revisionNote.value || '').trim().slice(0, 300)
+                }
+              }
+            ], { classID: CLASS_ID, studentID: studentID, examId: EXAM_ID }).catch(() => {});
+          }
+
+          uploadStatus.innerHTML = '✅ <strong>上傳成功！</strong>已透過倉庫內置接口將《' + safeName + '》上傳至 Google Drive。' +
+            (res.fileUrl ? ` <a href="${res.fileUrl}" target="_blank" rel="noopener noreferrer" class="underline text-emerald-800 ml-1">檢視雲端檔案 ↗</a>` : '');
+          uploadStatus.className = 'text-xs font-semibold text-emerald-700';
+        } catch (err) {
+          uploadStatus.textContent = '❌ 上傳失敗：' + (err && err.message ? err.message : String(err));
+          uploadStatus.className = 'text-xs font-semibold text-rose-600';
+        } finally {
+          btnUploadDrive.disabled = false;
+        }
+      });
+
+      initStudentSelector();
+    })();
+  </script>
+</body>
+</html>
