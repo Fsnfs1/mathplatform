@@ -119,15 +119,17 @@
       topic: '全流程實戰：下載原稿 → 去 AI 化修訂 → 論文優化 → 上傳 Drive',
       category: '綜合實作與提交',
       difficulty: 3,
-      stem: '【最終提交任務】請先下載完整待測原稿《學習材料.docx》（含原稿 7 頁排版、散點圖與公式），自行檢查其 AI 濃度並消除 AI 模板與公式硬傷，再將其優化為更高質素的數學建模報告（須包含修正後的公式、模型升級對比、中學可實操實驗設計及 AI 工具使用聲明）。完成後，請直接於下方選擇您修訂好的文章檔案（.docx / .doc / .pdf），並點擊「☁️ 立即上傳至 Google Drive」透過本平台內置接口完成繳交！',
+      stem: '【最終提交任務】請先從本 GitHub 倉庫下載完整待測原稿《學習材料.docx》（含內文、表格、公式與兩張散點圖），自行檢查其 AI 濃度並消除 AI 模板與公式硬傷，再將其優化為更高質素的數學建模報告（須包含修正後的公式、模型升級對比、中學可實操實驗設計及 AI 工具使用聲明）。完成後，請直接於下方選擇您修訂好的文章檔案（.docx / .doc / .pdf），並點擊「☁️ 立即上傳至 Google Drive」透過本平台內置接口完成繳交！',
       accept: '.docx,.doc,.pdf,image/*',
-      downloadUrl: 'https://drive.google.com/uc?export=download&id=1muerZMm5C2kcwhflZYJVzXKahsHssIL6',
-      downloadLabel: '下載完整原版 Word 檔（學習材料.docx，含原圖與公式）',
+      downloadDocxScript: 'tasks/modeling_icecream_docx.js',
+      downloadFileName: '學習材料.docx',
+      downloadUrl: 'tasks/學習材料.doc',
+      downloadLabel: '從 GitHub 下載完整 Word 檔（學習材料.docx，含雙散點圖）',
       workbenchUrl: 'tasks/modeling_icecream_workbench.html',
       workbenchLabel: '開啟完整工作台（含原稿下載、AI 濃度自檢清單與 Drive 上傳）',
       uploadLabel: '📄 選擇修改與優化後的建模報告（.docx / .doc / .pdf）並透過內置方法上傳至 Google Drive：',
       hints: [
-        '提示 1：點擊上方「下載完整原版 Word 檔（學習材料.docx）」即可取得含兩張原稿散點圖的完整 .docx 檔案，亦可開啟工作台對照 AI 濃度自檢清單逐項修訂。',
+        '提示 1：點擊上方「從 GitHub 下載完整 Word 檔（學習材料.docx）」即可直接由倉庫取得含雙散點圖與公式的 Word 原稿，亦可開啟工作台對照 AI 濃度自檢清單逐項修訂。',
         '提示 2：建議將上傳檔名命名為「高階建模_座號_姓名_雪糕模型優化版.docx」（或 .pdf），選取檔案後點擊「☁️ 立即上傳至 Google Drive」。'
       ],
       explanation: '本題採用平台內置 Google Apps Script Drive Uploader（core/config.js + core/api.js）直接將修訂後的報告上傳至指定 Google Drive 資料夾，教師將於後台審閱去 AI 化程度與模型優化品質。'
