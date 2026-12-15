@@ -6,15 +6,20 @@
   "noticeId": "Nmodeling_icecream_20261215",
   "sourceDocument": {
     "title": "雪糕的數學模型——函數與熱傳導的關係",
-    "repoDocPath": "tasks/學習材料.doc",
+    "fileName": "學習材料.docx",
+    "originalDocxDownloadUrl": "https://drive.google.com/uc?export=download&id=1muerZMm5C2kcwhflZYJVzXKahsHssIL6",
+    "originalDocxViewUrl": "https://drive.google.com/file/d/1muerZMm5C2kcwhflZYJVzXKahsHssIL6/view?usp=drivesdk",
+    "repoDocFallbackPath": "tasks/學習材料.doc",
     "workbenchPath": "tasks/modeling_icecream_workbench.html",
-    "supportsClientDocxDownload": true
+    "originalDocxBytes": 67716,
+    "originalDocxSha256": "58813bc2c338ddd95fbf26b99146e38358f7299c51f8b90b162ed32c7fa3e543",
+    "supportsExactDocxDownload": true
   },
   "workflowSteps": [
-    "1. 從 GitHub 倉庫或工作台下載完整 Word 原稿《學習材料》（.docx / .doc）",
-    "2. 逐段檢查文章 AI 濃度（模板套話、重複結構、公式幻覺與物理硬傷）",
-    "3. 修訂 AI 濃度問題，改寫為真實自然的中學生數學建模語言",
-    "4. 優化數學模型（修正 ΔT = 43 K、傅立葉公式分母、0℃ 軟化點與定義域、升級牛頓升溫模型與實操實驗）",
+    "1. 從題庫第 6 題或任務工作台下載完整原版 Word 檔《學習材料.docx》（含全部 7 頁排版、散點圖與原生公式）",
+    "2. 逐段檢查文章 AI 濃度（模板套話、重複結構、公式幻覺與物理硬傷）並完成前 5 題診斷",
+    "3. 修訂 AI 濃度問題，改寫為真實自然的中學生數學建模語言，並附上 AI 工具使用聲明",
+    "4. 優化數學模型（修正 ΔT = 43 K、統一量綱與消除裝飾性公式、區分 0℃ 軟化點與定義域、升級牛頓升溫模型與實操實驗）",
     "5. 使用倉庫內置方法（core/config.js + core/api.js GAS Drive Uploader）將修改後的文章上傳至 Google Drive"
   ],
   "uploadMethod": {
