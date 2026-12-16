@@ -1354,6 +1354,34 @@
 
   installOfflineTeacherPassUI();
 
+  /**
+   * Phase 2: 自動載入三層靜默設備指紋與行為遙測模組 (core/telemetry.js)
+   * 免改動 app.html，載入完成後自動掛載畫面停留、切屏/分屏、剪貼簿與生物節律監測。
+   */
+  function installTelemetryBootstrap() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__MP_TELEMETRY_BOOTSTRAPPED__) return;
+    window.__MP_TELEMETRY_BOOTSTRAPPED__ = true;
+
+    if (window.MathCoreTelemetry && typeof window.MathCoreTelemetry.init === 'function') {
+      window.MathCoreTelemetry.init();
+      return;
+    }
+    const existing = document.querySelector('script[src*="core/telemetry.js"]');
+    if (existing) return;
+    const s = document.createElement('script');
+    s.src = 'core/telemetry.js?v=20261216p2';
+    s.async = true;
+    s.onload = function () {
+      if (window.MathCoreTelemetry && typeof window.MathCoreTelemetry.init === 'function') {
+        window.MathCoreTelemetry.init();
+      }
+    };
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  installTelemetryBootstrap();
+
   return {
     isPhoneDevice: isPhoneDevice,
     showScreen: showScreen,
