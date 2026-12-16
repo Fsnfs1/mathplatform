@@ -1382,6 +1382,34 @@
 
   installTelemetryBootstrap();
 
+  /**
+   * Phase 3: 自動載入 AB 機與豆包實時答題防制模組 (core/anticheat.js)
+   * 免改動 app.html，自動掛載動態防拍浮水印、防複製硬化、單題行為偵測與公平單次選項交換蜜罐。
+   */
+  function installAnticheatBootstrap() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__MP_ANTICHEAT_BOOTSTRAPPED__) return;
+    window.__MP_ANTICHEAT_BOOTSTRAPPED__ = true;
+
+    if (window.MathCoreAntiCheat && typeof window.MathCoreAntiCheat.init === 'function') {
+      window.MathCoreAntiCheat.init();
+      return;
+    }
+    const existing = document.querySelector('script[src*="core/anticheat.js"]');
+    if (existing) return;
+    const s = document.createElement('script');
+    s.src = 'core/anticheat.js?v=20261216p3';
+    s.async = true;
+    s.onload = function () {
+      if (window.MathCoreAntiCheat && typeof window.MathCoreAntiCheat.init === 'function') {
+        window.MathCoreAntiCheat.init();
+      }
+    };
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  installAnticheatBootstrap();
+
   return {
     isPhoneDevice: isPhoneDevice,
     showScreen: showScreen,
