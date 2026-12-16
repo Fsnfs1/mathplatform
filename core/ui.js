@@ -910,6 +910,27 @@
       if (noticeBody) {
         new MutationObserver(syncNoticeWorkbenchButton).observe(noticeBody, { childList: true, characterData: true, subtree: true });
       }
+
+      if (window.AppUI && !window.AppUI.__MP_A14_HOOKED__) {
+        window.AppUI.__MP_A14_HOOKED__ = true;
+        if (typeof window.AppUI.showScreen === 'function') {
+          const origShow = window.AppUI.showScreen;
+          window.AppUI.showScreen = function (screenId) {
+            const r = origShow.apply(this, arguments);
+            if (screenId === 'screen-hub') syncA14Card();
+            return r;
+          };
+        }
+        if (typeof window.AppUI.handleGateLogin === 'function') {
+          const origLoginUi = window.AppUI.handleGateLogin;
+          window.AppUI.handleGateLogin = async function () {
+            const r = await origLoginUi.apply(this, arguments);
+            syncA14Card();
+            setTimeout(syncA14Card, 150);
+            return r;
+          };
+        }
+      }
     }
 
     if (document.readyState === 'loading') {
@@ -922,6 +943,151 @@
   }
 
   installA14ModelingModule();
+
+  /**
+   * 98 號教師測試帳戶密碼適配器：
+   * 1. 直接相容現有「教師管理後台密碼」（沿用 core/auth.js 的加鹽 SHA-256 雜湊，無明文密碼）。
+   * 2. 支援雲端 Google Sheet（Form Responses 1 的 PWD| 紀錄）同步的 98 號自訂密碼（支援單班 <班別>_98 或全班通用 GLOBAL_98）。
+   * 3. 保留原有 TEST98_KEY_HASH 向下相容。
+   */
+  function installTeacherTest98AuthAdapter() {
+    if (typeof window === 'undefined' || !window.MathCoreAuth) return;
+    if (window.MathCoreAuth.__MP_TEST98_ADAPTER_INSTALLED__) return;
+    window.MathCoreAuth.__MP_TEST98_ADAPTER_INSTALLED__ = true;
+
+    const AUTH = window.MathCoreAuth;
+    const origVerify = AUTH.verifyStudentRosterKey;
+    const origLogin = AUTH.loginStudent;
+
+    const TEACHER_CONSOLE_HASHES = [
+      '3043de2bd739bdb57060192d092f4a94134fc7fa320e40aa60c66b872860bcc5',
+      'ec11a16de59bce6a12798bdcf291e47e2596af76b0259595113001ed8ab60f8e',
+      '4e02a4738f7dd09e687bd68774bc88496c4be3ac7db5c3b288ad3cb91b490b86',
+      '832368d5a3b3b7509e767d59a7818b15d5e8b6c0cd558dc6b5df13984e9e7c11',
+      '50d80946a83ce4213672d48c05d208e0ea1adf7a1d74ac8f6acbba0ee9550f00'
+    ];
+
+    async function sha256Hex(str) {
+      if (window.MathCoreCrypto && typeof window.MathCoreCrypto.sha256Hex === 'function') {
+        return await window.MathCoreCrypto.sha256Hex(str);
+      }
+      if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(str)));
+        return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      }
+      return '';
+    }
+
+    async function verifyTeacherTest98Extra(classID, rawKey, allowCloudRetry) {
+      const raw = String(rawKey || '').trim();
+      if (!raw || raw.length < 4 || raw === '1234') return false;
+
+      // 1. Check authorized teacher console password hashes (zero plaintext)
+      const tchHash = await sha256Hex('MP_TCH_V2:' + raw);
+      if (tchHash && TEACHER_CONSOLE_HASHES.indexOf(tchHash) !== -1) {
+        return true;
+      }
+
+      // 2. Check custom teacher credentials if configured locally
+      try {
+        const storageCreds =
+          window.MathCoreStorage && typeof window.MathCoreStorage.getItem === 'function'
+            ? window.MathCoreStorage.getItem('MP_V2_TEACHER_CREDENTIALS', null)
+            : null;
+        const customCreds = storageCreds || window.TEACHER_CREDENTIALS_5BC || null;
+        if (customCreds && typeof customCreds === 'object') {
+          const expectedPwd = customCreds.password || customCreds.passcode || customCreds.teacher;
+          if (expectedPwd && raw === String(expectedPwd)) return true;
+        }
+      } catch (_) {}
+
+      // 3. Check custom password for <classID>_98 or GLOBAL_98 (synced from Form Responses 1 PWD| rows)
+      async function checkCustom98() {
+        if (typeof AUTH.verifyStudentCustomPassword !== 'function') return false;
+        if (await AUTH.verifyStudentCustomPassword(classID, 98, raw)) return true;
+        if (String(classID || '').trim().toUpperCase() !== 'GLOBAL') {
+          if (await AUTH.verifyStudentCustomPassword('GLOBAL', 98, raw)) return true;
+        }
+        return false;
+      }
+
+      if (await checkCustom98()) return true;
+
+      // 4. If not matched yet, sync latest PWD| rows from cloud Sheet once and re-check
+      if (allowCloudRetry && !window.__BYPASS_SHEET_SYNC__ && typeof window.syncAllProfilesFromSheet === 'function') {
+        try {
+          await window.syncAllProfilesFromSheet();
+          if (await checkCustom98()) return true;
+        } catch (_) {}
+      }
+
+      return false;
+    }
+
+    if (typeof origVerify === 'function') {
+      AUTH.verifyStudentRosterKey = async function (classID, studentID, rawOrNormalizedKey) {
+        const ok = await origVerify.apply(this, arguments);
+        if (ok) return true;
+        if (parseInt(studentID, 10) === 98) {
+          return await verifyTeacherTest98Extra(classID, rawOrNormalizedKey, false);
+        }
+        return false;
+      };
+    }
+
+    if (typeof origLogin === 'function') {
+      AUTH.loginStudent = async function (params) {
+        try {
+          return await origLogin.apply(this, arguments);
+        } catch (err) {
+          const idNum = params && parseInt(params.studentID, 10);
+          if (idNum !== 98) throw err;
+
+          const classID = String((params && params.classID) || '').trim().toUpperCase();
+          const rawKey = String((params && (params.secretKey || params.password)) || '').trim();
+          const extraOk = await verifyTeacherTest98Extra(classID, rawKey, true);
+          if (!extraOk) {
+            throw new Error('98號教師測試帳戶密碼不正確，請輸入教師管理後台密碼或已同步至雲端的98號自訂密碼');
+          }
+
+          const sid = classID + '_98';
+          const loginTs = Date.now();
+          const normKey = rawKey.toUpperCase().replace(/\s+/g, '');
+          const tokenHash = await sha256Hex(sid + ':' + normKey + ':' + loginTs);
+          const signingKey = await sha256Hex('MP_SIGN_V2:' + sid + ':' + normKey);
+          const grade = classID.startsWith('5') ? 11 : (classID.startsWith('6') ? 12 : 10);
+
+          const session = {
+            ok: true,
+            token: 'tk_' + tokenHash.slice(0, 24),
+            sid: sid,
+            classID: classID,
+            studentID: 98,
+            name: '教師測試帳戶 (直通題庫)',
+            grade: grade,
+            role: 'teacher_test',
+            isTeacherTest: true,
+            directToBank: true,
+            faceLoginVerified: false,
+            authMethod: 'teacher_test_98',
+            signingKey: signingKey,
+            loginTs: loginTs,
+            consentNeeded: false,
+          };
+
+          if (window.MathCoreStorage && typeof window.MathCoreStorage.setItem === 'function') {
+            window.MathCoreStorage.setItem('MP_V2_SESSION', session);
+          }
+          try {
+            Object.defineProperty(session, 'session', { value: session, enumerable: false });
+          } catch (_) {}
+          return session;
+        }
+      };
+    }
+  }
+
+  installTeacherTest98AuthAdapter();
 
   return {
     isPhoneDevice: isPhoneDevice,
