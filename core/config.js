@@ -204,5 +204,18 @@
     },
   };
 
+
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261216a', curSrc).href : 'core/vouchers_a13.js?v=20261216a';
+      const s = document.createElement('script');
+      s.src = vUrl;
+      s.defer = true;
+      s.dataset.voucherA13 = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   return CONFIG;
 });
