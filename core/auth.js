@@ -42,6 +42,18 @@
 
     // Server-side GAS Authentication Endpoint (zero password hashes stored in GitHub)
     const DEFAULT_GAS_AUTH_URL = "https://script.google.com/macros/s/AKfycbwOkGToRdgWnh6Rx6-1DyHmrY_pkifdWhiOQ0bAqY19dyxzyJtEiZQf0g4T2OPVCPVF/exec";
+    const GAS_AUTH_TIMEOUT_MS = 4500;
+    const OFFLINE_PASS_CLOCK_SKEW_SEC = 60;
+    const OFFLINE_PASS_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnY51UE9Q8XkjLS38ndxe
+l2ZrRLOKXr5jPMe9oir6oeluVyZUfKzp3wMa3jcgfpqt4BHVf13sIeLw7I2n2d7C
+tV4/fXBqtHb+W4D4+57ZYWk+5J7PlAW6U3d+1xAMGO8GHwb3zRtUfoPgXMKF94xD
+7mKMdigrAPe4tsRFgOQgAAaVgv3WZIZqX4TlTmBLWSdYA3kunXGhP8HVvESJtLXl
+OOANbE5v1cU8GlLNoQcA6x18ZPnsQ81O2txZLW0k2W0NxsfsPyEk24Jieg0EcbXH
+eIPVlteYijC6nztBNj8tu5ppm943miSpis0CqvN8pbrBz8pfdUcAO+g30+oW3tUm
+1QIDAQAB
+-----END PUBLIC KEY-----`;
+    let _cachedOfflinePubKey = null;
 
     // Backward-compatible empty map (all real credentials live exclusively in private Google Sheet AUTH_ACCOUNTS)
     const STUDENT_CUSTOM_PASSWORDS = {};
@@ -62,32 +74,66 @@
       return DEFAULT_GAS_AUTH_URL;
     }
 
+    function makeAuthError(message, code, isNetworkError) {
+      const err = new Error(message);
+      err.code = code || "AUTH_ERROR";
+      err.isNetworkError = Boolean(isNetworkError);
+      return err;
+    }
+
     async function postAuthGas(payload) {
       const url = getGasAuthUrl();
       if (!url) {
-        throw new Error("未設定雲端認證端點 (gasAuthUrl)");
+        throw makeAuthError("未設定雲端認證端點 (gasAuthUrl)", "GAS_UNREACHABLE", true);
       }
       if (typeof fetch !== "function") {
-        throw new Error("目前瀏覽器不支援 fetch，無法連線雲端認證服務");
+        throw makeAuthError("目前瀏覽器不支援 fetch，無法連線雲端認證服務", "GAS_UNREACHABLE", true);
       }
+      const timeoutMs = (payload && Number(payload._timeoutMs)) || GAS_AUTH_TIMEOUT_MS;
+      const bodyPayload = Object.assign({}, payload || {});
+      delete bodyPayload._timeoutMs;
+
+      const hasAbort = typeof AbortController === "function";
+      const controller = hasAbort ? new AbortController() : null;
+      const timerId = controller ? setTimeout(function () {
+        try { controller.abort(); } catch (_) {}
+      }, timeoutMs) : null;
+
       let resp;
       try {
-        resp = await fetch(url, {
+        const fetchOpts = {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(payload || {}),
-        });
+          body: JSON.stringify(bodyPayload),
+        };
+        if (controller) fetchOpts.signal = controller.signal;
+        resp = await fetch(url, fetchOpts);
       } catch (netErr) {
-        throw new Error("無法連線雲端密碼驗證伺服器，請確認網路連線後重試");
+        const isTimeout = netErr && netErr.name === "AbortError";
+        throw makeAuthError(
+          isTimeout
+            ? "連線雲端認證伺服器逾時（可能處於離線或受限網路）"
+            : "無法連線雲端密碼驗證伺服器，請確認網路連線後重試",
+          "GAS_UNREACHABLE",
+          true
+        );
+      } finally {
+        if (timerId !== null) clearTimeout(timerId);
       }
       if (!resp || !resp.ok) {
-        throw new Error("雲端認證伺服器回應異常 (HTTP " + (resp ? resp.status : "unknown") + ")");
+        const st = resp ? resp.status : 0;
+        const isNet = st === 0 || st >= 500 || st === 408 || st === 429;
+        throw makeAuthError(
+          "雲端認證伺服器回應異常 (HTTP " + (resp ? resp.status : "unknown") + ")",
+          isNet ? "GAS_UNREACHABLE" : "AUTH_HTTP_ERROR",
+          isNet
+        );
       }
       const text = await resp.text();
       try {
         return JSON.parse(text);
       } catch (_) {
-        throw new Error("雲端認證伺服器回傳格式異常，請稍後再試");
+        throw makeAuthError("雲端認證伺服器回傳格式異常，請稍後再試", "GAS_UNREACHABLE", true);
       }
     }
 
@@ -415,7 +461,11 @@
             password: rawKey,
           });
           if (!gasRes || !gasRes.ok) {
-            throw new Error((gasRes && gasRes.error) || (studentID === 98 ? "98號教師測試帳戶密碼不正確，請重新確認後輸入" : "個人密碼或老師口令不正確，請重新確認後輸入"));
+            throw makeAuthError(
+              (gasRes && gasRes.error) || (studentID === 98 ? "98號教師測試帳戶密碼不正確，請重新確認後輸入" : "個人密碼或老師口令不正確，請重新確認後輸入"),
+              "AUTH_REJECTED",
+              false
+            );
           }
           serverAuthRes = gasRes;
         }
@@ -799,8 +849,210 @@
       return false;
     }
 
+    // =========================================================================
+    // Offline Teacher Signed Pass (MP1 RSA-SHA256, 10-minute TTL)
+    // =========================================================================
+
+    function decodeBase64UrlToUint8(b64u) {
+      let b64 = String(b64u || "").replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4 !== 0) b64 += "=";
+      if (typeof atob === "function") {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+      if (typeof Buffer === "function") {
+        return new Uint8Array(Buffer.from(b64, "base64"));
+      }
+      throw new Error("Base64 decoding is not supported in this environment");
+    }
+
+    function decodeUint8ToUtf8(bytes) {
+      if (typeof TextDecoder === "function") {
+        return new TextDecoder("utf-8").decode(bytes);
+      }
+      if (typeof Buffer === "function") {
+        return Buffer.from(bytes).toString("utf8");
+      }
+      let s = "";
+      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return decodeURIComponent(escape(s));
+    }
+
+    function encodeUtf8ToUint8(str) {
+      if (typeof TextEncoder === "function") {
+        return new TextEncoder().encode(String(str));
+      }
+      if (typeof Buffer === "function") {
+        return new Uint8Array(Buffer.from(String(str), "utf8"));
+      }
+      const utf8 = unescape(encodeURIComponent(String(str)));
+      const out = new Uint8Array(utf8.length);
+      for (let i = 0; i < utf8.length; i++) out[i] = utf8.charCodeAt(i);
+      return out;
+    }
+
+    async function getOfflinePassCryptoKey() {
+      if (_cachedOfflinePubKey) return _cachedOfflinePubKey;
+      const subtle =
+        (typeof globalThis !== "undefined" && globalThis.crypto && globalThis.crypto.subtle) ||
+        (typeof crypto !== "undefined" && crypto.subtle);
+      if (!subtle) {
+        throw new Error("目前瀏覽器不支援 Web Crypto (crypto.subtle)，無法離線驗證口令");
+      }
+      const pemBody = OFFLINE_PASS_PUBLIC_KEY_PEM
+        .replace(/-----BEGIN PUBLIC KEY-----/g, "")
+        .replace(/-----END PUBLIC KEY-----/g, "")
+        .replace(/\s+/g, "");
+      const derBytes = decodeBase64UrlToUint8(pemBody);
+      _cachedOfflinePubKey = await subtle.importKey(
+        "spki",
+        derBytes.buffer,
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["verify"]
+      );
+      return _cachedOfflinePubKey;
+    }
+
+    async function verifyOfflineTeacherPass(passcode, expectedClassID, expectedStudentID) {
+      const raw = String(passcode || "").trim().replace(/\s+/g, "");
+      if (!raw) {
+        throw new Error("請輸入或掃描老師發放的離線臨時口令");
+      }
+      const parts = raw.split(".");
+      if (parts.length !== 3 || parts[0] !== "MP1" || !parts[1] || !parts[2]) {
+        throw new Error("離線口令格式無效，應為 MP1.xxx.xxx 格式");
+      }
+
+      const subtle =
+        (typeof globalThis !== "undefined" && globalThis.crypto && globalThis.crypto.subtle) ||
+        (typeof crypto !== "undefined" && crypto.subtle);
+      if (!subtle) {
+        throw new Error("目前瀏覽器不支援離線簽章驗證 (crypto.subtle)");
+      }
+
+      const pubKey = await getOfflinePassCryptoKey();
+      const signingInput = parts[0] + "." + parts[1];
+      const sigBytes = decodeBase64UrlToUint8(parts[2]);
+      const dataBytes = encodeUtf8ToUint8(signingInput);
+
+      const isValidSig = await subtle.verify(
+        { name: "RSASSA-PKCS1-v1_5" },
+        pubKey,
+        sigBytes.buffer,
+        dataBytes.buffer
+      );
+      if (!isValidSig) {
+        throw new Error("離線口令數位簽章驗證失敗，請確認未複製漏字");
+      }
+
+      let payload;
+      try {
+        const payloadBytes = decodeBase64UrlToUint8(parts[1]);
+        payload = JSON.parse(decodeUint8ToUtf8(payloadBytes));
+      } catch (_) {
+        throw new Error("離線口令內容解析失敗");
+      }
+
+      const tokenCls = String((payload && payload.c) || "").trim().toUpperCase();
+      const tokenStuRaw = String((payload && payload.s) || "").trim();
+      const tokenStuInt = parseInt(tokenStuRaw, 10);
+      const tokenStuNorm = isNaN(tokenStuInt) ? tokenStuRaw : String(tokenStuInt);
+
+      const wantCls = String(expectedClassID || "").trim().toUpperCase();
+      const wantStuInt = parseInt(expectedStudentID, 10);
+      const wantStuNorm = isNaN(wantStuInt) ? String(expectedStudentID || "").trim() : String(wantStuInt);
+
+      if (wantCls && tokenCls !== wantCls) {
+        throw new Error("此離線口令僅限 " + tokenCls + " 班使用，與目前選擇的班別不符");
+      }
+      if (wantStuNorm && tokenStuNorm !== wantStuNorm) {
+        throw new Error("此離線口令僅限 " + tokenCls + " 班 " + tokenStuNorm + " 號使用，與目前座號不符");
+      }
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const iat = Number(payload.iat || 0);
+      const exp = Number(payload.exp || 0);
+      if (!exp || nowSec > exp + OFFLINE_PASS_CLOCK_SKEW_SEC) {
+        throw new Error("此離線臨時口令已過期（有效期限為 10 分鐘），請聯繫老師重新簽發");
+      }
+      if (iat && nowSec < iat - 120) {
+        throw new Error("本機系統時間早於口令簽發時間，請先校準裝置時間後重試");
+      }
+
+      return {
+        ok: true,
+        classID: tokenCls,
+        studentID: isNaN(tokenStuInt) ? tokenStuRaw : tokenStuInt,
+        iat: iat,
+        exp: exp,
+        nonce: String(payload.n || ""),
+        passcode: raw,
+      };
+    }
+
+    async function loginWithOfflinePass(params) {
+      if (!params || typeof params !== "object") {
+        throw new Error("loginWithOfflinePass requires parameters");
+      }
+      const verified = await verifyOfflineTeacherPass(
+        params.passcode,
+        params.classID,
+        params.studentID
+      );
+
+      const classID = verified.classID;
+      const studentID = verified.studentID;
+      const mergedRoster =
+        REGISTRY && typeof REGISTRY.getMergedRoster === "function"
+          ? REGISTRY.getMergedRoster(params.baseRosterData)
+          : {};
+      const classList = Array.isArray(mergedRoster[classID]) ? mergedRoster[classID] : [];
+      const found = classList.find(function (s) {
+        return parseInt(s.id !== undefined ? s.id : s.studentID, 10) === parseInt(studentID, 10);
+      });
+
+      const sid = `${classID}_${studentID}`;
+      const loginTs = Date.now();
+      const signingKey = await computeHash(`MP_SIGN_V2:${sid}:OFFLINE_${verified.nonce}`);
+      const isTest98 = parseInt(studentID, 10) === 98;
+
+      const session = {
+        ok: true,
+        token: `offline_mp1_${verified.nonce}`,
+        sid: sid,
+        classID: classID,
+        studentID: studentID,
+        name: (found && found.name) || params.name || `學生 ${studentID}`,
+        grade: (found && found.grade) || inferGrade(classID),
+        role: isTest98 ? "teacher_test" : "student",
+        isTeacherTest: isTest98,
+        directToBank: isTest98,
+        faceLoginVerified: false,
+        authMethod: "offline_teacher_signed_pass",
+        isOfflinePass: true,
+        offlinePassNonce: verified.nonce,
+        offlinePassIat: verified.iat,
+        offlinePassExp: verified.exp,
+        auditStatus: "teacher_authorized_offline",
+        signingKey: signingKey,
+        loginTs: loginTs,
+        consentNeeded: isTest98 ? false : needsConsentPrompt(sid),
+      };
+
+      if (STORAGE && typeof STORAGE.setItem === "function") {
+        STORAGE.setItem(SESSION_KEY, session);
+      }
+      Object.defineProperty(session, "session", { value: session, enumerable: false });
+      return session;
+    }
+
     return {
       loginStudent: loginStudent,
+      verifyOfflineTeacherPass: verifyOfflineTeacherPass,
+      loginWithOfflinePass: loginWithOfflinePass,
       loginTeacher: loginTeacher,
       getSession: getSession,
       getTeacherSession: getTeacherSession,

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>教師離線臨時口令簽發器 — MathPlatform</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <style>
+    body { background: #f1f5f9; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #0f172a; padding: 20px 12px 60px; }
+    .issuer-card { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 16px; box-shadow: 0 12px 32px rgba(15,23,42,0.08); border: 1px solid #e2e8f0; }
+    .passcode-box { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; word-break: break-all; background: #0f172a; color: #38bdf8; border-radius: 10px; padding: 12px 14px; user-select: all; }
+    #qrContainer img, #qrContainer canvas { margin: 0 auto; border-radius: 8px; border: 6px solid #fff; box-shadow: 0 4px 16px rgba(15,23,42,0.12); }
+  </style>
+</head>
+<body>
+  <div class="issuer-card p-4">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4 class="fw-bold mb-0">🔑 離線臨時口令簽發器</h4>
+      <span class="badge bg-warning text-dark">限時 10 分鐘</span>
+    </div>
+    <p class="text-muted small mb-3">
+      供老師在正常網路環境下，經雲端 GAS 驗證後為無法連線 Google 的學生簽發 <strong>RSA-2048 數位簽章臨時口令</strong>。私鑰全程留於 GAS 雲端，前端不存放任何密鑰。
+    </p>
+
+    <div class="mb-3">
+      <label class="form-label small fw-semibold">發碼管理密碼（免帳號）</label>
+      <input id="issuerPassInput" type="password" class="form-control" autocomplete="off" placeholder="請輸入發碼專用密碼" />
+      <div class="form-text small">僅供本次發碼驗證，不會寫入瀏覽器永久儲存。</div>
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-5">
+        <label class="form-label small fw-semibold">班別</label>
+        <select id="classSelect" class="form-select"></select>
+      </div>
+      <div class="col-7">
+        <label class="form-label small fw-semibold">學生座號與姓名</label>
+        <select id="studentSelect" class="form-select"></select>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label small fw-semibold">有效時間（上限 10 分鐘）</label>
+      <select id="ttlSelect" class="form-select form-select-sm">
+        <option value="600" selected>10 分鐘（標準）</option>
+        <option value="300">5 分鐘</option>
+        <option value="180">3 分鐘</option>
+      </select>
+    </div>
+
+    <div id="issuerAlert" class="alert py-2 small d-none mb-3"></div>
+
+    <button id="btnIssuePass" type="button" class="btn btn-primary w-100 fw-bold py-2" onclick="issuePasscode()">
+      🚀 驗證並簽發該生唯一臨時口令
+    </button>
+
+    <div id="resultPanel" class="mt-4 pt-3 border-top d-none">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="fw-bold text-success" id="resultStudentLabel">✅ 已簽發</span>
+        <span class="badge bg-danger fs-6" id="countdownBadge">10:00</span>
+      </div>
+      <div class="small text-muted mb-2">
+        序號 (Nonce)：<code id="resultNonce">-</code> ｜ 過期時間：<span id="resultExpTime">-</span>
+      </div>
+
+      <div class="passcode-box mb-2" id="resultPasscode"></div>
+      <div class="d-flex gap-2 mb-3">
+        <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1 fw-bold" onclick="copyPasscode()">📋 一鍵複製口令（傳給學生）</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="issuePasscode()">🔄 重新簽發</button>
+      </div>
+
+      <div class="text-center p-3 bg-light rounded-3 border">
+        <div class="small fw-semibold text-secondary mb-2">📱 QR Code（可截圖傳微信，學生端直接掃碼登入）</div>
+        <div id="qrContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/roster.js"></script>
+  <script src="core/config.js"></script>
+  <script src="core/registry.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      let countdownTimer = null;
+      let currentExpSec = 0;
+
+      function getMergedRoster() {
+        if (window.MathPlatformRegistry && typeof MathPlatformRegistry.getMergedRoster === 'function') {
+          return MathPlatformRegistry.getMergedRoster(window.ROSTER_DATA);
+        }
+        return window.ROSTER_DATA || {};
+      }
+
+      function populateClasses() {
+        const clsSel = document.getElementById('classSelect');
+        const roster = getMergedRoster();
+        const classes = Object.keys(roster);
+        clsSel.innerHTML = '';
+        classes.forEach(function (c) {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c + ' 班';
+          clsSel.appendChild(opt);
+        });
+        populateStudents();
+      }
+
+      function populateStudents() {
+        const cls = document.getElementById('classSelect').value;
+        const stuSel = document.getElementById('studentSelect');
+        const roster = getMergedRoster();
+        const list = Array.isArray(roster[cls]) ? roster[cls] : [];
+        stuSel.innerHTML = '';
+        list.forEach(function (s) {
+          const id = s.id !== undefined ? s.id : s.studentID;
+          const opt = document.createElement('option');
+          opt.value = String(id);
+          opt.textContent = String(id) + ' 號 - ' + (s.name || '');
+          stuSel.appendChild(opt);
+        });
+      }
+
+      function showAlert(kind, msg) {
+        const el = document.getElementById('issuerAlert');
+        el.className = 'alert alert-' + kind + ' py-2 small mb-3';
+        el.textContent = msg;
+        el.classList.remove('d-none');
+      }
+
+      function hideAlert() {
+        document.getElementById('issuerAlert').classList.add('d-none');
+      }
+
+      function startCountdown(expSec) {
+        currentExpSec = expSec;
+        if (countdownTimer) clearInterval(countdownTimer);
+        const badge = document.getElementById('countdownBadge');
+        function tick() {
+          const left = Math.max(0, currentExpSec - Math.floor(Date.now() / 1000));
+          const m = String(Math.floor(left / 60)).padStart(2, '0');
+          const s = String(left % 60).padStart(2, '0');
+          badge.textContent = left > 0 ? (m + ':' + s) : '已過期';
+          badge.className = left > 60 ? 'badge bg-danger fs-6' : 'badge bg-secondary fs-6';
+          if (left <= 0 && countdownTimer) {
+            clearInterval(countdownTimer);
+            countdownTimer = null;
+          }
+        }
+        tick();
+        countdownTimer = setInterval(tick, 1000);
+      }
+
+      window.issuePasscode = async function () {
+        hideAlert();
+        const issuerPass = document.getElementById('issuerPassInput').value.trim();
+        const classID = document.getElementById('classSelect').value;
+        const studentID = document.getElementById('studentSelect').value;
+        const ttlSec = parseInt(document.getElementById('ttlSelect').value, 10) || 600;
+        const btn = document.getElementById('btnIssuePass');
+
+        if (!issuerPass) {
+          showAlert('warning', '請輸入發碼管理密碼');
+          return;
+        }
+        const gasUrl = (window.MathCoreConfig && MathCoreConfig.endpoints && MathCoreConfig.endpoints.gasAuthUrl) || '';
+        if (!gasUrl) {
+          showAlert('danger', '找不到 gasAuthUrl 設定，請確認 core/config.js 已載入。');
+          return;
+        }
+
+        const origText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 連線雲端 GAS 驗證並簽章中...';
+
+        try {
+          const resp = await fetch(gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'issue_offline_pass',
+              issuerPass: issuerPass,
+              classID: classID,
+              studentID: studentID,
+              ttlSec: ttlSec
+            })
+          });
+          if (!resp.ok) {
+            throw new Error('HTTP ' + resp.status);
+          }
+          const data = await resp.json();
+          if (!data || !data.ok || !data.passcode) {
+            throw new Error((data && data.error) || '簽發失敗');
+          }
+
+          document.getElementById('resultPanel').classList.remove('d-none');
+          document.getElementById('resultStudentLabel').textContent =
+            '✅ 已為 ' + data.classID + ' 班 ' + data.studentID + ' 號 ' + (data.name || '') + ' 簽發';
+          document.getElementById('resultNonce').textContent = data.nonce || '-';
+          document.getElementById('resultExpTime').textContent = new Date(data.exp * 1000).toLocaleTimeString();
+          document.getElementById('resultPasscode').textContent = data.passcode;
+
+          const qrWrap = document.getElementById('qrContainer');
+          qrWrap.innerHTML = '';
+          if (typeof QRCode === 'function') {
+            new QRCode(qrWrap, {
+              text: data.passcode,
+              width: 220,
+              height: 220,
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } else {
+            qrWrap.innerHTML = '<div class="small text-muted">QR Code 套件未載入，請直接使用上方一鍵複製口令。</div>';
+          }
+
+          startCountdown(data.exp);
+        } catch (err) {
+          showAlert('danger', '❌ ' + ((err && err.message) || '連線 GAS 失敗'));
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      };
+
+      window.copyPasscode = async function () {
+        const text = document.getElementById('resultPasscode').textContent.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          showAlert('success', '✅ 已複製臨時口令！請傳給學生（10 分鐘內有效）。');
+        } catch (_) {
+          showAlert('info', '請長按或全選上方黑色框內的口令文字複製。');
+        }
+      };
+
+      document.getElementById('classSelect').addEventListener('change', populateStudents);
+      document.addEventListener('DOMContentLoaded', populateClasses);
+    })();
+  </script>
+</body>
+</html>
