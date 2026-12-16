@@ -1410,6 +1410,144 @@
 
   installAnticheatBootstrap();
 
+  /**
+   * Phase 4: 學生交卷前作答與留痕確認摘要（掛載於 #modalCheckin）
+   * 在學生交卷拍攝草稿紙留痕時，自動呈現作答完成度、未答題號提醒、耗時、登入模式與設備留痕狀態，
+   * 並於上傳草稿完成後自動觸發一次背景事件同步。
+   */
+  function installPreSubmitSummaryEnhancement() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__MP_PRESUBMIT_SUMMARY_INSTALLED__) return;
+    window.__MP_PRESUBMIT_SUMMARY_INSTALLED__ = true;
+
+    function buildSummaryHtml() {
+      let totalQ = 0;
+      let answeredQ = 0;
+      const unansweredNums = [];
+      let elapsedSec = 0;
+      try {
+        const sess = window.MathCoreEngine && typeof window.MathCoreEngine.getActiveSession === 'function'
+          ? window.MathCoreEngine.getActiveSession()
+          : null;
+        if (sess && sess.state) {
+          const qs = Array.isArray(sess.state.questions) ? sess.state.questions : [];
+          const ans = sess.state.answers || {};
+          totalQ = qs.length;
+          for (let i = 0; i < qs.length; i++) {
+            const q = qs[i];
+            const val = q && q.id !== undefined ? ans[q.id] : undefined;
+            const hasVal = val !== undefined && val !== null && val !== '' && (!Array.isArray(val) || val.length > 0);
+            if (hasVal) answeredQ++;
+            else unansweredNums.push(i + 1);
+          }
+          if (sess.state.startedAt) {
+            elapsedSec = Math.max(0, Math.floor((Date.now() - Number(sess.state.startedAt)) / 1000));
+          }
+        }
+      } catch (_) {}
+
+      let isOffline = false;
+      try {
+        const s = window.MathCoreAuth && typeof window.MathCoreAuth.getSession === 'function'
+          ? window.MathCoreAuth.getSession()
+          : null;
+        isOffline = Boolean(s && (s.isOfflinePass || s.authMethod === 'offline_teacher_signed_pass'));
+      } catch (_) {}
+
+      let devTail = '';
+      try {
+        if (window.MathCoreTelemetry && typeof window.MathCoreTelemetry.getCompactMeta === 'function') {
+          const m = window.MathCoreTelemetry.getCompactMeta();
+          if (m && m.devId) devTail = String(m.devId).slice(-4).toUpperCase();
+        }
+      } catch (_) {}
+
+      let focusNotice = '✅ 作答環境留痕正常（系統已記錄本次設備與作答時序）';
+      try {
+        const acSum = window.MathCoreAntiCheat && typeof window.MathCoreAntiCheat.getSessionSummary === 'function'
+          ? window.MathCoreAntiCheat.getSessionSummary()
+          : null;
+        if (acSum && (acSum.copyAttemptCount > 0 || acSum.watermarkTamperCount > 0)) {
+          focusNotice = '⚠️ 系統已自動記錄作答期間的環境變動留痕，將連同草稿紙一併供老師審閱';
+        }
+      } catch (_) {}
+
+      const modeBadge = isOffline
+        ? '<span class="badge bg-warning text-dark">🟠 離線臨時口令</span>'
+        : '<span class="badge bg-success">🟢 線上密碼驗證</span>';
+      const unansHtml = unansweredNums.length > 0
+        ? `<div class="text-danger fw-semibold mt-1">⚠️ 尚有 ${unansweredNums.length} 題未作答（第 ${unansweredNums.slice(0, 8).join('、')}${unansweredNums.length > 8 ? '…' : ''} 題），可點「返回作答」補做。</div>`
+        : (totalQ > 0 ? '<div class="text-success fw-semibold mt-1">✅ 全部題目皆已作答完成！</div>' : '');
+
+      return (
+        '<div class="fw-bold mb-1">📊 交卷前作答與留痕確認摘要</div>' +
+        `<div class="d-flex flex-wrap gap-2 align-items-center mb-1">` +
+        (totalQ > 0 ? `<span>作答進度：<strong>${answeredQ} / ${totalQ} 題</strong></span>` : '') +
+        (elapsedSec > 0 ? `<span>耗時：<strong>${formatMMSS(elapsedSec)}</strong></span>` : '') +
+        modeBadge +
+        (devTail ? `<span class="text-muted">設備碼 <code>DEV-${escapeHtml(devTail)}</code></span>` : '') +
+        '</div>' +
+        unansHtml +
+        `<div class="text-muted mt-1" style="font-size:0.78rem;">${focusNotice}</div>`
+      );
+    }
+
+    function hookModalSummary() {
+      if (!window.AppUI || window.AppUI.__MP_PRESUBMIT_HOOKED__) return;
+      window.AppUI.__MP_PRESUBMIT_HOOKED__ = true;
+
+      if (typeof window.AppUI.openCheckinModal === 'function') {
+        const prevOpen = window.AppUI.openCheckinModal;
+        window.AppUI.openCheckinModal = function (stage, allowCancel) {
+          const out = prevOpen.apply(this, arguments);
+          try {
+            const banner = document.getElementById('checkinStudentBanner');
+            if (banner && banner.parentNode) {
+              let box = document.getElementById('checkinPreSubmitSummary');
+              if (!box) {
+                box = document.createElement('div');
+                box.id = 'checkinPreSubmitSummary';
+                box.className = 'alert alert-light border py-2 px-3 small mb-2';
+                banner.parentNode.insertBefore(box, banner);
+              }
+              if ((stage || 'submit') === 'submit') {
+                box.innerHTML = buildSummaryHtml();
+                box.classList.remove('d-none');
+              } else {
+                box.classList.add('d-none');
+              }
+            }
+          } catch (_) {}
+          return out;
+        };
+      }
+
+      if (typeof window.AppUI.submitCheckinModal === 'function') {
+        const prevSub = window.AppUI.submitCheckinModal;
+        window.AppUI.submitCheckinModal = function () {
+          const out = prevSub.apply(this, arguments);
+          try {
+            if (window.MathCoreSync && typeof window.MathCoreSync.flushNow === 'function') {
+              setTimeout(function () {
+                window.MathCoreSync.flushNow().catch(function () {});
+              }, 800);
+            }
+          } catch (_) {}
+          return out;
+        };
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', hookModalSummary);
+    } else {
+      hookModalSummary();
+    }
+    setTimeout(hookModalSummary, 350);
+  }
+
+  installPreSubmitSummaryEnhancement();
+
   return {
     isPhoneDevice: isPhoneDevice,
     showScreen: showScreen,

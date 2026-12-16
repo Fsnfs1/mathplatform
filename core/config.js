@@ -230,5 +230,23 @@
     } catch (e) {}
   }
 
+  // Phase 4: Auto-load Teacher Anti-Cheat Audit Panel strictly on teacher.html
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-audit-panel="1"]')) {
+    try {
+      const isTeacherPage =
+        (typeof location !== 'undefined' && /teacher\.html/i.test(String(location.pathname || ''))) ||
+        Boolean(document.getElementById('secNotices'));
+      if (isTeacherPage) {
+        const curSrc = (document.currentScript && document.currentScript.src) || '';
+        const aUrl = curSrc ? new URL('audit_panel.js?v=20261216p4', curSrc).href : 'core/audit_panel.js?v=20261216p4';
+        const s = document.createElement('script');
+        s.src = aUrl;
+        s.defer = true;
+        s.dataset.auditPanel = '1';
+        document.head.appendChild(s);
+      }
+    } catch (e) {}
+  }
+
   return CONFIG;
 });
