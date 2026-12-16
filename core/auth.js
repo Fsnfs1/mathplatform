@@ -672,17 +672,7 @@
     // =========================================================================
     const CLASS_REPS_KEY = "MP_V2_CLASS_REPS";
 
-    const DEFAULT_CLASS_REPS = {
-      "5B_10": {
-        sid: "5B_10",
-        classID: "5B",
-        studentID: "10",
-        name: "高尚禮",
-        repPin: "rep2026",
-        permissions: ["reply_qa", "approve_mall", "tune_score", "set_rules"],
-        updatedAt: 1795656000000,
-      },
-    };
+    const DEFAULT_CLASS_REPS = {};
 
     function normalizeRepStudentId(val) {
       const s = String(val === undefined || val === null ? "" : val).trim();
@@ -722,7 +712,8 @@
       const studentID = normalizeRepStudentId(p.studentID);
       if (!classID || !studentID) throw new Error("請指定科代表的班別與學號");
       const sid = `${classID}_${studentID}`;
-      const repPin = String(p.repPin || p.pin || "rep123").trim();
+      const repPin = String(p.repPin || p.pin || "").trim();
+      if (!repPin || repPin.length < 4) throw new Error("請設定至少 4 碼科代表專屬口令");
       const permissions = Array.isArray(p.permissions)
         ? p.permissions.slice()
         : ["reply_qa", "approve_mall"];
