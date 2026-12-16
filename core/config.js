@@ -248,5 +248,18 @@
     } catch (e) {}
   }
 
+  // A13 Self-Use 24h Vouchers Add-on (quiz_bonus / game_time / drill_1204_time)
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const suUrl = curSrc ? new URL('self_use_vouchers.js?v=20261216a', curSrc).href : 'core/self_use_vouchers.js?v=20261216a';
+      const s = document.createElement('script');
+      s.src = suUrl;
+      s.defer = true;
+      s.dataset.selfUseVouchers = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   return CONFIG;
 });
