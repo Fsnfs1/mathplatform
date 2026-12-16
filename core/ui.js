@@ -793,6 +793,136 @@
 
   installPasswordAndDraftOnlyPolicy();
 
+  /**
+   * A14 高階數學建模專屬模塊：
+   * 1. 於主頁 .hub-grid 最上方為「高階數學建模」班同學常駐顯示【A14 高階建模任務工作台】卡片，
+   *    避免誤關通知彈窗後找不到 tasks/modeling_icecream_workbench.html 入口。
+   * 2. 於通知彈窗 #modalNotice 顯示建模任務通知時，自動附加一鍵跳轉按鈕。
+   */
+  function installA14ModelingModule() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__MP_A14_MODELING_INSTALLED__) return;
+    window.__MP_A14_MODELING_INSTALLED__ = true;
+
+    const MODELING_CLASS = '高階數學建模';
+    const WORKBENCH_URL = 'tasks/modeling_icecream_workbench.html';
+
+    function isModelingStudentActive() {
+      try {
+        if (window.MathCoreAuth && typeof window.MathCoreAuth.getSession === 'function') {
+          const s = window.MathCoreAuth.getSession();
+          if (s && String(s.classID || '').trim() === MODELING_CLASS) return true;
+        }
+      } catch (_) {}
+      try {
+        const raw = localStorage.getItem('MP_V2_SESSION') || sessionStorage.getItem('MP_V2_SESSION');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const stu = (parsed && parsed.student) || parsed;
+          if (stu && String(stu.classID || '').trim() === MODELING_CLASS) return true;
+        }
+      } catch (_) {}
+      try {
+        const titleEl = document.getElementById('hubWelcomeTitle');
+        const badgeEl = document.getElementById('studentInfoBadge');
+        if (titleEl && titleEl.textContent && titleEl.textContent.indexOf(MODELING_CLASS) !== -1) return true;
+        if (badgeEl && badgeEl.textContent && badgeEl.textContent.indexOf(MODELING_CLASS) !== -1) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    function openModelingWorkbench() {
+      window.location.href = WORKBENCH_URL;
+    }
+
+    function syncA14Card() {
+      const hubGrid = document.querySelector('#screen-hub .hub-grid');
+      if (!hubGrid) return;
+      const shouldShow = isModelingStudentActive();
+      let card = document.getElementById('hubCardA14Modeling');
+      if (!card) {
+        card = document.createElement('div');
+        card.id = 'hubCardA14Modeling';
+        card.className = 'hub-card';
+        card.style.border = '2px solid #f59e0b';
+        card.style.background = 'linear-gradient(135deg, #fffbeb 0%, #eef2ff 100%)';
+        card.innerHTML =
+          '<div class="d-flex justify-content-between align-items-center mb-1">' +
+          '<span class="fs-3">🧪</span>' +
+          '<span class="badge bg-warning text-dark">高階建模專屬</span>' +
+          '</div>' +
+          '<h6 class="fw-bold mb-1">A14 高階建模任務工作台</h6>' +
+          '<p class="text-muted small mb-0">下載《學習材料.docx》原稿、AI 濃度自檢清單、報告優化與一鍵上傳 Google Drive（誤關通知隨時從此進入）</p>';
+        card.onclick = openModelingWorkbench;
+        hubGrid.insertBefore(card, hubGrid.firstChild);
+      }
+      card.style.display = shouldShow ? '' : 'none';
+      if (window.AppUI && typeof window.AppUI.openModelingWorkbench !== 'function') {
+        window.AppUI.openModelingWorkbench = openModelingWorkbench;
+      }
+    }
+
+    function syncNoticeWorkbenchButton() {
+      const bodyEl = document.getElementById('modalNoticeBody');
+      const ackBtn = document.getElementById('btnNoticeAck');
+      if (!bodyEl || !ackBtn || !ackBtn.parentNode) return;
+      const text = bodyEl.textContent || '';
+      const isModelingNotice =
+        text.indexOf('modeling_icecream_workbench.html') !== -1 ||
+        text.indexOf('A14 高階建模任務工作台') !== -1;
+
+      let jumpBtn = document.getElementById('btnNoticeOpenA14');
+      if (isModelingNotice) {
+        if (!jumpBtn) {
+          jumpBtn = document.createElement('button');
+          jumpBtn.id = 'btnNoticeOpenA14';
+          jumpBtn.type = 'button';
+          jumpBtn.className = 'btn btn-success w-100 fw-bold py-2 mt-3';
+          jumpBtn.style.minHeight = '44px';
+          jumpBtn.style.touchAction = 'manipulation';
+          jumpBtn.textContent = '🚀 立即前往 A14 任務工作台（下載原稿與上傳報告）';
+          jumpBtn.onclick = openModelingWorkbench;
+          ackBtn.parentNode.insertBefore(jumpBtn, ackBtn);
+        }
+        jumpBtn.style.display = '';
+        ackBtn.classList.remove('mt-3');
+        ackBtn.classList.add('mt-2');
+      } else if (jumpBtn) {
+        jumpBtn.style.display = 'none';
+        ackBtn.classList.remove('mt-2');
+        ackBtn.classList.add('mt-3');
+      }
+    }
+
+    function attachObservers() {
+      syncA14Card();
+      syncNoticeWorkbenchButton();
+      if (typeof MutationObserver !== 'function') return;
+
+      ['hubWelcomeTitle', 'studentInfoBadge'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) {
+          new MutationObserver(syncA14Card).observe(el, { childList: true, characterData: true, subtree: true });
+        }
+      });
+
+      const noticeBody = document.getElementById('modalNoticeBody');
+      if (noticeBody) {
+        new MutationObserver(syncNoticeWorkbenchButton).observe(noticeBody, { childList: true, characterData: true, subtree: true });
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', attachObservers);
+    } else {
+      attachObservers();
+    }
+    setTimeout(syncA14Card, 200);
+    setTimeout(syncA14Card, 1000);
+  }
+
+  installA14ModelingModule();
+
   return {
     isPhoneDevice: isPhoneDevice,
     showScreen: showScreen,
