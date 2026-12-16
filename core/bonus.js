@@ -743,17 +743,18 @@
       }).catch(function () { return self.getPlaytimeStatus(sid); });
     },
 
-    _rowsCache: null,
+    _rowsCache: { ts: 0, p: null },
     _fetchSheetRows: function () {
       const self = this;
-      if (self._rowsCache && Date.now() - self._rowsCache.ts < 20000) return self._rowsCache.p;
+      if (self._rowsCache.p && Date.now() - self._rowsCache.ts < 20000) return self._rowsCache.p;
       const gasUrl = CONFIG && CONFIG.endpoints && CONFIG.endpoints.gasSheetReaderUrl;
       if (!gasUrl || typeof fetch !== 'function') return Promise.resolve([]);
       const p = fetch(gasUrl, { method: 'GET', mode: 'cors', redirect: 'follow', cache: 'no-store' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (json) { return Array.isArray(json) ? json : (json && (json.data || json.rows)) || []; })
         .catch(function () { return []; });
-      self._rowsCache = { ts: Date.now(), p: p };
+      self._rowsCache.ts = Date.now();
+      self._rowsCache.p = p;
       return p;
     },
 
