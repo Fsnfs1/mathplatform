@@ -141,6 +141,13 @@
         );
       }
 
+      let telMeta = null;
+      try {
+        if (typeof globalThis !== 'undefined' && globalThis.MathCoreTelemetry && typeof globalThis.MathCoreTelemetry.getCompactMeta === 'function') {
+          telMeta = globalThis.MathCoreTelemetry.getCompactMeta();
+        }
+      } catch (_) {}
+
       const stored = STORAGE.appendEvent({
         token: token,
         sid: sid,
@@ -155,6 +162,8 @@
         seq: seq,
         sig: sig,
         offline: evt.offline !== undefined ? Boolean(evt.offline) : isOffline,
+        devId: (telMeta && telMeta.devId) || undefined,
+        fpHash: (telMeta && telMeta.fpHash) || undefined,
       });
 
       return stored;
