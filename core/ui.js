@@ -956,6 +956,404 @@
 
   installTeacherTest98AuthAdapter();
 
+  /**
+   * Phase 1: 離線教師簽章臨時口令 UI 與防護 (MP1 RSA-2048, 10分鐘有效)
+   * 直接掛載於既有密碼驗證門禁，保留「憑密碼登入 · 交卷拍草稿留痕」政策不變。
+   */
+  function installOfflineTeacherPassUI() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    if (window.__MP_OFFLINE_PASS_UI_INSTALLED__) return;
+    window.__MP_OFFLINE_PASS_UI_INSTALLED__ = true;
+
+    let _offlineQrStream = null;
+    let _offlineQrTimer = null;
+    let _pendingOfflineSession = null;
+    let _lastLoginHitNetworkError = false;
+    let _jsQrLoadingPromise = null;
+
+    function isOfflineSessionActive() {
+      try {
+        const s = window.MathCoreAuth && typeof window.MathCoreAuth.getSession === 'function'
+          ? window.MathCoreAuth.getSession()
+          : null;
+        return Boolean(s && (s.isOfflinePass || s.authMethod === 'offline_teacher_signed_pass'));
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function applyOfflineSessionBadges() {
+      const isOff = isOfflineSessionActive();
+      const badge = document.getElementById('studentInfoBadge');
+      if (badge && isOff && badge.textContent && badge.textContent.indexOf('離線臨時口令') === -1) {
+        badge.textContent = badge.textContent.trim() + ' · 🟠離線臨時口令';
+      }
+      const btnChangePwd = document.getElementById('btnOpenChangePwd');
+      if (btnChangePwd && isOff) {
+        btnChangePwd.classList.add('d-none');
+      }
+    }
+
+    function ensureJsQrLoaded() {
+      if (typeof window.jsQR === 'function') return Promise.resolve(true);
+      if (_jsQrLoadingPromise) return _jsQrLoadingPromise;
+      _jsQrLoadingPromise = new Promise(function (resolve) {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+        s.async = true;
+        s.onload = function () { resolve(typeof window.jsQR === 'function'); };
+        s.onerror = function () { resolve(false); };
+        document.head.appendChild(s);
+      });
+      return _jsQrLoadingPromise;
+    }
+
+    function injectOfflineGateButtonAndModal() {
+      // 1. Trigger button directly below #btnGateLogin
+      const btnGate = document.getElementById('btnGateLogin');
+      if (btnGate && !document.getElementById('btnOpenOfflinePass')) {
+        const wrap = document.createElement('div');
+        wrap.className = 'text-center mt-2';
+        wrap.innerHTML =
+          '<button id="btnOpenOfflinePass" type="button" class="btn btn-link btn-sm text-decoration-none text-secondary fw-semibold">' +
+          '🌐 無法連線或處於內地網路？使用老師發放的離線臨時口令' +
+          '</button>';
+        if (btnGate.parentNode) {
+          btnGate.parentNode.insertBefore(wrap, btnGate.nextSibling);
+        }
+        const triggerBtn = document.getElementById('btnOpenOfflinePass');
+        if (triggerBtn) {
+          triggerBtn.addEventListener('click', function () {
+            if (window.AppUI && typeof window.AppUI.openOfflinePassModal === 'function') {
+              window.AppUI.openOfflinePassModal(false);
+            }
+          });
+        }
+      }
+
+      // 2. Modal #modalOfflinePass
+      if (!document.getElementById('modalOfflinePass')) {
+        const modal = document.createElement('div');
+        modal.id = 'modalOfflinePass';
+        modal.className = 'modal-backdrop-custom';
+        modal.innerHTML =
+          '<div class="modal-card" style="max-width:480px;">' +
+          '<div class="d-flex justify-content-between align-items-center mb-2">' +
+          '<h5 class="fw-bold mb-0">🔑 離線教師臨時口令登入</h5>' +
+          '<span class="badge bg-warning text-dark">限時 10 分鐘</span>' +
+          '</div>' +
+          '<p id="offlinePassHint" class="small text-muted mb-2">' +
+          '無法連線 Google 驗證伺服器時，請向老師索取專屬臨時口令（<code>MP1.</code> 開頭）貼於下方，或直接掃描老師傳來的 QR Code。' +
+          '</p>' +
+          '<div id="offlinePassTargetBanner" class="alert alert-light border py-2 px-3 small mb-2">' +
+          '目前選擇：<strong id="offlinePassTargetLabel">-</strong>' +
+          '</div>' +
+          '<div class="mb-2">' +
+          '<label for="offlinePassInput" class="form-label small fw-semibold mb-1">貼上臨時口令（MP1.xxx.xxx）</label>' +
+          '<textarea id="offlinePassInput" rows="3" class="form-control form-control-sm font-monospace" placeholder="請貼上老師發放的 MP1. 開頭臨時口令..."></textarea>' +
+          '</div>' +
+          '<div class="mb-2">' +
+          '<button id="btnToggleOfflineQr" type="button" class="btn btn-outline-primary btn-sm w-100 fw-semibold">📷 開啟相機掃描口令 QR Code</button>' +
+          '</div>' +
+          '<div id="offlineQrScanWrap" class="text-center mb-2 d-none">' +
+          '<video id="offlineQrVideo" autoplay playsinline muted class="w-100 rounded border bg-dark" style="max-height:220px; object-fit:cover;"></video>' +
+          '<div id="offlineQrStatus" class="small text-muted mt-1">請將鏡頭對準老師發放的 QR Code...</div>' +
+          '</div>' +
+          '<div id="offlinePassAlert" class="alert alert-danger py-1 small d-none mb-2"></div>' +
+          '<div class="d-flex gap-2">' +
+          '<button id="btnSubmitOfflinePass" type="button" class="btn btn-success flex-grow-1 fw-bold">✅ 離線驗章並進入系統</button>' +
+          '<button id="btnCloseOfflinePass" type="button" class="btn btn-outline-secondary">取消</button>' +
+          '</div>' +
+          '</div>';
+        document.body.appendChild(modal);
+
+        const btnToggle = document.getElementById('btnToggleOfflineQr');
+        const btnSubmit = document.getElementById('btnSubmitOfflinePass');
+        const btnClose = document.getElementById('btnCloseOfflinePass');
+        if (btnToggle) btnToggle.addEventListener('click', function () { window.AppUI && window.AppUI.toggleOfflineQrScanner(); });
+        if (btnSubmit) btnSubmit.addEventListener('click', function () { window.AppUI && window.AppUI.submitOfflinePassLogin(); });
+        if (btnClose) btnClose.addEventListener('click', function () { window.AppUI && window.AppUI.closeOfflinePassModal(); });
+      }
+    }
+
+    function stopOfflineQrScanner() {
+      if (_offlineQrTimer) {
+        clearInterval(_offlineQrTimer);
+        _offlineQrTimer = null;
+      }
+      if (_offlineQrStream) {
+        try {
+          _offlineQrStream.getTracks().forEach(function (t) { t.stop(); });
+        } catch (_) {}
+        _offlineQrStream = null;
+      }
+      const video = document.getElementById('offlineQrVideo');
+      if (video) {
+        try { video.srcObject = null; } catch (_) {}
+      }
+      const wrap = document.getElementById('offlineQrScanWrap');
+      if (wrap) wrap.classList.add('d-none');
+      const btn = document.getElementById('btnToggleOfflineQr');
+      if (btn) btn.textContent = '📷 開啟相機掃描口令 QR Code';
+    }
+
+    function openOfflinePassModal(autoTriggered) {
+      injectOfflineGateButtonAndModal();
+      const modal = document.getElementById('modalOfflinePass');
+      const alertEl = document.getElementById('offlinePassAlert');
+      const hintEl = document.getElementById('offlinePassHint');
+      const targetEl = document.getElementById('offlinePassTargetLabel');
+      const clsSel = document.getElementById('gateClassSelect');
+      const stuSel = document.getElementById('gateStudentSelect');
+      const cls = clsSel ? clsSel.value : '';
+      const stuText = stuSel && stuSel.options[stuSel.selectedIndex] ? stuSel.options[stuSel.selectedIndex].text : '';
+
+      if (targetEl) targetEl.textContent = cls ? (cls + ' 班 ' + stuText) : '尚未選擇班別與座號';
+      if (alertEl) {
+        alertEl.classList.add('d-none');
+        alertEl.textContent = '';
+      }
+      if (hintEl) {
+        hintEl.innerHTML = autoTriggered
+          ? '<strong class="text-danger">⚠️ 偵測到目前無法連線 Google 驗證伺服器（可能處於離線或內地受限網路）。</strong>請向老師索取 10 分鐘離線臨時口令（<code>MP1.</code> 開頭）貼於下方或直接掃碼登入。'
+          : '無法連線 Google 驗證伺服器時，請向老師索取專屬臨時口令（<code>MP1.</code> 開頭）貼於下方，或直接掃描老師傳來的 QR Code。';
+      }
+      if (modal) modal.classList.add('show');
+    }
+
+    function closeOfflinePassModal() {
+      stopOfflineQrScanner();
+      const modal = document.getElementById('modalOfflinePass');
+      if (modal) modal.classList.remove('show');
+    }
+
+    async function toggleOfflineQrScanner() {
+      const wrap = document.getElementById('offlineQrScanWrap');
+      const video = document.getElementById('offlineQrVideo');
+      const statusEl = document.getElementById('offlineQrStatus');
+      const btn = document.getElementById('btnToggleOfflineQr');
+      const alertEl = document.getElementById('offlinePassAlert');
+
+      if (_offlineQrStream) {
+        stopOfflineQrScanner();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (alertEl) {
+          alertEl.textContent = '目前瀏覽器不支援相機掃碼，請直接複製貼上 MP1. 口令。';
+          alertEl.classList.remove('d-none');
+        }
+        return;
+      }
+
+      if (alertEl) alertEl.classList.add('d-none');
+      if (wrap) wrap.classList.remove('d-none');
+      if (btn) btn.textContent = '⏹ 關閉掃碼鏡頭';
+      if (statusEl) statusEl.textContent = '⏳ 正在啟動相機...';
+
+      try {
+        _offlineQrStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        video.srcObject = _offlineQrStream;
+        await video.play();
+      } catch (_) {
+        stopOfflineQrScanner();
+        if (alertEl) {
+          alertEl.textContent = '無法開啟相機權限，請改用貼上 MP1. 口令文字。';
+          alertEl.classList.remove('d-none');
+        }
+        return;
+      }
+
+      const hasNative = typeof window.BarcodeDetector === 'function';
+      const detector = hasNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+      if (!hasNative) {
+        await ensureJsQrLoaded();
+      }
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (statusEl) statusEl.textContent = '請將鏡頭對準老師發放的 QR Code...';
+
+      _offlineQrTimer = setInterval(async function () {
+        if (!video || video.readyState < 2 || !video.videoWidth) return;
+        let decoded = '';
+        try {
+          if (detector) {
+            const codes = await detector.detect(video);
+            if (codes && codes.length > 0 && codes[0].rawValue) {
+              decoded = String(codes[0].rawValue).trim();
+            }
+          } else if (typeof window.jsQR === 'function') {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const res = window.jsQR(imgData.data, imgData.width, imgData.height);
+            if (res && res.data) decoded = String(res.data).trim();
+          }
+        } catch (_) {}
+
+        if (decoded && decoded.indexOf('MP1.') === 0) {
+          const inputEl = document.getElementById('offlinePassInput');
+          if (inputEl) inputEl.value = decoded;
+          stopOfflineQrScanner();
+          submitOfflinePassLogin();
+        }
+      }, 320);
+    }
+
+    async function submitOfflinePassLogin() {
+      const alertEl = document.getElementById('offlinePassAlert');
+      const btn = document.getElementById('btnSubmitOfflinePass');
+      const passcode = (document.getElementById('offlinePassInput')?.value || '').trim();
+      const clsSel = document.getElementById('gateClassSelect');
+      const stuSel = document.getElementById('gateStudentSelect');
+      const classID = clsSel ? clsSel.value : '';
+      const studentID = stuSel ? stuSel.value : '';
+
+      if (!window.MathCoreAuth || typeof window.MathCoreAuth.loginWithOfflinePass !== 'function') {
+        if (alertEl) {
+          alertEl.textContent = '系統離線驗證模組尚未就緒，請重新整理頁面。';
+          alertEl.classList.remove('d-none');
+        }
+        return;
+      }
+
+      if (alertEl) alertEl.classList.add('d-none');
+      const origText = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 正在進行 RSA-2048 離線驗章...';
+      }
+
+      try {
+        const session = await window.MathCoreAuth.loginWithOfflinePass({
+          passcode: passcode,
+          classID: classID,
+          studentID: studentID,
+          baseRosterData: window.ROSTER_DATA
+        });
+        closeOfflinePassModal();
+
+        // Hand off verified offline session into AppUI.handleGateLogin -> onLoginSuccess without page reload
+        _pendingOfflineSession = session;
+        if (clsSel && session.classID) {
+          clsSel.value = session.classID;
+          clsSel.dispatchEvent(new Event('change'));
+        }
+        if (stuSel && session.studentID !== undefined) {
+          stuSel.value = String(session.studentID);
+        }
+        const secretInput = document.getElementById('gateSecretInput');
+        if (secretInput) secretInput.value = 'OFFLINE_MP1_VERIFIED';
+
+        if (window.AppUI && typeof window.AppUI.handleGateLogin === 'function') {
+          await window.AppUI.handleGateLogin();
+        }
+        if (secretInput) secretInput.value = '';
+        applyOfflineSessionBadges();
+        setTimeout(applyOfflineSessionBadges, 120);
+      } catch (err) {
+        _pendingOfflineSession = null;
+        if (alertEl) {
+          alertEl.textContent = '❌ ' + ((err && err.message) || '離線口令驗證失敗');
+          alertEl.classList.remove('d-none');
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = origText;
+        }
+      }
+    }
+
+    function hookAuthAndAppUI() {
+      injectOfflineGateButtonAndModal();
+
+      // Wrap MathCoreAuth.loginStudent once to support seamless offline session handoff & GAS_UNREACHABLE detection
+      if (window.MathCoreAuth && typeof window.MathCoreAuth.loginStudent === 'function' && !window.MathCoreAuth.__MP_OFFLINE_WRAPPED__) {
+        window.MathCoreAuth.__MP_OFFLINE_WRAPPED__ = true;
+        const origLoginStudent = window.MathCoreAuth.loginStudent;
+        window.MathCoreAuth.loginStudent = async function () {
+          if (_pendingOfflineSession) {
+            const sess = _pendingOfflineSession;
+            _pendingOfflineSession = null;
+            _lastLoginHitNetworkError = false;
+            return sess;
+          }
+          _lastLoginHitNetworkError = false;
+          try {
+            return await origLoginStudent.apply(this, arguments);
+          } catch (err) {
+            if (err && (err.code === 'GAS_UNREACHABLE' || err.isNetworkError)) {
+              _lastLoginHitNetworkError = true;
+            }
+            throw err;
+          }
+        };
+      }
+
+      if (window.AppUI && !window.AppUI.__MP_OFFLINE_UI_WRAPPED__) {
+        window.AppUI.__MP_OFFLINE_UI_WRAPPED__ = true;
+        window.AppUI.openOfflinePassModal = openOfflinePassModal;
+        window.AppUI.closeOfflinePassModal = closeOfflinePassModal;
+        window.AppUI.toggleOfflineQrScanner = toggleOfflineQrScanner;
+        window.AppUI.stopOfflineQrScanner = stopOfflineQrScanner;
+        window.AppUI.submitOfflinePassLogin = submitOfflinePassLogin;
+
+        if (typeof window.AppUI.handleGateLogin === 'function') {
+          const prevHandleGateLogin = window.AppUI.handleGateLogin;
+          window.AppUI.handleGateLogin = async function () {
+            _lastLoginHitNetworkError = false;
+            const res = await prevHandleGateLogin.apply(this, arguments);
+            if (_lastLoginHitNetworkError) {
+              _lastLoginHitNetworkError = false;
+              openOfflinePassModal(true);
+            } else {
+              applyOfflineSessionBadges();
+            }
+            return res;
+          };
+        }
+
+        if (typeof window.AppUI.redeemMallItem === 'function') {
+          const prevRedeem = window.AppUI.redeemMallItem;
+          window.AppUI.redeemMallItem = function () {
+            if (isOfflineSessionActive()) {
+              alert('⚠️ 目前使用「離線臨時口令」登入，為防止積分重複兌換，請在恢復正常連線並改用個人密碼登入後再兌換商品。');
+              return;
+            }
+            return prevRedeem.apply(this, arguments);
+          };
+        }
+
+        if (typeof window.AppUI.submitChangeStudentPassword === 'function') {
+          const prevChangePwd = window.AppUI.submitChangeStudentPassword;
+          window.AppUI.submitChangeStudentPassword = function () {
+            if (isOfflineSessionActive()) {
+              alert('⚠️ 目前使用「離線臨時口令」登入，無法於離線模式修改個人密碼，請恢復連線後再操作。');
+              return;
+            }
+            return prevChangePwd.apply(this, arguments);
+          };
+        }
+      }
+
+      applyOfflineSessionBadges();
+      setTimeout(applyOfflineSessionBadges, 250);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', hookAuthAndAppUI);
+    } else {
+      hookAuthAndAppUI();
+    }
+  }
+
+  installOfflineTeacherPassUI();
+
   return {
     isPhoneDevice: isPhoneDevice,
     showScreen: showScreen,
