@@ -141,7 +141,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-behavior-points-addon="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const bpUrl = curSrc ? new URL('behavior_points_addon.js?v=20261217m', curSrc).href : 'core/behavior_points_addon.js?v=20261217m';
+      const bpUrl = curSrc ? new URL('behavior_points_addon.js?v=20261217n', curSrc).href : 'core/behavior_points_addon.js?v=20261217n';
       const s = document.createElement('script');
       s.src = bpUrl;
       s.defer = true;
