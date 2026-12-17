@@ -85,7 +85,8 @@
       drillStepInc: 20,
       gameStepBase: 1500,
       gameStepInc: 500,
-      gameMinQualifyingScore: 500,
+      gameMinQualifyingScore: 999999999, // Disabled: 1204 game quiz bonus removed
+      gameBonusDisabled: true,
     },
     drill1204: {
       dailyFreeLimitMs: 30 * 60 * 1000,
@@ -462,6 +463,19 @@
         s.setAttribute(item.attr, '1');
         document.head.appendChild(s);
       });
+    } catch (e) {}
+  }
+
+  // Disable 1204 game quiz-bonus UI & accumulation across app.html and games
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-disable-1204-game-bonus="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const dUrl = curSrc ? new URL('disable_1204_game_bonus.js?v=20261218a', curSrc).href : 'core/disable_1204_game_bonus.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = dUrl;
+      s.defer = true;
+      s.dataset.disable1204GameBonus = '1';
+      document.head.appendChild(s);
     } catch (e) {}
   }
 
