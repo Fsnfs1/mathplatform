@@ -480,6 +480,8 @@
   let activeSelfUseCode = '';
   let isRenderingStudent = false;
   let isRenderingTeacher = false;
+  let stuObs = null;
+  let teaObs = null;
 
   function ensureSelfUseConfirmModal() {
     if (typeof document === 'undefined' || !document.body) return;
@@ -672,6 +674,7 @@
         );
       }).join('');
     } finally {
+      if (stuObs) { try { stuObs.takeRecords(); } catch (_) {} }
       isRenderingStudent = false;
     }
   }
@@ -734,6 +737,7 @@
         );
       }).join('');
     } finally {
+      if (teaObs) { try { teaObs.takeRecords(); } catch (_) {} }
       isRenderingTeacher = false;
     }
   }
@@ -744,19 +748,19 @@
       const stuBox = document.getElementById('pointsVouchersBox');
       if (stuBox && !stuBox.dataset.selfUseObserved) {
         stuBox.dataset.selfUseObserved = '1';
-        const obs = new MutationObserver(function () {
+        stuObs = new MutationObserver(function () {
           if (!isRenderingStudent) renderEnhancedStudentVouchers();
         });
-        obs.observe(stuBox, { childList: true });
+        stuObs.observe(stuBox, { childList: true });
         renderEnhancedStudentVouchers();
       }
       const teaBox = document.getElementById('teacherMallList');
       if (teaBox && !teaBox.dataset.selfUseObserved) {
         teaBox.dataset.selfUseObserved = '1';
-        const obsT = new MutationObserver(function () {
+        teaObs = new MutationObserver(function () {
           if (!isRenderingTeacher) renderEnhancedTeacherVouchers();
         });
-        obsT.observe(teaBox, { childList: true });
+        teaObs.observe(teaBox, { childList: true });
         renderEnhancedTeacherVouchers();
       }
     };
