@@ -252,7 +252,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const suUrl = curSrc ? new URL('self_use_vouchers.js?v=20261216a', curSrc).href : 'core/self_use_vouchers.js?v=20261216a';
+      const suUrl = curSrc ? new URL('self_use_vouchers.js?v=20261217b', curSrc).href : 'core/self_use_vouchers.js?v=20261217b';
       const s = document.createElement('script');
       s.src = suUrl;
       s.defer = true;
@@ -265,7 +265,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-pwd-reset-a15="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const a15Url = curSrc ? new URL('pwd_reset_a15.js?v=20261217a', curSrc).href : 'core/pwd_reset_a15.js?v=20261217a';
+      const a15Url = curSrc ? new URL('pwd_reset_a15.js?v=20261217b', curSrc).href : 'core/pwd_reset_a15.js?v=20261217b';
       const s = document.createElement('script');
       s.src = a15Url;
       s.defer = true;
