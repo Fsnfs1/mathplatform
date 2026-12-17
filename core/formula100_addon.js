@@ -116,41 +116,51 @@
       const eng = window.MathAdaptiveFormula100;
       const gate = eng && typeof eng.getGateStatus === 'function'
         ? eng.getGateStatus(sid)
-        : { allowed: true, todayCount: 0, maxDaily: 2, reason: 'ok', requiredGameTitle: '公式過三關：高一文組公式闖關' };
-      const profile = eng && typeof eng.loadProfile === 'function' ? eng.loadProfile(sid) : { items: {} };
-      const items = (profile && profile.items) || {};
-      const seenCount = Object.keys(items).length;
-      const masteredCount = Object.values(items).filter(function (it) { return it && it.ewma >= 0.8 && it.attempts >= 1; }).length;
+        : { allowed: true, roundsCompleted: 0, maxRounds: 2, extraRounds: 0, reason: 'ok', requiredGameTitle: '公式過三關：高一文組公式闖關' };
+      const doneCnt = Number(gate.roundsCompleted != null ? gate.roundsCompleted : (gate.todayCount || 0));
+      const maxCnt = Number(gate.maxRounds != null ? gate.maxRounds : (gate.maxDaily || 2));
+      const extraCnt = Math.max(0, Number(gate.extraRounds || 0));
+      const profile = eng && typeof eng.loadProfile === 'function' ? eng.loadProfile(sid) : { qStats: {} };
+      const qStats = (profile && (profile.qStats || profile.items)) || {};
+      const seenCount = Object.keys(qStats).length;
+      const masteredCount = Object.values(qStats).filter(function (it) {
+        return it && ((it.mastery >= 0.8) || (it.ewma >= 0.8)) && it.attempts >= 1;
+      }).length;
 
       let statusBadgeHtml = '';
       let actionBtnHtml = '';
       if (gate.reason === 'need_formula_game_between_drills') {
-        statusBadgeHtml = '<span class="badge bg-warning text-dark fs-6">🔒 第 2 輪待解鎖：須先完成 1 局《公式過三關》</span>';
-        actionBtnHtml = '<button type="button" id="mpF100BannerGoGame" class="btn btn-sm btn-warning fw-bold text-dark">🎮 前往 A11 公式過三關解鎖二刷</button>';
+        const nextR = doneCnt + 1;
+        statusBadgeHtml = '<span class="badge bg-warning text-dark fs-6">🔒 第 ' + nextR + ' 輪待解鎖：須先完成 1 局《公式過三關》</span>';
+        actionBtnHtml = '<button type="button" id="mpF100BannerGoGame" class="btn btn-sm btn-warning fw-bold text-dark">🎮 前往 A11 公式過三關解鎖第 ' + nextR + ' 輪</button>';
       } else if (gate.reason === 'daily_limit_reached') {
-        statusBadgeHtml = '<span class="badge bg-success fs-6">🏆 今日 2 / 2 次挑戰已全部完成</span>';
+        statusBadgeHtml = '<span class="badge bg-success fs-6">🏆 今日 ' + doneCnt + ' / ' + maxCnt + ' 次挑戰已全部完成</span>';
         actionBtnHtml = '<button type="button" id="mpF100BannerGoGame" class="btn btn-sm btn-outline-primary fw-bold">🎮 前往 A11 數學遊戲館</button>';
       } else {
-        const nextRound = (gate.todayCount || 0) + 1;
-        statusBadgeHtml = nextRound === 2
-          ? '<span class="badge bg-success fs-6">🔓 遊戲間隔已完成 · 今日第 2 輪就緒</span>'
+        const nextRound = doneCnt + 1;
+        statusBadgeHtml = nextRound >= 2
+          ? '<span class="badge bg-success fs-6">🔓 遊戲間隔已完成 · 今日第 ' + nextRound + ' 輪就緒</span>'
           : '<span class="badge bg-success fs-6">✅ 今日第 1 輪就緒（每次 10 題）</span>';
         actionBtnHtml = '<button type="button" id="mpF100BannerStart" class="btn btn-sm btn-primary fw-bold">🚀 立即開始 1218 公式 100 挑戰</button>';
       }
 
-      const todayPillCls = (gate.todayCount || 0) >= 2
+      const todayPillCls = doneCnt >= maxCnt
         ? 'bg-success'
-        : ((gate.todayCount || 0) === 1 ? 'bg-warning text-dark' : 'bg-info text-dark');
+        : (doneCnt >= 1 ? 'bg-warning text-dark' : 'bg-info text-dark');
+      const extraBadgeHtml = extraCnt > 0
+        ? '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">✨ 已兌換 +' + extraCnt + ' 次額外機會</span>'
+        : '';
 
       banner.setAttribute('data-formula100-banner', '1');
       banner.innerHTML =
         '<div class="p-3 rounded-3 border border-primary-subtle bg-light">' +
         '  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">' +
         '    <div>' +
-        '      <div class="fw-bold text-primary">🎯 1218 公式 100 挑戰規則（5 維動態自適應 + 每日限 2 次 × 10 題 · 須間隔指定《公式過三關》遊戲）</div>' +
+        '      <div class="fw-bold text-primary">🎯 1218 公式 100 挑戰規則（5 維動態自適應 + 每日基本 2 次 × 10 題 · 每輪之間須間隔《公式過三關》遊戲）</div>' +
         '      <div class="small text-secondary mb-2">高一（文）4CD 通用公式與規律 100 題 · 已覆蓋 <strong>' + seenCount + ' / 100</strong> 題 · 熟練掌握 <strong>' + masteredCount + '</strong> 題（依答題流暢度、錯題權重與遺忘曲線動態出題）</div>' +
         '      <div class="d-flex flex-wrap align-items-center gap-2">' +
-        '        <span class="badge ' + todayPillCls + '">📊 今日公式刷題：' + (gate.todayCount || 0) + ' / ' + (gate.maxDaily || 2) + ' 次</span>' +
+        '        <span class="badge ' + todayPillCls + '">📊 今日公式刷題：' + doneCnt + ' / ' + maxCnt + ' 次</span>' +
+        '        ' + extraBadgeHtml +
         '        ' + statusBadgeHtml +
         '        ' + actionBtnHtml +
         '      </div>' +
@@ -249,7 +259,7 @@
 
     box.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">' +
-      '<div><span style="background:#2563eb;color:#fff;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700;">1218 公式 100 · 今日第 ' + activeState.roundNo + ' / 2 輪</span> ' +
+      '<div><span style="background:#2563eb;color:#fff;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700;">1218 公式 100 · 今日第 ' + activeState.roundNo + ' / ' + (activeState.maxRounds || 2) + ' 輪</span> ' +
       '<span style="background:#fef3c7;color:#92400e;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:600;">' + esc(q._adaptiveReason || '自適應推題') + '</span></div>' +
       '<div style="display:flex;align-items:center;gap:12px;font-size:13px;color:#475569;">' +
       '<span>用時 <strong id="mpF100Timer">0.0s</strong></span>' +
@@ -320,16 +330,19 @@
       ? '下次推題將自動加權強化：<strong>' + esc(summary.weakTags.join('、')) + '</strong>'
       : '本輪反應流暢且準確，下次將自動提高未覆蓋新公式的推題比例！';
 
-    const gateBlock = summary.needGameForRound2
+    const totalMax = summary.maxRounds || 2;
+    const nextRNo = summary.nextRoundNo || (summary.roundNo + 1);
+    const needNextGame = Boolean(summary.needGameForNextRound != null ? summary.needGameForNextRound : summary.needGameForRound2);
+    const gateBlock = needNextGame
       ? '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:14px;">' +
-        '<div style="font-weight:700;margin-bottom:6px;">🎮 今日已完成 1 / 2 次公式刷題！</div>' +
-        '<div style="margin-bottom:10px;">依規則不可連續兩次刷題，請先前往【A11 數學遊戲館】完成至少 1 局指定遊戲《' + esc(summary.requiredGameTitle) + '》，再回來解鎖今日第 2 次自適應刷題。</div>' +
-        '<button type="button" id="mpF100GoGame" style="padding:8px 16px;border-radius:10px;border:none;background:#f59e0b;color:#0f172a;font-weight:700;cursor:pointer;">🎮 前往 A11 過三關解鎖二刷</button></div>'
-      : '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:14px;font-weight:700;">🏆 今日 2 / 2 次公式自適應刷題已全部完成（累計覆蓋 ' + summary.seenCount + ' / 100 題）！</div>';
+        '<div style="font-weight:700;margin-bottom:6px;">🎮 今日已完成 ' + summary.roundNo + ' / ' + totalMax + ' 次公式刷題！</div>' +
+        '<div style="margin-bottom:10px;">依規則不可連續刷題，請先前往【A11 數學遊戲館】完成至少 1 局指定遊戲《' + esc(summary.requiredGameTitle) + '》，再回來解鎖今日第 ' + nextRNo + ' 次自適應刷題。</div>' +
+        '<button type="button" id="mpF100GoGame" style="padding:8px 16px;border-radius:10px;border:none;background:#f59e0b;color:#0f172a;font-weight:700;cursor:pointer;">🎮 前往 A11 過三關解鎖第 ' + nextRNo + ' 輪</button></div>'
+      : '<div style="margin-top:14px;padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:14px;font-weight:700;">🏆 今日 ' + summary.roundNo + ' / ' + totalMax + ' 次公式自適應刷題已全部完成（累計覆蓋 ' + summary.seenCount + ' / 100 題）！</div>';
 
     box.innerHTML =
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-      '<h4 style="margin:0;font-weight:700;color:#1d4ed8;">🧠 1218 公式 100 挑戰 · 5 維評估報告（第 ' + summary.roundNo + ' / 2 輪）</h4>' +
+      '<h4 style="margin:0;font-weight:700;color:#1d4ed8;">🧠 1218 公式 100 挑戰 · 5 維評估報告（第 ' + summary.roundNo + ' / ' + totalMax + ' 輪）</h4>' +
       '<button type="button" id="mpF100Done" style="padding:6px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;cursor:pointer;">關閉</button></div>' +
       '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;">' +
       '<div style="padding:12px;border-radius:12px;background:#eff6ff;"><div style="font-size:12px;color:#475569;">本輪得分</div><div style="font-size:22px;font-weight:700;color:#1d4ed8;">' + summary.correct + ' / ' + summary.total + '</div></div>' +
@@ -367,6 +380,7 @@
     activeState = {
       sid: sid,
       roundNo: batch.roundNo,
+      maxRounds: gate.maxRounds || 2,
       questions: batch.questions,
       idx: 0,
       chosenKey: null,
@@ -387,8 +401,197 @@
     }
   });
 
+
+  // =========================================================================
+  // A13 Points Mall Item: 1218 公式 100 題額外刷題機會 +1 次（僅限 4C/4D 班）
+  // - 上架 5 件、每日補貨 +1 件（上限 10 件）、初始基準價 50 積分、24 小時自助待用券
+  // - 僅限 4C、4D 班學生兌換與啟用，其他班級無法兌換
+  // =========================================================================
+  const EXTRA_ITEM_ID = 'formula100_extra_round';
+  const EXTRA_ITEM_LAUNCH_DATE = '2026-12-18';
+  const EXTRA_ITEM_ALLOWED_CLASSES = ['4C', '4D'];
+  let mallGridObserver = null;
+  let mallDecorating = false;
+
+  function isFormula100MallAllowedForSid(item, sid) {
+    if (!item || !Array.isArray(item.allowedClasses) || !item.allowedClasses.length) return true;
+    const raw = String(sid || '').trim().toUpperCase();
+    const sep = raw.lastIndexOf('_');
+    const cid = sep > 0 ? raw.slice(0, sep) : raw;
+    if (!cid) return false;
+    return item.allowedClasses.some(function (c) {
+      return String(c || '').trim().toUpperCase() === cid;
+    });
+  }
+
+  function decorateFormula100MallCard() {
+    if (mallDecorating || typeof document === 'undefined') return;
+    const grid = document.getElementById('pointsMallGrid');
+    if (!grid) return;
+    const btn = grid.querySelector('button[onclick*="formula100_extra_round"]');
+    if (!btn) return;
+    mallDecorating = true;
+    try {
+      const sid = getCurrentSid();
+      const allowed = isFormula100MallAllowedForSid({ allowedClasses: EXTRA_ITEM_ALLOWED_CLASSES }, sid);
+      const card = btn.closest('.border.rounded') || btn.parentElement;
+      if (card) {
+        const titleEl = card.querySelector('.fw-bold.small');
+        if (titleEl && !titleEl.querySelector('[data-f100-class-badge="1"]')) {
+          const badge = document.createElement('span');
+          badge.setAttribute('data-f100-class-badge', '1');
+          badge.className = allowed
+            ? 'badge bg-primary-subtle text-primary border border-primary-subtle ms-1'
+            : 'badge bg-secondary-subtle text-secondary border ms-1';
+          badge.textContent = allowed ? '🎓 僅限 4C/4D 班' : '🔒 僅限 4C/4D 班';
+          titleEl.appendChild(badge);
+        }
+        if (!allowed) {
+          card.style.opacity = '0.72';
+          card.style.background = '#f8fafc';
+        }
+      }
+      if (!allowed) {
+        btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+        btn.className = 'btn btn-sm btn-outline-secondary w-100 mt-2 fw-bold';
+        btn.textContent = '🔒 僅限 4C/4D 班兌換';
+        btn.style.cursor = 'not-allowed';
+      }
+    } finally {
+      if (mallGridObserver) {
+        try { mallGridObserver.takeRecords(); } catch (_) {}
+      }
+      mallDecorating = false;
+    }
+  }
+
+  function installFormula100MallItem() {
+    const b = window.MathCoreBonus;
+    if (!b || !b.PointsMall || !Array.isArray(b.PointsMall.CATALOG)) return false;
+    const PM = b.PointsMall;
+
+    if (typeof PM.isItemAllowedForSid !== 'function') {
+      PM.isItemAllowedForSid = isFormula100MallAllowedForSid;
+    }
+
+    if (!PM.CATALOG.some(function (it) { return it && it.id === EXTRA_ITEM_ID; })) {
+      const extraDef = {
+        id: EXTRA_ITEM_ID,
+        title: '1218 公式 100 題額外刷題機會 +1 次',
+        desc: '增加今日 1 次「1218 公式 100 題」刷題機會（須以《高一文組公式過三關》遊戲間隔；僅限 4C、4D 班兌換）；兌換後須於 24 小時內手動點擊使用生效',
+        targetType: EXTRA_ITEM_ID,
+        basePrice: 50,
+        initialStock: 5,
+        dailyRestock: 1,
+        maxStock: 10,
+        launchDate: EXTRA_ITEM_LAUNCH_DATE,
+        allowedClasses: EXTRA_ITEM_ALLOWED_CLASSES.slice(),
+        selfUse24h: true,
+        btnClass: 'btn-outline-primary',
+        icon: '🧮',
+        meta: {
+          extraRounds: 1,
+          deferActivation: true,
+          title: '兌換 1218 公式 100 題額外刷題機會 +1 次',
+        },
+      };
+      const stIdx = PM.CATALOG.findIndex(function (it) { return it && it.id === 'stationery_gift'; });
+      if (stIdx >= 0) PM.CATALOG.splice(stIdx, 0, extraDef);
+      else PM.CATALOG.push(extraDef);
+    }
+
+    if (!PM.__f100ClassRedeemWrapped && typeof PM.redeemItem === 'function') {
+      PM.__f100ClassRedeemWrapped = true;
+      const origRedeem = PM.redeemItem.bind(PM);
+      PM.redeemItem = function (sid, itemId, nowTs) {
+        const def = PM.CATALOG.find(function (it) { return it && it.id === itemId; });
+        if (def && !PM.isItemAllowedForSid(def, sid)) {
+          const clsLabel = Array.isArray(def.allowedClasses) ? def.allowedClasses.join('、') : '4C、4D';
+          return {
+            ok: false,
+            classRestricted: true,
+            error: '🔒 「' + def.title + '」僅限 ' + clsLabel + ' 班學生兌換，其他班級無法兌換。',
+          };
+        }
+        return origRedeem(sid, itemId, nowTs);
+      };
+    }
+
+    if (!PM.__f100SyncLaunchWrapped && typeof PM.syncRemoteInventory === 'function') {
+      PM.__f100SyncLaunchWrapped = true;
+      const origSync = PM.syncRemoteInventory.bind(PM);
+      PM.syncRemoteInventory = function (nowTs) {
+        return Promise.resolve(origSync(nowTs)).then(function () {
+          const fetchP = (b.GameBridge && typeof b.GameBridge._fetchSheetRows === 'function')
+            ? b.GameBridge._fetchSheetRows().catch(function () { return []; })
+            : Promise.resolve([]);
+          return fetchP.then(function (rows) {
+            try {
+              const today = b.getMacauDateParts ? b.getMacauDateParts(nowTs).dateStr : EXTRA_ITEM_LAUNCH_DATE;
+              const startD = EXTRA_ITEM_LAUNCH_DATE <= today ? EXTRA_ITEM_LAUNCH_DATE : today;
+              const days = typeof PM._daysBetween === 'function' ? PM._daysBetween(startD, today) : 0;
+              const startMs = Date.parse(startD + 'T00:00:00Z');
+              const countsByDate = {};
+              let totalRedeems = 0;
+              (Array.isArray(rows) ? rows : []).forEach(function (r) {
+                const did = String((r && r.dateID) || '');
+                if (did.indexOf('MALL_REDEEM|' + EXTRA_ITEM_ID + '|') !== 0) return;
+                const dm = did.match(/\|D:(\d{4}-\d{2}-\d{2})/);
+                const dStr = dm ? dm[1] : startD;
+                countsByDate[dStr] = (countsByDate[dStr] || 0) + 1;
+                totalRedeems++;
+              });
+              const def = PM.CATALOG.find(function (it) { return it && it.id === EXTRA_ITEM_ID; });
+              if (def && typeof localStorage !== 'undefined') {
+                let stock = def.initialStock;
+                for (let d = 0; d <= days; d++) {
+                  const dayStr = new Date(startMs + d * 86400000).toISOString().slice(0, 10);
+                  if (d > 0) stock = Math.min(def.maxStock, stock + def.dailyRestock);
+                  stock = Math.max(0, stock - (countsByDate[dayStr] || 0));
+                }
+                const rawInv = localStorage.getItem(PM.INVENTORY_KEY);
+                const inv = rawInv ? JSON.parse(rawInv) : { lastRestockDate: today, items: {} };
+                inv.items = inv.items || {};
+                inv.items[EXTRA_ITEM_ID] = { stock: stock, redeemedCount: totalRedeems };
+                localStorage.setItem(PM.INVENTORY_KEY, JSON.stringify(inv));
+              }
+            } catch (e) {}
+            return PM.getCatalogWithPricing(nowTs);
+          });
+        });
+      };
+    }
+
+    if (typeof document !== 'undefined') {
+      if (!document.__mpF100MallClickGuard) {
+        document.__mpF100MallClickGuard = true;
+        document.addEventListener('click', function (ev) {
+          const btn = ev.target && ev.target.closest ? ev.target.closest('button[onclick*="formula100_extra_round"]') : null;
+          if (!btn) return;
+          const sid = getCurrentSid();
+          if (!isFormula100MallAllowedForSid({ allowedClasses: EXTRA_ITEM_ALLOWED_CLASSES }, sid)) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            alert('🔒 「1218 公式 100 題額外刷題機會 +1 次」僅限 4C、4D 班學生兌換，其他班級無法兌換。');
+          }
+        }, true);
+      }
+      const grid = document.getElementById('pointsMallGrid');
+      if (grid && !mallGridObserver && typeof MutationObserver !== 'undefined') {
+        mallGridObserver = new MutationObserver(function () {
+          if (!mallDecorating) decorateFormula100MallCard();
+        });
+        mallGridObserver.observe(grid, { childList: true, subtree: true });
+      }
+      decorateFormula100MallCard();
+    }
+    return true;
+  }
+
   function installHook() {
     ensureRegistryEntries();
+    installFormula100MallItem();
     installBannerObserver();
     if (!window.AppUI || typeof window.AppUI.startQuizFromBtn !== 'function' || window.AppUI._formula100Hooked) return false;
     const origStart = window.AppUI.startQuizFromBtn;
@@ -443,6 +646,10 @@
 
     return true;
   }
+
+  window.MathFormula100Addon = {
+    refreshBanner: renderFormula100SelectorBanner,
+  };
 
   if (!installHook()) {
     let tries = 0;
