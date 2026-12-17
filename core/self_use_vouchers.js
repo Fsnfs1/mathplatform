@@ -1,9 +1,9 @@
 /**
  * core/self_use_vouchers.js
- * A13 Self-Use 24-Hour Vouchers Add-on (quiz_bonus / game_time / drill_1204_time)
+ * A13 Self-Use 24-Hour Vouchers Add-on (quiz_bonus / game_time / drill_1204_time / formula100_extra_round)
  *
  * Behavior:
- *  - Redeeming quiz_bonus, game_time, or drill_1204_time deducts points & stock immediately,
+ *  - Redeeming quiz_bonus, game_time, drill_1204_time, or formula100_extra_round deducts points & stock immediately,
  *    but does NOT activate the bonus/playtime yet. Instead it issues a 24-hour self-use voucher.
  *  - Within 24 hours, clicking "⚡ 立即使用" opens a confirmation modal asking whether to use it;
  *    only after confirming does the effect activate immediately and get marked as "已使用（已生效）".
@@ -27,6 +27,7 @@
     quiz_bonus: true,
     game_time: true,
     drill_1204_time: true,
+    formula100_extra_round: true,
   };
 
   function getConfig() {
@@ -158,6 +159,7 @@
     if (itemId === 'quiz_bonus') return 'QB';
     if (itemId === 'game_time') return 'GT';
     if (itemId === 'drill_1204_time') return 'DT';
+    if (itemId === 'formula100_extra_round') return 'F1';
     return 'SU';
   }
 
@@ -270,6 +272,28 @@
       const addMin = Number((meta && meta.minutes) || 10);
       b.Drill1204TimeBridge.addRedeemedMinutes(sid, addMin);
       effectText = '今日 1204 刷題時長已增加 +' + addMin + ' 分鐘';
+    } else if (itemId === 'formula100_extra_round') {
+      const def = getItemDef(itemId);
+      if (def && b.PointsMall && typeof b.PointsMall.isItemAllowedForSid === 'function' && !b.PointsMall.isItemAllowedForSid(def, sid)) {
+        return { ok: false, error: '此商品僅限 4C、4D 班學生使用，其他班級無法啟用。' };
+      }
+      const addRounds = Math.max(1, Number((meta && meta.extraRounds) || 1));
+      if (root && root.MathAdaptiveFormula100 && typeof root.MathAdaptiveFormula100.addExtraRounds === 'function') {
+        root.MathAdaptiveFormula100.addExtraRounds(sid, addRounds, code, nowTs);
+      } else {
+        const pKey = 'MP_V2_FORMULA100_PROFILE_' + (sid || 'GUEST');
+        const prof = getLocalJson(pKey, { roundCounter: 0, qStats: {}, tagStats: {}, daily: {}, history: [] });
+        prof.daily = prof.daily || {};
+        const rec = prof.daily[today] || { roundsCompleted: 0, extraRounds: 0, appliedVoucherCodes: [], round1DoneAt: null, lastRoundDoneAt: null, gameClearedAt: null };
+        rec.appliedVoucherCodes = Array.isArray(rec.appliedVoucherCodes) ? rec.appliedVoucherCodes : [];
+        if (rec.appliedVoucherCodes.indexOf(code) === -1) {
+          rec.extraRounds = Math.max(0, Number(rec.extraRounds || 0)) + addRounds;
+          rec.appliedVoucherCodes.push(code);
+        }
+        prof.daily[today] = rec;
+        setLocalJson(pKey, prof);
+      }
+      effectText = '今日「1218 公式 100 題」刷題機會已增加 +' + addRounds + ' 次（仍須以《公式過三關》遊戲間隔後解鎖）';
     } else if (itemId === 'quiz_bonus') {
       const bonusPts = Number((meta && meta.bonusPoints) || 1);
       const alreadyHasAct = (ledger.entries || []).some(function (e) {
@@ -376,7 +400,7 @@
       b.PointsLedger.redeemPoints = function (sid, targetType, cost, meta) {
         const isDeferred = Boolean(
           meta && meta.deferActivation &&
-          (targetType === 'quiz_bonus' || targetType === 'game_time' || targetType === 'drill_1204_time')
+          (targetType === 'quiz_bonus' || targetType === 'game_time' || targetType === 'drill_1204_time' || targetType === 'formula100_extra_round')
         );
         if (!isDeferred) {
           return origRedeemPts(sid, targetType, cost, meta);
@@ -464,11 +488,19 @@
       if (!sess) return;
       const curSid = String(sess.classID).toUpperCase() + '_' + String(sess.studentID);
       const map = getVoucherMap();
+      const todayStr = getMacauDateStr(Date.now());
       Object.keys(map).forEach(function (k) {
         const mv = map[k];
-        if (mv && mv.sid === curSid && mv.status === 'verified' && mv.itemId === 'quiz_bonus') {
+        if (!mv || mv.sid !== curSid || mv.status !== 'verified') return;
+        if (mv.itemId === 'quiz_bonus') {
           const def = getItemDef(mv.itemId);
           activateSelfUseVoucher(curSid, mv.itemId, mv.voucherCode, def ? def.meta : {});
+        } else if (mv.itemId === 'formula100_extra_round') {
+          const vDay = getMacauDateStr(mv.verifiedAt || mv.ts || 0);
+          if (vDay === todayStr) {
+            const def = getItemDef(mv.itemId);
+            activateSelfUseVoucher(curSid, mv.itemId, mv.voucherCode, def ? def.meta : {});
+          }
         }
       });
     } catch (e) {}
@@ -534,6 +566,7 @@
     if (v.itemId === 'quiz_bonus') effectDesc = '1204 / 隨堂小測立即 +1 分（受 60 分封頂限制）';
     else if (v.itemId === 'game_time') effectDesc = '今日 A11 數學遊戲館可遊玩時長立即 +10 分鐘';
     else if (v.itemId === 'drill_1204_time') effectDesc = '今日 1204 刷題時長立即 +10 分鐘';
+    else if (v.itemId === 'formula100_extra_round') effectDesc = '今日「1218 公式 100 題」刷題機會立即 +1 次（仍須以《公式過三關》遊戲間隔）';
     if (itemBox) {
       itemBox.innerHTML =
         '<div class="fw-bold mb-1">' + esc(v.icon || '🎫') + ' ' + esc(v.itemTitle || '積分待用券') + '</div>' +
@@ -564,6 +597,9 @@
     try {
       if (root && root.AppUI && typeof root.AppUI.refreshTopBadges === 'function') {
         root.AppUI.refreshTopBadges();
+      }
+      if (root && root.MathFormula100Addon && typeof root.MathFormula100Addon.refreshBanner === 'function') {
+        root.MathFormula100Addon.refreshBanner();
       }
     } catch (e) {}
     alert('✅ 已確認使用並立即生效！\n商品：' + res.voucher.itemTitle + '\n效果：' + (res.effectText || '已生效') + '\n狀態：已標記為「已使用」並同步至雲端。');
