@@ -467,3 +467,194 @@
     resetForTest: resetForTest,
   };
 });
+
+/* === MathPlatform Module Gate (A2 / A3 / A4) === */
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (window.__MP_MODULE_GATE_INSTALLED__) return;
+  window.__MP_MODULE_GATE_INSTALLED__ = true;
+
+  var A4_EXAM_DISABLED = true;
+
+  function injectGateStyles() {
+    if (document.getElementById('mp-module-gate-style')) return;
+    var style = document.createElement('style');
+    style.id = 'mp-module-gate-style';
+    style.textContent =
+      '.hub-card.is-disabled{opacity:.62;cursor:not-allowed;background:#f8fafc;border-color:#cbd5e1;}' +
+      '.hub-card.is-disabled:hover{transform:none;box-shadow:none;border-color:#cbd5e1;}' +
+      '.mp-mod-badge{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;}' +
+      '.mp-mod-badge.closed{background:#fee2e2;color:#b91c1c;}' +
+      '.mp-mod-badge.network-off{background:#fef3c7;color:#92400e;}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function isOfflinePassSession() {
+    try {
+      if (window.MathCoreAuth && typeof window.MathCoreAuth.getSession === 'function') {
+        var s1 = window.MathCoreAuth.getSession();
+        if (s1 && s1.isOfflinePass) return true;
+      }
+    } catch (_) {}
+    try {
+      if (window.MathCoreStorage && typeof window.MathCoreStorage.getItem === 'function') {
+        var s2 = window.MathCoreStorage.getItem('MP_V2_SESSION', null);
+        if (s2 && s2.isOfflinePass) return true;
+      }
+    } catch (_) {}
+    try {
+      var raw = window.localStorage && window.localStorage.getItem('MP_V2_SESSION');
+      if (raw) {
+        var s3 = JSON.parse(raw);
+        if (s3 && s3.isOfflinePass) return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function getAccessState() {
+    var netState = (window.MathCoreNetwatch && typeof window.MathCoreNetwatch.getState === 'function')
+      ? window.MathCoreNetwatch.getState()
+      : { status: 'GREEN', region: 'online_macau', isMacau: true };
+    var offlinePass = isOfflinePassSession();
+    var nonMacauNet =
+      netState.status === 'YELLOW' ||
+      netState.status === 'RED' ||
+      netState.region === 'restricted_mainland' ||
+      netState.region === 'offline' ||
+      netState.isMacau === false;
+    var macauOnline = !offlinePass && !nonMacauNet;
+
+    return {
+      macauOnline: macauOnline,
+      offlinePass: offlinePass,
+      nonMacauNet: nonMacauNet,
+      a2Closed: macauOnline,
+      a2Reason: '目前處於澳門網絡，A2 純本地離線練習已關閉，請使用 A3 聯網自適應刷題。',
+      a3Closed: offlinePass || nonMacauNet,
+      a3Reason: offlinePass
+        ? '目前使用臨時非對稱加密金鑰（大陸／離線通行證）登入，A3 聯網自適應刷題已關閉，請改用 A2 純本地離線練習。'
+        : '目前無法連接澳門網絡（受限／離線狀態），A3 聯網自適應刷題已關閉，請改用 A2 純本地離線練習。',
+      a4Closed: A4_EXAM_DISABLED,
+      a4Reason: 'A4 限時測驗／考試模塊目前已關閉，暫不開放作答。'
+    };
+  }
+
+  function notifyClosed(msg) {
+    if (window.MathCoreUI && typeof window.MathCoreUI.showToast === 'function') {
+      try { window.MathCoreUI.showToast(msg, 'warning'); return; } catch (_) {}
+    }
+    try { window.alert(msg); } catch (_) {}
+  }
+
+  function ensureCardBadge(card, badgeClass, text, closed, reason) {
+    card.classList.toggle('is-disabled', closed);
+    card.setAttribute('aria-disabled', closed ? 'true' : 'false');
+    card.title = closed ? reason : '';
+    var badge = card.querySelector('.mp-mod-badge');
+    if (closed) {
+      if (!badge) {
+        badge = document.createElement('div');
+        card.appendChild(badge);
+      }
+      badge.className = 'mp-mod-badge ' + badgeClass;
+      badge.textContent = text;
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+
+  function updateSelectorBtn(btn, closed, normalText, closedText, reason) {
+    btn.disabled = closed;
+    btn.setAttribute('aria-disabled', closed ? 'true' : 'false');
+    btn.title = closed ? reason : '';
+    btn.textContent = closed ? closedText : normalText;
+  }
+
+  function applyUI() {
+    if (!document.body) return;
+    injectGateStyles();
+    var access = getAccessState();
+
+    document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'practice\')"]').forEach(function (card) {
+      ensureCardBadge(card, 'network-off', '🔒 澳門網絡已關閉（受限網絡專用）', access.a2Closed, access.a2Reason);
+    });
+    document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'drill\')"]').forEach(function (card) {
+      var label = access.offlinePass ? '🔒 臨時金鑰登入已關閉' : '🔒 非澳門網絡已關閉';
+      ensureCardBadge(card, 'network-off', label, access.a3Closed, access.a3Reason);
+    });
+    document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'exam\')"]').forEach(function (card) {
+      ensureCardBadge(card, 'closed', '🔒 已關閉（暫停開放）', access.a4Closed, access.a4Reason);
+    });
+
+    document.querySelectorAll('.btn-group button[onclick*="openPracticeSelector(\'practice\')"]').forEach(function (btn) {
+      updateSelectorBtn(btn, access.a2Closed, '📴 離線練習', '🔒 離線練習（已關閉）', access.a2Reason);
+    });
+    document.querySelectorAll('.btn-group button[onclick*="openPracticeSelector(\'drill\')"]').forEach(function (btn) {
+      updateSelectorBtn(btn, access.a3Closed, '🚀 聯網自適應', '🔒 聯網自適應（已關閉）', access.a3Reason);
+    });
+    document.querySelectorAll('.btn-group button[onclick*="openPracticeSelector(\'exam\')"]').forEach(function (btn) {
+      updateSelectorBtn(btn, access.a4Closed, '🛡️ 限時測驗', '🔒 限時測驗（已關閉）', access.a4Reason);
+    });
+  }
+
+  function wrapAppUI() {
+    if (!window.AppUI) return;
+    if (typeof window.AppUI.openPracticeSelector === 'function' && !window.AppUI.openPracticeSelector.__mpGateWrapped) {
+      var origOpen = window.AppUI.openPracticeSelector;
+      var wrappedOpen = function (mode) {
+        applyUI();
+        var access = getAccessState();
+        if (mode === 'exam' && access.a4Closed) { notifyClosed(access.a4Reason); return; }
+        if (mode === 'practice' && access.a2Closed) { notifyClosed(access.a2Reason); return; }
+        if (mode === 'drill' && access.a3Closed) { notifyClosed(access.a3Reason); return; }
+        return origOpen.apply(this, arguments);
+      };
+      wrappedOpen.__mpGateWrapped = true;
+      window.AppUI.openPracticeSelector = wrappedOpen;
+    }
+
+    if (typeof window.AppUI.resumeSavedQuiz === 'function' && !window.AppUI.resumeSavedQuiz.__mpGateWrapped) {
+      var origResume = window.AppUI.resumeSavedQuiz;
+      var wrappedResume = function () {
+        try {
+          var saved = (window.MathCoreStorage && typeof window.MathCoreStorage.loadActiveQuizState === 'function')
+            ? window.MathCoreStorage.loadActiveQuizState()
+            : null;
+          if (saved) {
+            var m = saved.mode || (String(saved.examId || '').match(/^(practice|drill|exam)_/) || [])[1] || '';
+            var access = getAccessState();
+            if (m === 'exam' && access.a4Closed) { notifyClosed(access.a4Reason); return; }
+            if (m === 'practice' && access.a2Closed) { notifyClosed(access.a2Reason); return; }
+            if (m === 'drill' && access.a3Closed) { notifyClosed(access.a3Reason); return; }
+          }
+        } catch (_) {}
+        return origResume.apply(this, arguments);
+      };
+      wrappedResume.__mpGateWrapped = true;
+      window.AppUI.resumeSavedQuiz = wrappedResume;
+    }
+  }
+
+  function boot() {
+    wrapAppUI();
+    applyUI();
+    if (window.MathCoreNetwatch && typeof window.MathCoreNetwatch.onChange === 'function') {
+      window.MathCoreNetwatch.onChange(function () { applyUI(); });
+    }
+    window.addEventListener('storage', applyUI);
+    window.addEventListener('online', applyUI);
+    window.addEventListener('offline', applyUI);
+    setInterval(function () {
+      wrapAppUI();
+      applyUI();
+    }, 1000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
