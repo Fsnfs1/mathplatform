@@ -1,14 +1,10 @@
 /**
  * core/gas_router.js
- * Lightweight GAS Snapshot+Delta Route Dispatcher & Per-Route Cache (20s TTL).
- * Automatically routes high-school (`ann29`) sheet reads to fine-grained GAS endpoints:
- * - PointsLedger.syncRemoteBalance / PointsMall.syncRemoteInventory -> ?action=ann29_mall
- * - GameBridge / Drill1204TimeBridge / Bonus1204Tracker per-student -> ?action=ann29_student&classID=...&studentID=...
- * - GameBridge.syncRemoteBoard                                      -> ?action=ann29_board&prefix=GAME
- * - MathCoreAdaptive1204.syncRemoteLeaderboards                     -> ?action=ann29_board&prefix=DRILL1204
- * - VoucherA13.syncRemoteVouchers                                   -> ?action=ann29_vouchers
- * - PersistenceModule.syncAllProfilesFromSheet                      -> ?action=ann29_profiles
- * - PersistenceModule.fetchStudentFromSheet                         -> ?action=ann29_profiles&classID=...&studentID=...
+ * Lightweight GAS Snapshot+Delta Route Dispatcher, iOS Safari Fetch/XHR Hardening,
+ * & Per-Route Cache (20s TTL).
+ * Handles frozen `MathCoreBonus.GameBridge` cleanly by intercepting `window.fetch`
+ * directly with CORS-safe headers (`credentials:'omit'`, no `cache:'no-store'`),
+ * 18s timeout, automatic `XMLHttpRequest` fallback, and live A13 status diagnostics.
  */
 (function (root) {
   'use strict';
@@ -16,7 +12,15 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217f';
+  var ROUTER_VERSION = '20261217g';
+  var CACHE_TTL_MS = 20000;
+  var _routeCache = {};
+  var _activeRouteQs = '';
+  var _unwrapRowsForNextFetch = false;
+  var _bonusHooked = false;
+  var _adaptiveHooked = false;
+  var _vouchersHooked = false;
+  var _persistenceHooked = false;
   var _lastGasError = '';
 
   function ensureVersionBadge() {
@@ -98,11 +102,6 @@
     } catch (e) {}
   }
 
-  var CACHE_TTL_MS = 20000;
-  var _routeCache = {};
-  var _activeRouteQs = '';
-  var _unwrapRowsForNextFetch = false;
-
   function getGasReaderUrl() {
     var cfg = root.MathCoreConfig;
     if (cfg && cfg.endpoints && cfg.endpoints.gasSheetReaderUrl) {
@@ -151,7 +150,7 @@
     if (init && typeof init === 'object') {
       for (var k in init) {
         if (Object.prototype.hasOwnProperty.call(init, k)) {
-          if (k === 'cache' || k === 'credentials') continue;
+          if (k === 'cache' || k === 'credentials' || k === 'signal') continue;
           out[k] = init[k];
         }
       }
@@ -171,51 +170,167 @@
     return m === 'GET';
   }
 
+  function xhrGetJson(url) {
+    return new Promise(function (resolve, reject) {
+      if (typeof XMLHttpRequest === 'undefined') return reject(new Error('NO_XHR'));
+      try {
+        var xhr = new XMLHttpRequest();
+        xhr.open('GET', url, true);
+        xhr.withCredentials = false;
+        xhr.timeout = 18000;
+        xhr.onload = function () {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            var rawText = xhr.responseText || '[]';
+            try {
+              var parsed = JSON.parse(rawText);
+              resolve({ data: parsed, rawText: rawText, status: xhr.status });
+            } catch (e) {
+              reject(new Error('XHR_JSON_ERR'));
+            }
+          } else {
+            reject(new Error('XHR_HTTP_' + xhr.status));
+          }
+        };
+        xhr.onerror = function () { reject(new Error('XHR_ERR')); };
+        xhr.ontimeout = function () { reject(new Error('XHR_TIMEOUT')); };
+        xhr.send();
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function makeFakeResponse(data, rawText, status, shouldUnwrap) {
+    var payload = data;
+    if (shouldUnwrap) {
+      if (Array.isArray(data)) payload = data;
+      else if (data && Array.isArray(data.rows)) payload = data.rows;
+      else if (data && Array.isArray(data.data)) payload = data.data;
+    }
+    return {
+      ok: true,
+      status: status || 200,
+      json: function () { return Promise.resolve(payload); },
+      text: function () { return Promise.resolve(rawText || JSON.stringify(payload)); },
+      clone: function () { return makeFakeResponse(data, rawText, status, shouldUnwrap); }
+    };
+  }
+
   function installFetchInterceptor() {
     if (typeof root.fetch !== 'function' || root.fetch.__mpGasRouterWrapped) return;
     var origFetch = root.fetch.bind(root);
+
     var wrappedFetch = function (input, init) {
       var gasUrl = getGasReaderUrl();
       var routeQs = _activeRouteQs;
       var shouldUnwrap = _unwrapRowsForNextFetch;
+
       if (isGasGetRequest(input, init)) {
+        var isSheetReader = !!(gasUrl && input.indexOf(gasUrl) === 0);
         var targetUrl = input;
-        if (gasUrl && routeQs && input.indexOf(gasUrl) === 0 && input.indexOf('action=') === -1) {
+        if (isSheetReader && routeQs && input.indexOf('action=') === -1) {
           targetUrl = appendQs(targetUrl, routeQs);
         }
-        if (targetUrl.indexOf('_t=') === -1) {
-          targetUrl = appendQs(targetUrl, '_t=' + Date.now());
-        }
-        var safeInit = sanitizeGasFetchInit(init);
-        var p = origFetch(targetUrl, safeInit);
-        if (shouldUnwrap) {
-          return p.then(function (resp) {
-            if (!resp || typeof resp.json !== 'function') return resp;
-            var origJson = resp.json.bind(resp);
-            return new Proxy(resp, {
-              get: function (target, prop) {
-                if (prop === 'json') {
-                  return function () {
-                    return origJson().then(function (data) {
-                      if (Array.isArray(data)) return data;
-                      if (data && Array.isArray(data.rows)) return data.rows;
-                      if (data && Array.isArray(data.data)) return data.data;
-                      return data;
-                    });
-                  };
-                }
-                var val = target[prop];
-                return typeof val === 'function' ? val.bind(target) : val;
-              }
+
+        // Per-route cache for sheet reader requests (20s TTL, never caches failures/empty)
+        var cacheKey = '';
+        if (isSheetReader) {
+          var qIdx = targetUrl.indexOf('?');
+          cacheKey = (qIdx >= 0 ? targetUrl.slice(qIdx + 1) : '__ALL__').replace(/(&|^)_t=\d+/g, '');
+          var hit = _routeCache[cacheKey];
+          if (hit && hit.p && Date.now() - hit.ts < CACHE_TTL_MS) {
+            return hit.p.then(function (resObj) {
+              return makeFakeResponse(resObj.data, resObj.rawText, resObj.status, shouldUnwrap);
             });
-          });
+          }
+          setVersionBadge('loading', '同步中...');
         }
-        return p;
+
+        var finalUrl = targetUrl.indexOf('_t=') === -1 ? appendQs(targetUrl, '_t=' + Date.now()) : targetUrl;
+        var safeInit = sanitizeGasFetchInit(init);
+
+        var runFetchWithFallback = function () {
+          var opts = {};
+          for (var k in safeInit) {
+            if (Object.prototype.hasOwnProperty.call(safeInit, k)) opts[k] = safeInit[k];
+          }
+          var timer = null;
+          if (typeof AbortController === 'function') {
+            var ctrl = new AbortController();
+            opts.signal = ctrl.signal;
+            timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 18000);
+          }
+          return origFetch(finalUrl, opts)
+            .then(function (resp) {
+              if (timer) clearTimeout(timer);
+              if (!resp || !resp.ok) throw new Error('HTTP_' + (resp ? resp.status : 0));
+              return resp.text().then(function (rawText) {
+                var parsed;
+                try { parsed = JSON.parse(rawText || '[]'); }
+                catch (e) { throw new Error('JSON_PARSE_ERR'); }
+                return { data: parsed, rawText: rawText, status: resp.status };
+              });
+            })
+            .catch(function (fetchErr) {
+              if (timer) clearTimeout(timer);
+              var fMsg = (fetchErr && (fetchErr.message || String(fetchErr))) || 'FETCH_ERR';
+              return xhrGetJson(finalUrl).catch(function (xhrErr) {
+                var xMsg = (xhrErr && (xhrErr.message || String(xhrErr))) || 'XHR_ERR';
+                throw new Error('fetch=' + fMsg + ' | xhr=' + xMsg);
+              });
+            });
+        };
+
+        var sharedP = runFetchWithFallback()
+          .then(function (resObj) {
+            if (isSheetReader) {
+              var d = resObj.data;
+              var arr = Array.isArray(d) ? d : (d && (d.rows || d.data)) || [];
+              if (arr.length) {
+                updateGasDiagBanner(true, '✅ 已同步 ' + arr.length + ' 筆');
+              } else {
+                if (_routeCache[cacheKey] && _routeCache[cacheKey].p === sharedP) {
+                  delete _routeCache[cacheKey];
+                }
+                updateGasDiagBanner(false, 'EMPTY_ROWS (0筆, route=' + (cacheKey || 'all') + ')', finalUrl);
+              }
+            }
+            return resObj;
+          })
+          .catch(function (err) {
+            if (isSheetReader) {
+              if (_routeCache[cacheKey] && _routeCache[cacheKey].p === sharedP) {
+                delete _routeCache[cacheKey];
+              }
+              updateGasDiagBanner(false, (err && err.message) || String(err || 'NET_ERR'), finalUrl);
+            }
+            throw err;
+          });
+
+        if (isSheetReader && cacheKey) {
+          _routeCache[cacheKey] = { ts: Date.now(), p: sharedP };
+        }
+
+        return sharedP.then(function (resObj) {
+          return makeFakeResponse(resObj.data, resObj.rawText, resObj.status, shouldUnwrap);
+        });
       }
+
       return origFetch(input, init);
     };
+
     wrappedFetch.__mpGasRouterWrapped = true;
     root.fetch = wrappedFetch;
+  }
+
+  function clearBonusRowsCache() {
+    try {
+      var B = root.MathCoreBonus;
+      if (B && B.GameBridge && B.GameBridge._rowsCache) {
+        B.GameBridge._rowsCache.ts = 0;
+        B.GameBridge._rowsCache.p = null;
+      }
+    } catch (e) {}
   }
 
   function withRoute(qs, fn, ctx, args, unwrapRows) {
@@ -223,6 +338,9 @@
     var prevUnwrap = _unwrapRowsForNextFetch;
     _activeRouteQs = qs || '';
     _unwrapRowsForNextFetch = !!unwrapRows;
+    // Clear GameBridge's internal single-key _rowsCache so distinct routes
+    // (ann29_mall vs ann29_vouchers vs ann29_student) always use our per-route cache.
+    clearBonusRowsCache();
     try {
       return fn.apply(ctx, args);
     } finally {
@@ -233,164 +351,79 @@
 
   function hookBonusModule() {
     var B = root.MathCoreBonus;
-    if (!B || !B.GameBridge || B.GameBridge.__mpGasRouterHooked) return;
-    B.GameBridge.__mpGasRouterHooked = true;
+    if (!B || _bonusHooked) return;
+    _bonusHooked = true;
 
-    B.GameBridge._fetchSheetRows = function (params) {
-      var gasUrl = getGasReaderUrl();
-      if (!gasUrl || typeof root.fetch !== 'function') return Promise.resolve([]);
-      var qs = params ? buildQs(params) : _activeRouteQs;
-      var cacheKey = qs || '__ALL__';
-      var hit = _routeCache[cacheKey];
-      if (hit && hit.p && Date.now() - hit.ts < CACHE_TTL_MS) {
-        return hit.p;
+    try {
+      if (B.PointsLedger && typeof B.PointsLedger.syncRemoteBalance === 'function') {
+        var origBal = B.PointsLedger.syncRemoteBalance;
+        B.PointsLedger.syncRemoteBalance = function () {
+          return withRoute('action=ann29_mall', origBal, this, arguments, false);
+        };
       }
-      var fullUrl = appendQs(appendQs(gasUrl, qs), '_t=' + Date.now());
-      var xhrFallback = function (url) {
-        return new Promise(function (resolve, reject) {
-          if (typeof XMLHttpRequest === 'undefined') return reject(new Error('NO_XHR'));
-          try {
-            var xhr = new XMLHttpRequest();
-            xhr.open('GET', url, true);
-            xhr.withCredentials = false;
-            xhr.timeout = 18000;
-            xhr.onload = function () {
-              if (xhr.status >= 200 && xhr.status < 300) {
-                try { resolve(JSON.parse(xhr.responseText || '[]')); }
-                catch (e) { reject(e); }
-              } else {
-                reject(new Error('XHR_HTTP_' + xhr.status));
-              }
-            };
-            xhr.onerror = function () { reject(new Error('XHR_ERR')); };
-            xhr.ontimeout = function () { reject(new Error('XHR_TIMEOUT')); };
-            xhr.send();
-          } catch (e) {
-            reject(e);
-          }
-        });
-      };
-      var fetchWithTimeout = function (url) {
-        var opts = { method: 'GET', mode: 'cors', redirect: 'follow', credentials: 'omit' };
-        var timer = null;
-        if (typeof AbortController === 'function') {
-          var ctrl = new AbortController();
-          opts.signal = ctrl.signal;
-          timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 18000);
-        }
-        return root.fetch(url, opts)
-          .then(function (r) {
-            if (timer) clearTimeout(timer);
-            if (!r || !r.ok) throw new Error('HTTP_' + (r ? r.status : 0));
-            return r.json();
-          })
-          .catch(function (fetchErr) {
-            if (timer) clearTimeout(timer);
-            var fMsg = (fetchErr && (fetchErr.message || String(fetchErr))) || 'FETCH_ERR';
-            return xhrFallback(url).catch(function (xhrErr) {
-              var xMsg = (xhrErr && (xhrErr.message || String(xhrErr))) || 'XHR_ERR';
-              throw new Error('fetch=' + fMsg + ' | xhr=' + xMsg);
-            });
-          });
-      };
-      setVersionBadge('loading', '同步中...');
-      var p = fetchWithTimeout(fullUrl)
-        .then(function (json) {
-          var arr = Array.isArray(json) ? json : (json && (json.data || json.rows)) || [];
-          if (arr.length) {
-            updateGasDiagBanner(true, '✅ 已同步 ' + arr.length + ' 筆');
-          } else {
-            if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
-              delete _routeCache[cacheKey];
-            }
-            updateGasDiagBanner(false, 'EMPTY_ROWS (0筆, route=' + (qs || 'all') + ')', fullUrl);
-          }
-          return arr;
-        })
-        .catch(function (err) {
-          if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
-            delete _routeCache[cacheKey];
-          }
-          updateGasDiagBanner(false, (err && err.message) || String(err || 'NET_ERR'), fullUrl);
-          return [];
-        });
-      _routeCache[cacheKey] = { ts: Date.now(), p: p };
-      return p;
-    };
+    } catch (e) {}
 
-    if (B.PointsLedger && typeof B.PointsLedger.syncRemoteBalance === 'function') {
-      var origBal = B.PointsLedger.syncRemoteBalance;
-      B.PointsLedger.syncRemoteBalance = function () {
-        return withRoute('action=ann29_mall', origBal, this, arguments, false);
-      };
-    }
+    try {
+      if (B.PointsMall && typeof B.PointsMall.syncRemoteInventory === 'function') {
+        var origInv = B.PointsMall.syncRemoteInventory;
+        B.PointsMall.syncRemoteInventory = function () {
+          return withRoute('action=ann29_mall', origInv, this, arguments, false);
+        };
+      }
+    } catch (e) {}
 
-    if (B.PointsMall && typeof B.PointsMall.syncRemoteInventory === 'function') {
-      var origInv = B.PointsMall.syncRemoteInventory;
-      B.PointsMall.syncRemoteInventory = function () {
-        return withRoute('action=ann29_mall', origInv, this, arguments, false);
-      };
-    }
+    try {
+      if (B.Drill1204TimeBridge && typeof B.Drill1204TimeBridge.syncRemotePlaytime === 'function') {
+        var origDtime = B.Drill1204TimeBridge.syncRemotePlaytime;
+        B.Drill1204TimeBridge.syncRemotePlaytime = function (sid) {
+          var p = parseSid(sid);
+          var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
+          return withRoute(qs, origDtime, this, arguments, false);
+        };
+      }
+    } catch (e) {}
 
-    if (typeof B.GameBridge.syncRemoteBoard === 'function') {
-      var origBoard = B.GameBridge.syncRemoteBoard;
-      B.GameBridge.syncRemoteBoard = function () {
-        return withRoute('action=ann29_board&prefix=GAME', origBoard, this, arguments, false);
-      };
-    }
-
-    if (typeof B.GameBridge.syncRemotePlaytime === 'function') {
-      var origGtime = B.GameBridge.syncRemotePlaytime;
-      B.GameBridge.syncRemotePlaytime = function (sid) {
-        var p = parseSid(sid);
-        var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
-        return withRoute(qs, origGtime, this, arguments, false);
-      };
-    }
-
-    if (B.Drill1204TimeBridge && typeof B.Drill1204TimeBridge.syncRemotePlaytime === 'function') {
-      var origDtime = B.Drill1204TimeBridge.syncRemotePlaytime;
-      B.Drill1204TimeBridge.syncRemotePlaytime = function (sid) {
-        var p = parseSid(sid);
-        var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
-        return withRoute(qs, origDtime, this, arguments, false);
-      };
-    }
-
-    if (B.Bonus1204Tracker && typeof B.Bonus1204Tracker.syncRemoteBonus1204 === 'function') {
-      var origB1204 = B.Bonus1204Tracker.syncRemoteBonus1204;
-      B.Bonus1204Tracker.syncRemoteBonus1204 = function (sid) {
-        var p = parseSid(sid);
-        var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
-        return withRoute(qs, origB1204, this, arguments, false);
-      };
-    }
+    try {
+      if (B.Bonus1204Tracker && typeof B.Bonus1204Tracker.syncRemoteBonus1204 === 'function') {
+        var origB1204 = B.Bonus1204Tracker.syncRemoteBonus1204;
+        B.Bonus1204Tracker.syncRemoteBonus1204 = function (sid) {
+          var p = parseSid(sid);
+          var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
+          return withRoute(qs, origB1204, this, arguments, false);
+        };
+      }
+    } catch (e) {}
   }
 
   function hookAdaptive1204() {
     var A = root.MathCoreAdaptive1204;
-    if (!A || typeof A.syncRemoteLeaderboards !== 'function' || A.__mpGasRouterHooked) return;
-    A.__mpGasRouterHooked = true;
-    var origLb = A.syncRemoteLeaderboards;
-    A.syncRemoteLeaderboards = function () {
-      return withRoute('action=ann29_board&prefix=DRILL1204', origLb, this, arguments, false);
-    };
+    if (!A || typeof A.syncRemoteLeaderboards !== 'function' || _adaptiveHooked) return;
+    _adaptiveHooked = true;
+    try {
+      var origLb = A.syncRemoteLeaderboards;
+      A.syncRemoteLeaderboards = function () {
+        return withRoute('action=ann29_board&prefix=DRILL1204', origLb, this, arguments, false);
+      };
+    } catch (e) {}
   }
 
   function hookVouchers() {
     var V = root.VoucherA13;
-    if (!V || typeof V.syncRemoteVouchers !== 'function' || V.__mpGasRouterHooked) return;
-    V.__mpGasRouterHooked = true;
-    var origV = V.syncRemoteVouchers;
-    V.syncRemoteVouchers = function () {
-      return withRoute('action=ann29_vouchers', origV, this, arguments, false);
-    };
+    if (!V || typeof V.syncRemoteVouchers !== 'function' || _vouchersHooked) return;
+    _vouchersHooked = true;
+    try {
+      var origV = V.syncRemoteVouchers;
+      V.syncRemoteVouchers = function () {
+        return withRoute('action=ann29_vouchers', origV, this, arguments, false);
+      };
+    } catch (e) {}
   }
 
   function hookPersistence() {
     var PM = root.PersistenceModule;
-    if (PM && !PM.__mpGasRouterHooked) {
-      PM.__mpGasRouterHooked = true;
+    if (!PM || _persistenceHooked) return;
+    _persistenceHooked = true;
+    try {
       if (typeof PM.syncAllProfilesFromSheet === 'function') {
         var origSyncAll = PM.syncAllProfilesFromSheet;
         var wrappedSyncAll = function () {
@@ -401,6 +434,8 @@
           root.syncAllProfilesFromSheet = wrappedSyncAll;
         }
       }
+    } catch (e) {}
+    try {
       if (typeof PM.fetchStudentFromSheet === 'function') {
         var origFetchStu = PM.fetchStudentFromSheet;
         var wrappedFetchStu = function (classID, studentID) {
@@ -414,7 +449,7 @@
           root.fetchStudentFromSheet = wrappedFetchStu;
         }
       }
-    }
+    } catch (e) {}
   }
 
   function hookAll() {
@@ -431,5 +466,6 @@
     document.addEventListener('DOMContentLoaded', hookAll, true);
     setTimeout(hookAll, 150);
     setTimeout(hookAll, 800);
+    setTimeout(hookAll, 2500);
   }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
