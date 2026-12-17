@@ -887,6 +887,95 @@
     setTimeout(ensureA15Mounted, 300);
   }
 
+  // =========================================================================
+  // Hook MathCoreAuth so A15-reset passwords (synced via Google Sheet PWD|HASH)
+  // work immediately across devices even before GAS AUTH_ACCOUNTS is synced.
+  // =========================================================================
+  function hookAuthForResetPasswords() {
+    const auth = root && root.MathCoreAuth;
+    if (!auth || auth.__a15PwdHooked) return;
+    if (typeof auth.verifyStudentCustomPassword !== 'function' || typeof auth.loginStudent !== 'function') return;
+    auth.__a15PwdHooked = true;
+
+    const origVerify = auth.verifyStudentRosterKey;
+    if (typeof origVerify === 'function') {
+      auth.verifyStudentRosterKey = async function (classID, studentID, rawKey) {
+        const ok = await origVerify.apply(this, arguments);
+        if (ok) return true;
+        const idNum = parseInt(studentID, 10);
+        if (!isNaN(idNum) && idNum !== 98) {
+          try {
+            if (await auth.verifyStudentCustomPassword(classID, idNum, rawKey)) return true;
+          } catch (_) {}
+        }
+        return false;
+      };
+    }
+
+    const origLogin = auth.loginStudent;
+    auth.loginStudent = async function (params) {
+      try {
+        return await origLogin.apply(this, arguments);
+      } catch (err) {
+        const p = params || {};
+        const cid = String(p.classID || '').trim().toUpperCase();
+        const idNum = parseInt(p.studentID, 10);
+        const rawKey = String(p.secretKey || p.password || '').trim();
+        if (cid && !isNaN(idNum) && idNum !== 98 && rawKey && rawKey !== '1234' && rawKey.length >= 4) {
+          try {
+            const matched = await auth.verifyStudentCustomPassword(cid, idNum, rawKey);
+            if (matched) {
+              const roster = getMergedRoster();
+              const list = Array.isArray(roster[cid]) ? roster[cid] : [];
+              const found = list.find(function (s) {
+                return parseInt(s.id !== undefined ? s.id : s.studentID, 10) === idNum;
+              });
+              const sid = cid + '_' + idNum;
+              const loginTs = Date.now();
+              const cryptoMod = root && root.MathCoreCrypto;
+              const hashFn = (cryptoMod && typeof cryptoMod.sha256Hex === 'function')
+                ? cryptoMod.sha256Hex
+                : async function (s) { return String(s).slice(0, 24); };
+              const tokenHash = await hashFn(sid + ':' + rawKey + ':' + loginTs);
+              const signingKey = await hashFn('MP_SIGN_V2:' + sid + ':' + rawKey);
+              const consentNeeded = (typeof auth.needsConsentPrompt === 'function') ? auth.needsConsentPrompt(sid) : false;
+              const session = {
+                ok: true,
+                token: 'tk_' + String(tokenHash).slice(0, 24),
+                sid: sid,
+                classID: cid,
+                studentID: idNum,
+                name: (found && found.name) || p.name || ('學生 ' + idNum),
+                grade: (found && found.grade) || (cid.startsWith('5') ? 11 : (cid.startsWith('6') ? 12 : 10)),
+                role: 'student',
+                isTeacherTest: false,
+                directToBank: false,
+                faceLoginVerified: Boolean(p.faceVerified || p.faceLoginVerified),
+                authMethod: 'a15_reset_cloud_pwd',
+                signingKey: signingKey,
+                loginTs: loginTs,
+                consentNeeded: consentNeeded,
+              };
+              if (root.MathCoreStorage && typeof root.MathCoreStorage.setItem === 'function') {
+                root.MathCoreStorage.setItem('MP_V2_SESSION', session);
+              }
+              Object.defineProperty(session, 'session', { value: session, enumerable: false });
+              return session;
+            }
+          } catch (_) {}
+        }
+        throw err;
+      }
+    };
+  }
+
+  hookAuthForResetPasswords();
+  if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', hookAuthForResetPasswords);
+    setTimeout(hookAuthForResetPasswords, 200);
+    setTimeout(hookAuthForResetPasswords, 800);
+  }
+
   return {
     RESET_COST_POINTS: RESET_COST_POINTS,
     ITEM_OFFSET_POINTS: ITEM_OFFSET_POINTS,
