@@ -248,6 +248,46 @@
     } catch (e) {}
   }
 
+  // Mobile Responsive Fix strictly for teacher.html (prevents sticky topbar from squishing & blocking mobile viewport)
+  if (typeof document !== 'undefined' && document.head && !document.getElementById('teacherMobileFixStyle')) {
+    try {
+      const isTeacherPage =
+        (typeof location !== 'undefined' && /teacher\.html/i.test(String(location.pathname || ''))) ||
+        Boolean(document.getElementById('secNotices'));
+      if (isTeacherPage) {
+        const st = document.createElement('style');
+        st.id = 'teacherMobileFixStyle';
+        st.textContent = [
+          'html, body { overflow-x: clip; }',
+          '.topbar { flex-wrap: wrap; gap: 10px 14px; }',
+          '.topbar > div:first-child { flex-wrap: wrap; min-width: 0; }',
+          '#teacherTopbarActions { flex-wrap: wrap; align-items: center; }',
+          '#backendRoleBadge { white-space: normal; text-align: left; line-height: 1.3; }',
+          '.section-card, [id^="sec"] { scroll-margin-top: 76px; }',
+          '.section-card > .d-flex.justify-content-between,',
+          '#repListContainer .d-flex.justify-content-between,',
+          '#teacherMallList .d-flex.justify-content-between,',
+          '#pwdResetResultBox .d-flex { flex-wrap: wrap; gap: 8px; }',
+          '@media (max-width: 768px) {',
+          '  .topbar { position: static !important; flex-direction: column; align-items: stretch !important; padding: 10px 14px !important; gap: 8px !important; }',
+          '  .topbar > div:first-child { width: 100%; gap: 6px !important; }',
+          '  .topbar > div:first-child > strong { font-size: 15px; line-height: 1.35; }',
+          '  #teacherTopbarActions { width: 100%; gap: 6px !important; }',
+          '  #teacherTopbarActions .btn { flex: 1 1 auto; font-size: 12px; padding: 5px 8px; white-space: normal; line-height: 1.25; }',
+          '  #teacherAuthOverlay { margin-top: 16px !important; margin-bottom: 24px !important; }',
+          '  #teacherMainContainer { margin-top: 12px !important; margin-bottom: 24px !important; padding-left: 10px; padding-right: 10px; }',
+          '  #teacherQuickNav { padding: 10px !important; gap: 6px !important; }',
+          '  #teacherQuickNav .btn { font-size: 12px; padding: 4px 8px; }',
+          '  .section-card { padding: 14px !important; border-radius: 12px; margin-bottom: 14px; scroll-margin-top: 12px; }',
+          '  [id^="sec"] { scroll-margin-top: 12px; }',
+          '  .section-card h5 { font-size: 1.05rem; line-height: 1.35; }',
+          '}',
+        ].join('\n');
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+  }
+
   // A13 Self-Use 24h Vouchers Add-on (quiz_bonus / game_time / drill_1204_time)
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
     try {
