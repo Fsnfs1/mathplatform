@@ -365,6 +365,19 @@
     }
   })();
 
+  // A13 Recent 20 Redemptions Verification Badge Add-on (app.html)
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-recent20-badge="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217a', curSrc).href : 'core/recent20_status_badge.js?v=20261217a';
+      const s = document.createElement('script');
+      s.src = bUrl;
+      s.defer = true;
+      s.dataset.recent20Badge = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   // A13 Self-Use 24h Vouchers Add-on (quiz_bonus / game_time / drill_1204_time)
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
     try {
