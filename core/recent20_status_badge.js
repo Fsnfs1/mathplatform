@@ -9,7 +9,16 @@
   const VOUCHERS_KEY = 'MP_V2_MALL_VOUCHERS';
   let decorating = false;
   let boxObserver = null;
+  let decorateTimer = null;
   let syncedOnce = false;
+
+  function scheduleDecorate() {
+    if (decorateTimer) return;
+    decorateTimer = setTimeout(function () {
+      decorateTimer = null;
+      decorateMallRecentBox();
+    }, 16);
+  }
 
   function safeParse(raw, fallback) {
     try {
@@ -116,15 +125,13 @@
         if (!tds || tds.length < 5) continue;
 
         const detailTd = tds[tds.length - 1];
-        const oldBadges = detailTd.querySelectorAll('[data-vch-recent-badge="1"]');
-        for (let b = 0; b < oldBadges.length; b++) {
-          oldBadges[b].remove();
-        }
-
+        const existingBadges = detailTd.querySelectorAll('[data-vch-recent-badge="1"]');
         const cid = String(tds[0].textContent || '').trim().toUpperCase();
         const stu = String(tds[1].textContent || '').trim();
         const costText = String(tds[3].textContent || '').replace(/[^\d]/g, '');
-        const detailText = String(detailTd.textContent || '').trim();
+        const rawDetailText = String(detailTd.textContent || '')
+          .replace(/✅\s*已核銷|🟡\s*待核銷/g, '')
+          .trim();
 
         let entry = recentData[i] || null;
         if (
@@ -135,10 +142,15 @@
           entry = null;
         }
 
-        if (!isVoucherEntry(entry, detailText)) continue;
+        if (!isVoucherEntry(entry, rawDetailText)) {
+          for (let b = 0; b < existingBadges.length; b++) {
+            existingBadges[b].remove();
+          }
+          continue;
+        }
 
         const sid = cid + '_' + stu;
-        const itemId = inferItemId(entry, detailText);
+        const itemId = inferItemId(entry, rawDetailText);
         const cost = entry ? entry.cost : Number(costText || 0);
         const ts = entry ? entry.ts : 0;
         const matched = findBestVoucherMatch(sid, itemId, cost, ts, vouchers, usedCodes);
@@ -147,20 +159,41 @@
         }
 
         const isVerified = Boolean(matched && matched.status === 'verified');
-        const badge = document.createElement('span');
-        badge.setAttribute('data-vch-recent-badge', '1');
-        badge.className = isVerified
+        const wantText = isVerified ? '✅ 已核銷' : '🟡 待核銷';
+        const wantClass = isVerified
           ? 'badge bg-success ms-1'
           : 'badge bg-warning text-dark ms-1';
+        const wantTitle = (isVerified && matched.verifiedBy)
+          ? ('已由 ' + matched.verifiedBy + ' 核銷')
+          : '';
+
+        if (
+          existingBadges.length === 1 &&
+          existingBadges[0].textContent === wantText &&
+          existingBadges[0].className === wantClass &&
+          (existingBadges[0].title || '') === wantTitle
+        ) {
+          continue;
+        }
+
+        for (let b = 0; b < existingBadges.length; b++) {
+          existingBadges[b].remove();
+        }
+        const badge = document.createElement('span');
+        badge.setAttribute('data-vch-recent-badge', '1');
+        badge.className = wantClass;
         badge.style.fontSize = '11px';
         badge.style.verticalAlign = 'middle';
-        badge.textContent = isVerified ? '✅ 已核銷' : '🟡 待核銷';
-        if (isVerified && matched.verifiedBy) {
-          badge.title = '已由 ' + matched.verifiedBy + ' 核銷';
+        badge.textContent = wantText;
+        if (wantTitle) {
+          badge.title = wantTitle;
         }
         detailTd.appendChild(badge);
       }
     } finally {
+      if (boxObserver) {
+        try { boxObserver.takeRecords(); } catch (_) {}
+      }
       decorating = false;
     }
   }
@@ -212,7 +245,7 @@
     if (typeof MutationObserver === 'function' && !boxObserver) {
       boxObserver = new MutationObserver(function () {
         if (!decorating) {
-          decorateMallRecentBox();
+          scheduleDecorate();
         }
       });
       boxObserver.observe(box, { childList: true, subtree: true });
