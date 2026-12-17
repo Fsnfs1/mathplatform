@@ -454,7 +454,7 @@
       const loadSeq = [
         { url: curSrc ? new URL('../js/bank_4cd_formula100.js?v=20261217a', curSrc).href : 'js/bank_4cd_formula100.js?v=20261217a', attr: 'data-formula100-bank' },
         { url: curSrc ? new URL('adaptive_formula100.js?v=20261218a', curSrc).href : 'core/adaptive_formula100.js?v=20261218a', attr: 'data-formula100-engine' },
-        { url: curSrc ? new URL('formula100_addon.js?v=20261218a', curSrc).href : 'core/formula100_addon.js?v=20261218a', attr: 'data-formula100-addon' }
+        { url: curSrc ? new URL('formula100_addon.js?v=20261218b', curSrc).href : 'core/formula100_addon.js?v=20261218b', attr: 'data-formula100-addon' }
       ];
       loadSeq.forEach(function (item) {
         const s = document.createElement('script');

@@ -6,12 +6,14 @@
  * - Daily 2 x 10 quota (Macau UTC+8)
  * - 5-dimension dynamic adaptive recommendation engine (MathAdaptiveFormula100)
  * - Mandatory game-interval gate between Round 1 and Round 2 requiring A11 `formula-4cd-3stage`
+ * - Breakpoint save & resume (localStorage per-student daily draft)
  */
 (function () {
   'use strict';
 
   const BANK_ID = '4cd_formula100';
   const MODAL_ID = 'mpFormula100Modal';
+  const DRAFT_PREFIX = 'MP_V2_FORMULA100_DRAFT_';
   let activeState = null;
   let qTimerId = null;
   let bannerObserver = null;
@@ -96,6 +98,80 @@
     return 'GUEST';
   }
 
+  function getTodayDateStr() {
+    try {
+      if (window.MathAdaptiveFormula100 && typeof window.MathAdaptiveFormula100.getMacauDateStr === 'function') {
+        return window.MathAdaptiveFormula100.getMacauDateStr();
+      }
+      if (window.MathCoreBonus && typeof window.MathCoreBonus.getMacauDateParts === 'function') {
+        return window.MathCoreBonus.getMacauDateParts().dateStr;
+      }
+    } catch (e) {}
+    return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  }
+
+  function getDraftKey(sid) {
+    return DRAFT_PREFIX + String(sid || 'GUEST');
+  }
+
+  function clearDraft(sid) {
+    try {
+      localStorage.removeItem(getDraftKey(sid));
+    } catch (e) {}
+  }
+
+  function saveDraft(state) {
+    if (!state || !state.sid || !Array.isArray(state.questions) || !state.questions.length) return;
+    try {
+      const payload = {
+        sid: state.sid,
+        dateStr: state.dateStr || getTodayDateStr(),
+        roundNo: state.roundNo,
+        maxRounds: state.maxRounds || 2,
+        questions: state.questions,
+        idx: state.idx,
+        chosenKey: state.chosenKey,
+        records: Array.isArray(state.records) ? state.records : [],
+        savedAt: Date.now(),
+      };
+      localStorage.setItem(getDraftKey(state.sid), JSON.stringify(payload));
+    } catch (e) {}
+  }
+
+  function loadDraft(sid) {
+    try {
+      const raw = localStorage.getItem(getDraftKey(sid));
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || d.sid !== sid) return null;
+      if (d.dateStr !== getTodayDateStr()) {
+        clearDraft(sid);
+        return null;
+      }
+      if (!Array.isArray(d.questions) || !d.questions.length) {
+        clearDraft(sid);
+        return null;
+      }
+      if (typeof d.idx !== 'number' || d.idx < 0 || d.idx >= d.questions.length) {
+        clearDraft(sid);
+        return null;
+      }
+      if (!Array.isArray(d.records)) d.records = [];
+      const eng = window.MathAdaptiveFormula100;
+      if (eng && typeof eng.getGateStatus === 'function') {
+        const g = eng.getGateStatus(sid);
+        const doneCnt = Number(g.roundsCompleted != null ? g.roundsCompleted : (g.todayCount || 0));
+        if (typeof d.roundNo === 'number' && doneCnt >= d.roundNo) {
+          clearDraft(sid);
+          return null;
+        }
+      }
+      return d;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function isExamSelectorActive() {
     try {
       const titleEl = document.getElementById('selectorTitle');
@@ -127,9 +203,19 @@
         return it && ((it.mastery >= 0.8) || (it.ewma >= 0.8)) && it.attempts >= 1;
       }).length;
 
+      const draft = loadDraft(sid);
       let statusBadgeHtml = '';
       let actionBtnHtml = '';
-      if (gate.reason === 'need_formula_game_between_drills') {
+      let resumeNoticeHtml = '';
+      if (draft && gate.allowed) {
+        const doneQ = Array.isArray(draft.records) ? draft.records.length : 0;
+        const totalQ = Array.isArray(draft.questions) ? draft.questions.length : 10;
+        statusBadgeHtml = '<span class="badge bg-warning text-dark fs-6">📂 第 ' + draft.roundNo + ' 輪斷點進度：已完成 ' + doneQ + ' / ' + totalQ + ' 題</span>';
+        actionBtnHtml = '<button type="button" id="mpF100BannerStart" class="btn btn-sm btn-warning fw-bold text-dark">▶ 繼續上次作答（斷點續做）</button>';
+        resumeNoticeHtml = '<div class="alert alert-warning py-2 px-3 mt-2 mb-0 small d-flex justify-content-between align-items-center flex-wrap gap-2">' +
+          '<span>📂 發現未完成的 1218 公式第 ' + draft.roundNo + ' 輪進度（已完成 <strong>' + doneQ + ' / ' + totalQ + '</strong> 題），點擊「繼續上次作答」將從斷點無縫接續。</span>' +
+          '</div>';
+      } else if (gate.reason === 'need_formula_game_between_drills') {
         const nextR = doneCnt + 1;
         statusBadgeHtml = '<span class="badge bg-warning text-dark fs-6">🔒 第 ' + nextR + ' 輪待解鎖：須先完成 1 局《公式過三關》</span>';
         actionBtnHtml = '<button type="button" id="mpF100BannerGoGame" class="btn btn-sm btn-warning fw-bold text-dark">🎮 前往 A11 公式過三關解鎖第 ' + nextR + ' 輪</button>';
@@ -164,6 +250,7 @@
         '        ' + statusBadgeHtml +
         '        ' + actionBtnHtml +
         '      </div>' +
+        '      ' + resumeNoticeHtml +
         '    </div>' +
         '  </div>' +
         '</div>';
@@ -225,6 +312,20 @@
     renderFormula100SelectorBanner();
   }
 
+  function saveAndExitSession() {
+    if (!activeState) {
+      closeModal();
+      return;
+    }
+    saveDraft(activeState);
+    const doneQ = Array.isArray(activeState.records) ? activeState.records.length : 0;
+    const totalQ = Array.isArray(activeState.questions) ? activeState.questions.length : 10;
+    closeModal();
+    try {
+      alert('💾 已將當前 1218 公式答題進度保存在本地瀏覽器（已完成 ' + doneQ + ' / ' + totalQ + ' 題），隨時可從斷點繼續作答！');
+    } catch (e) {}
+  }
+
   function renderQuestion() {
     const box = document.getElementById('mpF100Box');
     if (!box || !activeState) return;
@@ -264,7 +365,7 @@
       '<div style="display:flex;align-items:center;gap:12px;font-size:13px;color:#475569;">' +
       '<span>用時 <strong id="mpF100Timer">0.0s</strong></span>' +
       '<span>第 <strong>' + (activeState.idx + 1) + '</strong> / ' + total + ' 題</span>' +
-      '<button type="button" id="mpF100Close" style="border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer;">退出</button></div></div>' +
+      '<button type="button" id="mpF100Close" style="border:1px solid #f59e0b;background:#fffbeb;color:#92400e;font-weight:700;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;">💾 保存並退出</button></div></div>' +
       '<div style="font-size:12px;color:#64748b;margin-bottom:6px;">' + esc(q.module) + ' · ' + esc(q.topic) + '</div>' +
       '<div style="font-size:17px;font-weight:600;line-height:1.6;margin-bottom:14px;">' + q.stem + '</div>' +
       '<div>' + optsHtml + '</div>' +
@@ -286,12 +387,13 @@
           correct: k === q.answer,
           durationMs: ms,
         });
+        saveDraft(activeState);
         renderQuestion();
       });
     });
 
     const closeBtn = document.getElementById('mpF100Close');
-    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (closeBtn) closeBtn.addEventListener('click', saveAndExitSession);
 
     const nextBtn = document.getElementById('mpF100Next');
     if (nextBtn) {
@@ -300,6 +402,7 @@
         if (activeState.idx < total - 1) {
           activeState.idx++;
           activeState.chosenKey = null;
+          saveDraft(activeState);
           startQuestionTimer();
           renderQuestion();
         } else {
@@ -323,7 +426,10 @@
   function finishRound() {
     stopTimer();
     const box = document.getElementById('mpF100Box');
-    const summary = window.MathAdaptiveFormula100.evaluateSession(activeState.sid, activeState.records);
+    const sid = activeState.sid;
+    const summary = window.MathAdaptiveFormula100.evaluateSession(sid, activeState.records);
+    clearDraft(sid);
+    activeState = null;
     renderFormula100SelectorBanner();
 
     const weakText = summary.weakTags.length > 0
@@ -376,20 +482,48 @@
       }
       return;
     }
-    const batch = window.MathAdaptiveFormula100.buildSessionQuestions(sid, window.BANK_4CD_FORMULA100);
-    activeState = {
-      sid: sid,
-      roundNo: batch.roundNo,
-      maxRounds: gate.maxRounds || 2,
-      questions: batch.questions,
-      idx: 0,
-      chosenKey: null,
-      records: [],
-      qStartMs: performance.now(),
-    };
+    const draft = loadDraft(sid);
+    if (draft) {
+      let resumeIdx = draft.idx;
+      let resumeChosen = draft.chosenKey;
+      if (resumeChosen !== null && resumeIdx < draft.questions.length - 1) {
+        resumeIdx++;
+        resumeChosen = null;
+      }
+      activeState = {
+        sid: sid,
+        dateStr: draft.dateStr || getTodayDateStr(),
+        roundNo: draft.roundNo,
+        maxRounds: gate.maxRounds || draft.maxRounds || 2,
+        questions: draft.questions,
+        idx: resumeIdx,
+        chosenKey: resumeChosen,
+        records: draft.records,
+        qStartMs: performance.now(),
+      };
+      saveDraft(activeState);
+    } else {
+      const batch = window.MathAdaptiveFormula100.buildSessionQuestions(sid, window.BANK_4CD_FORMULA100);
+      activeState = {
+        sid: sid,
+        dateStr: getTodayDateStr(),
+        roundNo: batch.roundNo,
+        maxRounds: gate.maxRounds || 2,
+        questions: batch.questions,
+        idx: 0,
+        chosenKey: null,
+        records: [],
+        qStartMs: performance.now(),
+      };
+      saveDraft(activeState);
+    }
     const modal = ensureModal();
     modal.style.display = 'flex';
-    startQuestionTimer();
+    if (activeState.chosenKey === null) {
+      startQuestionTimer();
+    } else {
+      stopTimer();
+    }
     renderQuestion();
   }
 
@@ -647,8 +781,17 @@
     return true;
   }
 
+  window.addEventListener('pagehide', function () {
+    if (activeState) saveDraft(activeState);
+  });
+  window.addEventListener('beforeunload', function () {
+    if (activeState) saveDraft(activeState);
+  });
+
   window.MathFormula100Addon = {
     refreshBanner: renderFormula100SelectorBanner,
+    hasDraft: function () { return Boolean(loadDraft(getCurrentSid())); },
+    saveAndExit: saveAndExitSession,
   };
 
   if (!installHook()) {
