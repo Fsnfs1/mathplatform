@@ -1,0 +1,250 @@
+/**
+ * core/recent20_status_badge.js
+ * Decorates A13 "最近 20 筆積分兌換情況" (#pointsMallRecentBox) with live
+ * cloud-synced voucher verification badges (✅ 已核銷 / 🟡 待核銷).
+ */
+(function (root) {
+  'use strict';
+
+  const VOUCHERS_KEY = 'MP_V2_MALL_VOUCHERS';
+  let decorating = false;
+  let boxObserver = null;
+  let syncedOnce = false;
+
+  function safeParse(raw, fallback) {
+    try {
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function getAllVouchers() {
+    if (root.VoucherA13 && typeof root.VoucherA13.getAllVouchers === 'function') {
+      try {
+        const list = root.VoucherA13.getAllVouchers();
+        if (Array.isArray(list)) return list;
+      } catch (e) {}
+    }
+    const map = safeParse(localStorage.getItem(VOUCHERS_KEY), {});
+    return Object.keys(map || {}).map(function (k) { return map[k]; }).filter(Boolean);
+  }
+
+  function isVoucherEntry(entry, detailText) {
+    const itemId = entry && entry.itemId ? String(entry.itemId) : '';
+    if (itemId && root.VoucherA13 && typeof root.VoucherA13.isVoucherItem === 'function') {
+      if (root.VoucherA13.isVoucherItem(itemId)) return true;
+    }
+    if (itemId === 'homework_pass' || itemId === 'stationery_gift') return true;
+    const text = String(detailText || (entry && entry.itemDetail) || '');
+    return /免做一次基礎作業券|數學榮譽文具禮包/.test(text);
+  }
+
+  function inferItemId(entry, detailText) {
+    if (entry && entry.itemId) return String(entry.itemId);
+    const text = String(detailText || (entry && entry.itemDetail) || '');
+    if (text.indexOf('免做一次基礎作業券') >= 0) return 'homework_pass';
+    if (text.indexOf('數學榮譽文具禮包') >= 0) return 'stationery_gift';
+    return '';
+  }
+
+  function findBestVoucherMatch(sid, itemId, cost, ts, vouchers, usedCodes) {
+    const candidates = vouchers.filter(function (v) {
+      if (!v || !v.voucherCode || usedCodes[v.voucherCode]) return false;
+      if (String(v.sid || '').toUpperCase() !== sid) return false;
+      if (itemId && v.itemId && String(v.itemId) !== itemId) return false;
+      return true;
+    });
+    if (!candidates.length) return null;
+
+    const absCost = Math.abs(Number(cost || 0));
+    const entryTs = Number(ts || 0);
+
+    // 1. Exact timestamp match (within 60s)
+    if (entryTs > 0) {
+      let bestClose = null;
+      let bestDiff = Infinity;
+      candidates.forEach(function (v) {
+        const diff = Math.abs(Number(v.ts || 0) - entryTs);
+        if (diff <= 60000 && diff < bestDiff) {
+          bestDiff = diff;
+          bestClose = v;
+        }
+      });
+      if (bestClose) return bestClose;
+    }
+
+    // 2. Same cost + nearest timestamp
+    const costMatches = absCost > 0
+      ? candidates.filter(function (v) { return Math.abs(Number(v.cost || 0)) === absCost; })
+      : [];
+    const pool = costMatches.length ? costMatches : candidates;
+
+    if (entryTs > 0) {
+      pool.sort(function (a, b) {
+        return Math.abs(Number(a.ts || 0) - entryTs) - Math.abs(Number(b.ts || 0) - entryTs);
+      });
+    } else {
+      pool.sort(function (a, b) {
+        return Number(b.ts || 0) - Number(a.ts || 0);
+      });
+    }
+    return pool[0] || null;
+  }
+
+  function decorateMallRecentBox() {
+    if (decorating || typeof document === 'undefined') return;
+    const box = document.getElementById('pointsMallRecentBox');
+    if (!box) return;
+    const rowsDom = box.querySelectorAll('tbody tr');
+    if (!rowsDom || !rowsDom.length) return;
+
+    const recentData =
+      root.MathCoreBonus &&
+      root.MathCoreBonus.PointsMall &&
+      typeof root.MathCoreBonus.PointsMall.getRecentRedemptions === 'function'
+        ? root.MathCoreBonus.PointsMall.getRecentRedemptions(20)
+        : [];
+    const vouchers = getAllVouchers();
+    const usedCodes = {};
+
+    decorating = true;
+    try {
+      for (let i = 0; i < rowsDom.length; i++) {
+        const tr = rowsDom[i];
+        const tds = tr.querySelectorAll('td');
+        if (!tds || tds.length < 5) continue;
+
+        const detailTd = tds[tds.length - 1];
+        const oldBadges = detailTd.querySelectorAll('[data-vch-recent-badge="1"]');
+        for (let b = 0; b < oldBadges.length; b++) {
+          oldBadges[b].remove();
+        }
+
+        const cid = String(tds[0].textContent || '').trim().toUpperCase();
+        const stu = String(tds[1].textContent || '').trim();
+        const costText = String(tds[3].textContent || '').replace(/[^\d]/g, '');
+        const detailText = String(detailTd.textContent || '').trim();
+
+        let entry = recentData[i] || null;
+        if (
+          entry &&
+          (String(entry.classID || '').trim().toUpperCase() !== cid ||
+            String(entry.studentID || '').trim() !== stu)
+        ) {
+          entry = null;
+        }
+
+        if (!isVoucherEntry(entry, detailText)) continue;
+
+        const sid = cid + '_' + stu;
+        const itemId = inferItemId(entry, detailText);
+        const cost = entry ? entry.cost : Number(costText || 0);
+        const ts = entry ? entry.ts : 0;
+        const matched = findBestVoucherMatch(sid, itemId, cost, ts, vouchers, usedCodes);
+        if (matched && matched.voucherCode) {
+          usedCodes[matched.voucherCode] = true;
+        }
+
+        const isVerified = Boolean(matched && matched.status === 'verified');
+        const badge = document.createElement('span');
+        badge.setAttribute('data-vch-recent-badge', '1');
+        badge.className = isVerified
+          ? 'badge bg-success ms-1'
+          : 'badge bg-warning text-dark ms-1';
+        badge.style.fontSize = '11px';
+        badge.style.verticalAlign = 'middle';
+        badge.textContent = isVerified ? '✅ 已核銷' : '🟡 待核銷';
+        if (isVerified && matched.verifiedBy) {
+          badge.title = '已由 ' + matched.verifiedBy + ' 核銷';
+        }
+        detailTd.appendChild(badge);
+      }
+    } finally {
+      decorating = false;
+    }
+  }
+
+  function triggerCloudSyncOnce() {
+    if (syncedOnce) return;
+    if (root.VoucherA13 && typeof root.VoucherA13.syncRemoteVouchers === 'function') {
+      syncedOnce = true;
+      Promise.resolve(root.VoucherA13.syncRemoteVouchers())
+        .then(function () { decorateMallRecentBox(); })
+        .catch(function () {});
+    }
+  }
+
+  function wrapVoucherA13() {
+    const v = root.VoucherA13;
+    if (!v || v.__recent20BadgeWrapped) return;
+    v.__recent20BadgeWrapped = true;
+
+    if (typeof v.renderStudentVouchers === 'function') {
+      const origRender = v.renderStudentVouchers;
+      v.renderStudentVouchers = function () {
+        const res = origRender.apply(this, arguments);
+        decorateMallRecentBox();
+        return res;
+      };
+    }
+
+    if (typeof v.syncRemoteVouchers === 'function') {
+      const origSync = v.syncRemoteVouchers;
+      v.syncRemoteVouchers = function () {
+        const p = origSync.apply(this, arguments);
+        return Promise.resolve(p).then(function (res) {
+          decorateMallRecentBox();
+          return res;
+        });
+      };
+    }
+  }
+
+  function init() {
+    if (typeof document === 'undefined') return;
+    const box = document.getElementById('pointsMallRecentBox');
+    if (!box) return;
+
+    wrapVoucherA13();
+    decorateMallRecentBox();
+
+    if (typeof MutationObserver === 'function' && !boxObserver) {
+      boxObserver = new MutationObserver(function () {
+        if (!decorating) {
+          decorateMallRecentBox();
+        }
+      });
+      boxObserver.observe(box, { childList: true, subtree: true });
+    }
+
+    const screenPts = document.getElementById('screen-points');
+    if (screenPts && typeof MutationObserver === 'function') {
+      const scrObs = new MutationObserver(function () {
+        if (screenPts.classList.contains('active')) {
+          wrapVoucherA13();
+          decorateMallRecentBox();
+          triggerCloudSyncOnce();
+        }
+      });
+      scrObs.observe(screenPts, { attributes: true, attributeFilter: ['class'] });
+      if (screenPts.classList.contains('active')) {
+        triggerCloudSyncOnce();
+      }
+    }
+
+    setTimeout(function () {
+      wrapVoucherA13();
+      decorateMallRecentBox();
+      triggerCloudSyncOnce();
+    }, 800);
+  }
+
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      setTimeout(init, 0);
+    }
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : window);
