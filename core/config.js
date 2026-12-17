@@ -288,6 +288,83 @@
     } catch (e) {}
   }
 
+  // Security Guard: enforce teacher session expiration and prevent real student login from inheriting a leftover teacher session
+  (function installSessionBoundaryGuard() {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    const T_KEY = 'MP_V2_TEACHER_SESSION';
+    const S_KEY = 'MP_V2_SESSION';
+
+    function safeParse(raw) {
+      try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    }
+
+    function clearTeacherSession() {
+      try { localStorage.removeItem(T_KEY); } catch (e) {}
+      try {
+        if (window.MathCoreStorage && typeof window.MathCoreStorage.removeItem === 'function') {
+          window.MathCoreStorage.removeItem(T_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function sweepStaleTeacherSession() {
+      try {
+        const tSess = safeParse(localStorage.getItem(T_KEY));
+        if (!tSess) return;
+        if (tSess.expiresAt && Date.now() > Number(tSess.expiresAt)) {
+          clearTeacherSession();
+          return;
+        }
+        const sSess = safeParse(localStorage.getItem(S_KEY));
+        if (sSess && sSess.role === 'student' && !sSess.isTeacherTest) {
+          const sTs = Number(sSess.loginTs || 0);
+          const tTs = Number(tSess.loginTs || 0);
+          if (sTs >= tTs) {
+            clearTeacherSession();
+          }
+        }
+      } catch (e) {}
+    }
+
+    sweepStaleTeacherSession();
+
+    function wrapAuthMethods() {
+      const auth = window.MathCoreAuth;
+      if (!auth || auth.__sessionBoundaryWrapped) return;
+      auth.__sessionBoundaryWrapped = true;
+
+      ['loginStudent', 'loginWithOfflinePass'].forEach(function (fnName) {
+        if (typeof auth[fnName] !== 'function') return;
+        const orig = auth[fnName];
+        auth[fnName] = async function () {
+          const res = await orig.apply(this, arguments);
+          if (res && res.role === 'student' && !res.isTeacherTest) {
+            clearTeacherSession();
+          }
+          return res;
+        };
+      });
+
+      ['getTeacherSession', 'getBackendSession'].forEach(function (fnName) {
+        if (typeof auth[fnName] !== 'function') return;
+        const orig = auth[fnName];
+        auth[fnName] = function () {
+          sweepStaleTeacherSession();
+          return orig.apply(this, arguments);
+        };
+      });
+    }
+
+    if (typeof document !== 'undefined') {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', wrapAuthMethods);
+      } else {
+        wrapAuthMethods();
+      }
+      setTimeout(wrapAuthMethods, 0);
+    }
+  })();
+
   // A13 Self-Use 24h Vouchers Add-on (quiz_bonus / game_time / drill_1204_time)
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
     try {
