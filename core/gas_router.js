@@ -12,7 +12,7 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217i';
+  var ROUTER_VERSION = '20261217k';
   var CACHE_TTL_MS = 20000;
   var _routeCache = {};
   var _activeRouteQs = '';
@@ -391,6 +391,24 @@
       return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     }
 
+    function fetchProfilesRows() {
+      var gasUrl = getGasReaderUrl();
+      if (!gasUrl || typeof root.fetch !== 'function') return Promise.resolve([]);
+      return root.fetch(appendQs(gasUrl, 'action=ann29_profiles'), { mode: 'cors', credentials: 'omit' })
+        .then(function (r) { return r && r.ok ? r.json() : []; })
+        .then(function (d) { return Array.isArray(d) ? d : ((d && (d.rows || d.data)) || []); })
+        .catch(function () { return []; });
+    }
+
+    function seedCombinedRowsCache(combinedRows) {
+      try {
+        if (B && B.GameBridge && B.GameBridge._rowsCache && Array.isArray(combinedRows) && combinedRows.length) {
+          B.GameBridge._rowsCache.ts = Date.now();
+          B.GameBridge._rowsCache.p = Promise.resolve(combinedRows);
+        }
+      } catch (e) {}
+    }
+
     // Prevent a fresh device (before first cloud sync) from overwriting real cloud points with C:0/C:1 from dailyLogin
     try {
       if (B.PointsLedger && typeof B.PointsLedger.pushBalance === 'function' && !B.PointsLedger.pushBalance.__mpGuarded) {
@@ -418,22 +436,27 @@
     } catch (e) {}
 
     // Protect PointsLedger.syncRemoteBalance against unconditional P1_RECONCILE_1211_LOCK short-circuiting:
-    // keep pre-12/11 baseline locked, while allowing post-12/11 cloud points to sync on iOS Safari & all devices.
+    // keep pre-12/11 baseline locked, while allowing post-12/11 cloud points & A15 password-reset deductions to sync.
     try {
       if (B.PointsLedger && typeof B.PointsLedger.syncRemoteBalance === 'function') {
         var safeSyncRemoteBalance = function (sid) {
           var PL = B.PointsLedger;
-          var fetchRowsP = withRoute('action=ann29_mall', function () {
+          var fetchMallP = withRoute('action=ann29_mall', function () {
             return B.GameBridge._fetchSheetRows();
-          }, B.GameBridge, [], false);
-          return fetchRowsP.then(function (rows) {
-            rows = Array.isArray(rows) ? rows : [];
+          }, B.GameBridge, [], false).catch(function () { return []; });
+          var fetchProfP = fetchProfilesRows();
+          return Promise.all([fetchMallP, fetchProfP]).then(function (pair) {
+            var mallRows = Array.isArray(pair[0]) ? pair[0] : [];
+            var profRows = Array.isArray(pair[1]) ? pair[1] : [];
+            var rows = mallRows.concat(profRows);
+            seedCombinedRowsCache(rows);
             var gmap = safeGetLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
             var zeroSpendTs = {};
+            var pwdResetTs = {};
             rows.forEach(function (r) {
               var did = String((r && r.dateID) || '');
               var cid = String((r && r.classID) || '').trim().toUpperCase();
-              var stu = String((r && r.studentID) || '').trim();
+              var stu = String((r && r.studentID) || '').trim().replace(/^0+/, '');
               if (!cid || !stu) return;
               var k = cid + '_' + stu;
               var rowTs = (r && r.Timestamp) ? (Date.parse(r.Timestamp) || 0) : 0;
@@ -444,17 +467,30 @@
                   if (!zeroSpendTs[k]) zeroSpendTs[k] = [];
                   zeroSpendTs[k].push(ts);
                 }
-              } else if (did.indexOf('PWD|HASH:') === 0) {
+              } else if (did.indexOf('PWD_RESET_DONE|') === 0) {
+                var rtm = did.match(/\|T:(\d+)/);
+                var rts = rtm ? Number(rtm[1]) : rowTs;
                 if (!zeroSpendTs[k]) zeroSpendTs[k] = [];
-                zeroSpendTs[k].push(rowTs);
+                zeroSpendTs[k].push(rts);
+                if (!pwdResetTs[k]) pwdResetTs[k] = [];
+                pwdResetTs[k].push(rts);
+              } else if (did.indexOf('PWD|HASH:') === 0) {
+                var ptm = did.match(/\|TS:(\d+)/);
+                var pts = ptm ? Number(ptm[1]) : rowTs;
+                if (pts >= 1797465600000) {
+                  if (!zeroSpendTs[k]) zeroSpendTs[k] = [];
+                  zeroSpendTs[k].push(pts);
+                  if (!pwdResetTs[k]) pwdResetTs[k] = [];
+                  pwdResetTs[k].push(pts);
+                }
               }
             });
             var balRowsByKey = {};
-            rows.forEach(function (r) {
+            mallRows.forEach(function (r) {
               var did = String((r && r.dateID) || '');
               if (did.indexOf('POINTS_BAL|') !== 0) return;
               var cid = String((r && r.classID) || '').trim().toUpperCase();
-              var stu = String((r && r.studentID) || '').trim();
+              var stu = String((r && r.studentID) || '').trim().replace(/^0+/, '');
               if (!cid || !stu) return;
               var k = cid + '_' + stu;
               var cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
@@ -468,64 +504,75 @@
             Object.keys(balRowsByKey).forEach(function (k) {
               var list = balRowsByKey[k].sort(function (a, b) { return a.ts - b.ts; });
               var zList = zeroSpendTs[k] || [];
+              var pList = pwdResetTs[k] || [];
+              var cloudCur = null;
               list.forEach(function (item) {
-                var cur = gmap[k];
                 // Ignore uncorroborated fresh-device C:0/C:1 overwrites when student already had a positive balance
-                if (cur && Number(cur.confirmed || 0) >= 5 && item.confirmed <= 1 && item.pending === 0) {
-                  var corroborated = zList.some(function (zt) { return Math.abs(item.ts - zt) <= 120000; });
+                if (cloudCur && Number(cloudCur.confirmed || 0) >= 5 && item.confirmed <= 1 && item.pending === 0) {
+                  var corroborated = zList.some(function (zt) { return Math.abs(item.ts - zt) <= 120000; }) ||
+                    (item.confirmed === 0 && pList.some(function (pt) { return pt <= item.ts + 120000; }));
                   if (!corroborated) return;
                 }
-                if (!cur || item.ts >= (cur.ts || 0)) {
-                  gmap[k] = { confirmed: item.confirmed, pending: item.pending, ts: item.ts };
+                if (!cloudCur || item.ts >= (cloudCur.ts || 0)) {
+                  cloudCur = { confirmed: item.confirmed, pending: item.pending, ts: item.ts };
                 }
               });
+              if (cloudCur) {
+                gmap[k] = cloudCur;
+              }
             });
             safeSetLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
 
-            if (sid) {
-              var normSid = String(sid).trim().toUpperCase();
-              var remoteInfo = gmap[normSid];
-              if (remoteInfo) {
-                var localBal = PL.getBalance(sid);
-                var entries = (localBal && Array.isArray(localBal.entries)) ? localBal.entries : [];
-                var hasReconcileLock = entries.some(function (e) {
-                  return e && e.id === 'P1_RECONCILE_1211_LOCK_' + normSid;
-                });
-                var remoteTs = Number(remoteInfo.ts || 0);
-                if (!hasReconcileLock || remoteTs > RECONCILE_1211_CUTOFF_MS) {
-                  var latestLocalTs = entries.reduce(function (mx, e) {
-                    return Math.max(mx, Number((e && e.ts) || 0));
-                  }, 0);
-                  var latestSubstantiveLocalTs = entries.reduce(function (mx, e) {
-                    if (!e || e.sourceType === 'dailyLogin') return mx;
-                    return Math.max(mx, Number(e.ts || 0));
-                  }, 0);
-                  var onlyDailyLoginNewer =
-                    latestSubstantiveLocalTs < remoteTs - 2000;
-                  if (
-                    (remoteTs > latestLocalTs + 2000 || onlyDailyLoginNewer) &&
-                    Number(remoteInfo.confirmed || 0) !== Number(localBal.confirmed || 0)
-                  ) {
-                    var ledger = PL.getLedger(sid);
-                    var diff = Number(remoteInfo.confirmed || 0) - Number(localBal.confirmed || 0);
-                    ledger.entries.push({
-                      id: 'SYNC_' + Date.now(),
-                      sid: sid,
-                      sourceType: 'cloud_sync',
-                      amount: diff,
-                      status: 'confirmed',
-                      dateStr: getMacauDateStrNow(),
-                      ts: Math.max(remoteTs, Date.now()),
-                      meta: { reason: '雲端積分同步對帳' },
-                      revoked: false
-                    });
-                    safeSetLocalJson(PL._key(sid), ledger);
+            var pwdSyncP = (sid && root.MathPwdResetA15 && typeof root.MathPwdResetA15.syncCloudPasswordResetDeductions === 'function')
+              ? Promise.resolve(root.MathPwdResetA15.syncCloudPasswordResetDeductions(sid, true)).catch(function () { return null; })
+              : Promise.resolve(null);
+
+            return pwdSyncP.then(function () {
+              if (sid) {
+                var normSid = String(sid).trim().toUpperCase();
+                var remoteInfo = gmap[normSid];
+                if (remoteInfo) {
+                  var localBal = PL.getBalance(sid);
+                  var entries = (localBal && Array.isArray(localBal.entries)) ? localBal.entries : [];
+                  var hasReconcileLock = entries.some(function (e) {
+                    return e && e.id === 'P1_RECONCILE_1211_LOCK_' + normSid;
+                  });
+                  var remoteTs = Number(remoteInfo.ts || 0);
+                  if (!hasReconcileLock || remoteTs > RECONCILE_1211_CUTOFF_MS) {
+                    var latestLocalTs = entries.reduce(function (mx, e) {
+                      return Math.max(mx, Number((e && e.ts) || 0));
+                    }, 0);
+                    var latestSubstantiveLocalTs = entries.reduce(function (mx, e) {
+                      if (!e || e.sourceType === 'dailyLogin') return mx;
+                      return Math.max(mx, Number(e.ts || 0));
+                    }, 0);
+                    var onlyDailyLoginNewer =
+                      latestSubstantiveLocalTs < remoteTs - 2000;
+                    if (
+                      (remoteTs > latestLocalTs + 2000 || onlyDailyLoginNewer) &&
+                      Number(remoteInfo.confirmed || 0) !== Number(localBal.confirmed || 0)
+                    ) {
+                      var ledger = PL.getLedger(sid);
+                      var diff = Number(remoteInfo.confirmed || 0) - Number(localBal.confirmed || 0);
+                      ledger.entries.push({
+                        id: 'SYNC_' + Date.now(),
+                        sid: sid,
+                        sourceType: 'cloud_sync',
+                        amount: diff,
+                        status: 'confirmed',
+                        dateStr: getMacauDateStrNow(),
+                        ts: Math.max(remoteTs, Date.now()),
+                        meta: { reason: '雲端積分同步對帳' },
+                        revoked: false
+                      });
+                      safeSetLocalJson(PL._key(sid), ledger);
+                    }
                   }
+                  _syncedSids[normSid] = true;
                 }
-                _syncedSids[normSid] = true;
               }
-            }
-            return sid ? PL.getBalance(sid) : gmap;
+              return sid ? PL.getBalance(sid) : gmap;
+            });
           }).catch(function () {
             return sid ? PL.getBalance(sid) : {};
           });
@@ -550,7 +597,17 @@
       if (B.PointsMall && typeof B.PointsMall.syncRemoteInventory === 'function') {
         var origInv = B.PointsMall.syncRemoteInventory;
         B.PointsMall.syncRemoteInventory = function () {
-          return withRoute('action=ann29_mall', origInv, this, arguments, false);
+          var invP = withRoute('action=ann29_mall', origInv, this, arguments, false);
+          return Promise.resolve(invP).then(function (res) {
+            return Promise.all([
+              withRoute('action=ann29_mall', function () { return B.GameBridge._fetchSheetRows(); }, B.GameBridge, [], false).catch(function () { return []; }),
+              fetchProfilesRows()
+            ]).then(function (pair) {
+              var merged = (Array.isArray(pair[0]) ? pair[0] : []).concat(Array.isArray(pair[1]) ? pair[1] : []);
+              seedCombinedRowsCache(merged);
+              return res;
+            }).catch(function () { return res; });
+          });
         };
       }
     } catch (e) {}

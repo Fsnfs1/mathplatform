@@ -240,7 +240,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-gas-router="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const rUrl = curSrc ? new URL('gas_router.js?v=20261217i', curSrc).href : 'core/gas_router.js?v=20261217i';
+      const rUrl = curSrc ? new URL('gas_router.js?v=20261217k', curSrc).href : 'core/gas_router.js?v=20261217k';
       const s = document.createElement('script');
       s.src = rUrl;
       s.async = false;
