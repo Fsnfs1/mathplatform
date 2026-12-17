@@ -22,6 +22,14 @@
 
   const DEFAULT_BANKS = [
     {
+      id: '4cd_formula100',
+      title: '高一（文）1218 公式 100 挑戰（動態自適應・每日 2×10 題）',
+      globalVar: 'BANK_4CD_FORMULA100',
+      script: 'js/bank_4cd_formula100.js',
+      classes: ['4C', '4D', '高階數學建模'],
+      isFormula100: true,
+    },
+    {
       id: 'modeling_icecream_ai_audit',
       title: '高階建模待測任務：雪糕模型 AI 濃度檢測、修訂與優化',
       globalVar: 'BANK_MODELING_ICECREAM',
@@ -60,14 +68,6 @@
       script: 'js/bank_4cd_1204.js',
       classes: ['4C', '4D', '高階數學建模'],
       is1204: true,
-    },
-    {
-      id: '4cd_formula100',
-      title: '高一（文）公式比賽 100 題自適應題庫',
-      globalVar: 'BANK_4CD_FORMULA100',
-      script: 'js/bank_4cd_formula100.js',
-      classes: ['4C', '4D', '高階數學建模'],
-      isFormula100: true,
     },
     {
       id: '5bc_1204',
@@ -179,7 +179,7 @@
     },
     {
       id: 'drill_4cd_formula100',
-      title: '4CD 公式比賽 100 題動態自適應刷題（每日2×10題）',
+      title: '4CD 1218 公式 100 挑戰（動態自適應・每日 2×10 題）',
       bankId: '4cd_formula100',
       mode: 'drill',
       classes: ['4C', '4D', '高階數學建模'],
