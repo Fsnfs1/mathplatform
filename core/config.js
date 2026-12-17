@@ -428,7 +428,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-pwd-reset-a15="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const a15Url = curSrc ? new URL('pwd_reset_a15.js?v=20261217d', curSrc).href : 'core/pwd_reset_a15.js?v=20261217d';
+      const a15Url = curSrc ? new URL('pwd_reset_a15.js?v=20261217e', curSrc).href : 'core/pwd_reset_a15.js?v=20261217e';
       const s = document.createElement('script');
       s.src = a15Url;
       s.defer = true;
