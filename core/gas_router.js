@@ -16,8 +16,49 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217e';
+  var ROUTER_VERSION = '20261217f';
   var _lastGasError = '';
+
+  function ensureVersionBadge() {
+    if (typeof document === 'undefined') return null;
+    try {
+      var badge = document.getElementById('mpGasVersionBadge');
+      if (badge) return badge;
+      var screen = document.getElementById('screen-points');
+      if (!screen) return null;
+      var h = screen.querySelector('h4, h5');
+      badge = document.createElement('span');
+      badge.id = 'mpGasVersionBadge';
+      badge.className = 'badge bg-info-subtle text-dark border border-info-subtle ms-2';
+      badge.style.fontSize = '11px';
+      badge.style.verticalAlign = 'middle';
+      badge.textContent = 'GAS v' + ROUTER_VERSION + ' · 待同步';
+      if (h) {
+        h.appendChild(badge);
+      } else {
+        var card = screen.querySelector('.card') || screen;
+        card.insertBefore(badge, card.firstChild);
+      }
+      return badge;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setVersionBadge(state, text) {
+    var b = ensureVersionBadge();
+    if (!b) return;
+    if (state === 'loading') {
+      b.className = 'badge bg-warning-subtle text-dark border border-warning-subtle ms-2';
+    } else if (state === 'ok') {
+      b.className = 'badge bg-success-subtle text-success border border-success-subtle ms-2';
+    } else if (state === 'err') {
+      b.className = 'badge bg-danger-subtle text-danger border border-danger-subtle ms-2';
+    } else {
+      b.className = 'badge bg-info-subtle text-dark border border-info-subtle ms-2';
+    }
+    b.textContent = 'GAS v' + ROUTER_VERSION + ' · ' + text;
+  }
 
   function updateGasDiagBanner(ok, detail, testUrl) {
     if (typeof document === 'undefined') return;
@@ -27,9 +68,11 @@
       var box = document.getElementById('mpGasDiagBanner');
       if (ok) {
         _lastGasError = '';
+        setVersionBadge('ok', detail || '已同步');
         if (box) box.remove();
         return;
       }
+      setVersionBadge('err', '同步失敗');
       _lastGasError = String(detail || 'UNKNOWN_ERR');
       if (!box) {
         box = document.createElement('div');
@@ -250,13 +293,17 @@
             });
           });
       };
+      setVersionBadge('loading', '同步中...');
       var p = fetchWithTimeout(fullUrl)
         .then(function (json) {
           var arr = Array.isArray(json) ? json : (json && (json.data || json.rows)) || [];
           if (arr.length) {
-            updateGasDiagBanner(true);
-          } else if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
-            delete _routeCache[cacheKey];
+            updateGasDiagBanner(true, '✅ 已同步 ' + arr.length + ' 筆');
+          } else {
+            if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
+              delete _routeCache[cacheKey];
+            }
+            updateGasDiagBanner(false, 'EMPTY_ROWS (0筆, route=' + (qs || 'all') + ')', fullUrl);
           }
           return arr;
         })
@@ -371,6 +418,7 @@
   }
 
   function hookAll() {
+    ensureVersionBadge();
     installFetchInterceptor();
     hookBonusModule();
     hookAdaptive1204();

@@ -208,7 +208,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261217e', curSrc).href : 'core/vouchers_a13.js?v=20261217e';
+      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261217f', curSrc).href : 'core/vouchers_a13.js?v=20261217f';
       const s = document.createElement('script');
       s.src = vUrl;
       s.defer = true;
@@ -220,7 +220,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-gas-router="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const rUrl = curSrc ? new URL('gas_router.js?v=20261217e', curSrc).href : 'core/gas_router.js?v=20261217e';
+      const rUrl = curSrc ? new URL('gas_router.js?v=20261217f', curSrc).href : 'core/gas_router.js?v=20261217f';
       const s = document.createElement('script');
       s.src = rUrl;
       s.async = false;
