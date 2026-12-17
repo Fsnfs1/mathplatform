@@ -12,7 +12,7 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217g';
+  var ROUTER_VERSION = '20261217h';
   var CACHE_TTL_MS = 20000;
   var _routeCache = {};
   var _activeRouteQs = '';
@@ -96,7 +96,7 @@
         '<div class="fw-bold mb-1">⚠️ 雲端 GAS 同步暫時失敗（v' + ROUTER_VERSION + '）</div>' +
         '<div class="mb-1" style="word-break:break-all;">診斷訊息：<code>' + safeDetail + '</code></div>' +
         '<div class="d-flex flex-wrap gap-2 align-items-center">' +
-          '<button type="button" class="btn btn-sm btn-warning fw-bold" onclick="if(window.AppUI&&AppUI.openPointsApp)AppUI.openPointsApp();">🔄 立即重試同步</button>' +
+          '<button type="button" class="btn btn-sm btn-warning fw-bold" onclick="if(window.__MP_GAS_CLEAR_CACHE__)window.__MP_GAS_CLEAR_CACHE__();if(window.AppUI&&AppUI.openPointsApp)AppUI.openPointsApp();">🔄 立即重試同步</button>' +
           (safeHref ? '<a class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener" href="' + safeHref + '">🔍 直接測試雲端接口</a>' : '') +
         '</div>';
     } catch (e) {}
@@ -143,14 +143,14 @@
   }
 
   function sanitizeGasFetchInit(init) {
-    // On iOS Safari / WebKit, `cache: 'no-store'` adds Cache-Control/Pragma headers
+    // On iOS Safari / WebKit, `cache: 'no-store'` or custom headers add Cache-Control/Pragma
     // that trigger a CORS OPTIONS preflight, which Google Apps Script rejects (405).
     // Also set credentials:'omit' so Safari ITP does not block 302 redirects to googleusercontent.com.
     var out = {};
     if (init && typeof init === 'object') {
       for (var k in init) {
         if (Object.prototype.hasOwnProperty.call(init, k)) {
-          if (k === 'cache' || k === 'credentials' || k === 'signal') continue;
+          if (k === 'cache' || k === 'credentials' || k === 'signal' || k === 'headers') continue;
           out[k] = init[k];
         }
       }
@@ -163,10 +163,19 @@
     return out;
   }
 
-  function isGasGetRequest(urlStr, init) {
-    if (typeof urlStr !== 'string') return false;
-    if (urlStr.indexOf('https://script.google.com/macros/') !== 0) return false;
-    var m = (init && init.method) ? String(init.method).toUpperCase() : 'GET';
+  function extractUrlStr(input) {
+    if (typeof input === 'string') return input;
+    if (input && typeof input.url === 'string') return input.url;
+    if (input && typeof input.href === 'string') return input.href;
+    return '';
+  }
+
+  function isGasGetRequest(input, init) {
+    var urlStr = extractUrlStr(input);
+    if (!urlStr || urlStr.indexOf('https://script.google.com/macros/') !== 0) return false;
+    var m = (init && init.method)
+      ? String(init.method).toUpperCase()
+      : (input && input.method ? String(input.method).toUpperCase() : 'GET');
     return m === 'GET';
   }
 
@@ -218,7 +227,9 @@
 
   function installFetchInterceptor() {
     if (typeof root.fetch !== 'function' || root.fetch.__mpGasRouterWrapped) return;
-    var origFetch = root.fetch.bind(root);
+    var origFetch = (root.fetch.__mpOrigFetch && typeof root.fetch.__mpOrigFetch === 'function')
+      ? root.fetch.__mpOrigFetch
+      : root.fetch.bind(root);
 
     var wrappedFetch = function (input, init) {
       var gasUrl = getGasReaderUrl();
@@ -226,9 +237,10 @@
       var shouldUnwrap = _unwrapRowsForNextFetch;
 
       if (isGasGetRequest(input, init)) {
-        var isSheetReader = !!(gasUrl && input.indexOf(gasUrl) === 0);
-        var targetUrl = input;
-        if (isSheetReader && routeQs && input.indexOf('action=') === -1) {
+        var rawUrl = extractUrlStr(input);
+        var isSheetReader = !!(gasUrl && rawUrl.indexOf(gasUrl) === 0);
+        var targetUrl = rawUrl;
+        if (isSheetReader && routeQs && rawUrl.indexOf('action=') === -1) {
           targetUrl = appendQs(targetUrl, routeQs);
         }
 
@@ -354,12 +366,149 @@
     if (!B || _bonusHooked) return;
     _bonusHooked = true;
 
+    var RECONCILE_1211_CUTOFF_MS = Date.parse('2026-12-11T23:59:59+08:00');
+    var _syncedSids = {};
+
+    function safeGetLocalJson(key, fallback) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          var raw = localStorage.getItem(key);
+          if (raw) return JSON.parse(raw);
+        }
+      } catch (e) {}
+      return fallback;
+    }
+
+    function safeSetLocalJson(key, val) {
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(key, JSON.stringify(val));
+        }
+      } catch (e) {}
+    }
+
+    function getMacauDateStrNow() {
+      return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+
+    // Prevent a fresh device (before first cloud sync) from overwriting real cloud points with C:0/C:1 from dailyLogin
+    try {
+      if (B.PointsLedger && typeof B.PointsLedger.pushBalance === 'function' && !B.PointsLedger.pushBalance.__mpGuarded) {
+        var origPushBal = B.PointsLedger.pushBalance.bind(B.PointsLedger);
+        var guardedPushBal = function (sid) {
+          try {
+            var normSid = String(sid || '').trim().toUpperCase();
+            if (normSid && !_syncedSids[normSid]) {
+              var ledger = B.PointsLedger.getLedger(normSid);
+              var entries = (ledger && Array.isArray(ledger.entries)) ? ledger.entries : [];
+              var hasSubstantive = entries.some(function (e) {
+                return e && !e.revoked && e.sourceType !== 'dailyLogin';
+              });
+              var bal = B.PointsLedger.getBalance(normSid);
+              if (!hasSubstantive && Number(bal.confirmed || 0) <= 1) {
+                return;
+              }
+            }
+          } catch (e) {}
+          return origPushBal(sid);
+        };
+        guardedPushBal.__mpGuarded = true;
+        B.PointsLedger.pushBalance = guardedPushBal;
+      }
+    } catch (e) {}
+
+    // Protect PointsLedger.syncRemoteBalance against unconditional P1_RECONCILE_1211_LOCK short-circuiting:
+    // keep pre-12/11 baseline locked, while allowing post-12/11 cloud points to sync on iOS Safari & all devices.
     try {
       if (B.PointsLedger && typeof B.PointsLedger.syncRemoteBalance === 'function') {
-        var origBal = B.PointsLedger.syncRemoteBalance;
-        B.PointsLedger.syncRemoteBalance = function () {
-          return withRoute('action=ann29_mall', origBal, this, arguments, false);
+        var safeSyncRemoteBalance = function (sid) {
+          var PL = B.PointsLedger;
+          var fetchRowsP = withRoute('action=ann29_mall', function () {
+            return B.GameBridge._fetchSheetRows();
+          }, B.GameBridge, [], false);
+          return fetchRowsP.then(function (rows) {
+            rows = Array.isArray(rows) ? rows : [];
+            var gmap = safeGetLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+            rows.forEach(function (r) {
+              var did = String((r && r.dateID) || '');
+              if (did.indexOf('POINTS_BAL|') !== 0) return;
+              var cid = String((r && r.classID) || '').trim().toUpperCase();
+              var stu = String((r && r.studentID) || '').trim();
+              if (!cid || !stu) return;
+              var k = cid + '_' + stu;
+              var cm = did.match(/\|C:(\d+)/), pm = did.match(/\|P:(\d+)/), tm = did.match(/\|T:(\d+)/);
+              var rowTs = (r && r.Timestamp) ? (Date.parse(r.Timestamp) || 0) : 0;
+              var ts = tm ? Number(tm[1]) : rowTs;
+              var cVal = cm ? Number(cm[1]) : 0;
+              var pVal = pm ? Number(pm[1]) : 0;
+              if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
+                gmap[k] = { confirmed: cVal, pending: pVal, ts: ts };
+              }
+            });
+            safeSetLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
+
+            if (sid) {
+              var normSid = String(sid).trim().toUpperCase();
+              var remoteInfo = gmap[normSid];
+              if (remoteInfo) {
+                var localBal = PL.getBalance(sid);
+                var entries = (localBal && Array.isArray(localBal.entries)) ? localBal.entries : [];
+                var hasReconcileLock = entries.some(function (e) {
+                  return e && e.id === 'P1_RECONCILE_1211_LOCK_' + normSid;
+                });
+                var remoteTs = Number(remoteInfo.ts || 0);
+                if (!hasReconcileLock || remoteTs > RECONCILE_1211_CUTOFF_MS) {
+                  var latestLocalTs = entries.reduce(function (mx, e) {
+                    return Math.max(mx, Number((e && e.ts) || 0));
+                  }, 0);
+                  var latestSubstantiveLocalTs = entries.reduce(function (mx, e) {
+                    if (!e || e.sourceType === 'dailyLogin') return mx;
+                    return Math.max(mx, Number(e.ts || 0));
+                  }, 0);
+                  var onlyDailyLoginNewer =
+                    latestSubstantiveLocalTs < remoteTs - 2000 &&
+                    Number(remoteInfo.confirmed || 0) > Number(localBal.confirmed || 0);
+                  if (
+                    (remoteTs > latestLocalTs + 2000 || onlyDailyLoginNewer) &&
+                    Number(remoteInfo.confirmed || 0) !== Number(localBal.confirmed || 0)
+                  ) {
+                    var ledger = PL.getLedger(sid);
+                    var diff = Number(remoteInfo.confirmed || 0) - Number(localBal.confirmed || 0);
+                    ledger.entries.push({
+                      id: 'SYNC_' + Date.now(),
+                      sid: sid,
+                      sourceType: 'cloud_sync',
+                      amount: diff,
+                      status: 'confirmed',
+                      dateStr: getMacauDateStrNow(),
+                      ts: Math.max(remoteTs, Date.now()),
+                      meta: { reason: '雲端積分同步對帳' },
+                      revoked: false
+                    });
+                    safeSetLocalJson(PL._key(sid), ledger);
+                  }
+                }
+                _syncedSids[normSid] = true;
+              }
+            }
+            return sid ? PL.getBalance(sid) : gmap;
+          }).catch(function () {
+            return sid ? PL.getBalance(sid) : {};
+          });
         };
+
+        // Use an accessor property so legacy app.html installReconcile1211SyncGuards()
+        // cannot overwrite and disable cloud balance syncing.
+        try {
+          Object.defineProperty(B.PointsLedger, 'syncRemoteBalance', {
+            configurable: true,
+            enumerable: true,
+            get: function () { return safeSyncRemoteBalance; },
+            set: function () {}
+          });
+        } catch (defErr) {
+          B.PointsLedger.syncRemoteBalance = safeSyncRemoteBalance;
+        }
       }
     } catch (e) {}
 
@@ -460,6 +609,11 @@
     hookVouchers();
     hookPersistence();
   }
+
+  root.__MP_GAS_CLEAR_CACHE__ = function () {
+    _routeCache = {};
+    clearBonusRowsCache();
+  };
 
   hookAll();
   if (typeof document !== 'undefined') {
