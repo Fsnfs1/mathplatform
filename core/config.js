@@ -402,7 +402,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-recent20-badge="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217i', curSrc).href : 'core/recent20_status_badge.js?v=20261217i';
+      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217j', curSrc).href : 'core/recent20_status_badge.js?v=20261217j';
       const s = document.createElement('script');
       s.src = bUrl;
       s.defer = true;
