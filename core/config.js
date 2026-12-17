@@ -208,7 +208,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261217d', curSrc).href : 'core/vouchers_a13.js?v=20261217d';
+      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261216a', curSrc).href : 'core/vouchers_a13.js?v=20261216a';
       const s = document.createElement('script');
       s.src = vUrl;
       s.defer = true;
@@ -220,7 +220,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-gas-router="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const rUrl = curSrc ? new URL('gas_router.js?v=20261217d', curSrc).href : 'core/gas_router.js?v=20261217d';
+      const rUrl = curSrc ? new URL('gas_router.js?v=20261216a', curSrc).href : 'core/gas_router.js?v=20261216a';
       const s = document.createElement('script');
       s.src = rUrl;
       s.async = false;
@@ -235,7 +235,7 @@
     try {
       const isTeacherPage =
         (typeof location !== 'undefined' && /teacher\.html/i.test(String(location.pathname || ''))) ||
-        Boolean(document.getElementById('secNotices'));
+        Boolean(document.getElementById('secNotices') || document.getElementById('teacherMainContainer'));
       if (isTeacherPage) {
         const curSrc = (document.currentScript && document.currentScript.src) || '';
         const aUrl = curSrc ? new URL('audit_panel.js?v=20261216p4', curSrc).href : 'core/audit_panel.js?v=20261216p4';
@@ -245,6 +245,149 @@
         s.dataset.auditPanel = '1';
         document.head.appendChild(s);
       }
+    } catch (e) {}
+  }
+
+  // Mobile Responsive Fix strictly for teacher.html (prevents sticky topbar from squishing & blocking mobile viewport)
+  if (typeof document !== 'undefined' && document.head && !document.getElementById('teacherMobileFixStyle')) {
+    try {
+      const isTeacherPage =
+        (typeof location !== 'undefined' && /teacher\.html/i.test(String(location.pathname || ''))) ||
+        Boolean(document.getElementById('secNotices') || document.getElementById('teacherMainContainer'));
+      if (isTeacherPage) {
+        const st = document.createElement('style');
+        st.id = 'teacherMobileFixStyle';
+        st.textContent = [
+          'html, body { overflow-x: clip; }',
+          '.topbar { flex-wrap: wrap; gap: 10px 14px; }',
+          '.topbar > div:first-child { flex-wrap: wrap; min-width: 0; }',
+          '#teacherTopbarActions { flex-wrap: wrap; align-items: center; }',
+          '#backendRoleBadge { white-space: normal; text-align: left; line-height: 1.3; }',
+          '.section-card, [id^="sec"] { scroll-margin-top: 76px; }',
+          '.section-card > .d-flex.justify-content-between,',
+          '#repListContainer .d-flex.justify-content-between,',
+          '#teacherMallList .d-flex.justify-content-between,',
+          '#pwdResetResultBox .d-flex { flex-wrap: wrap; gap: 8px; }',
+          '@media (max-width: 768px) {',
+          '  .topbar { position: static !important; flex-direction: column; align-items: stretch !important; padding: 10px 14px !important; gap: 8px !important; }',
+          '  .topbar > div:first-child { width: 100%; gap: 6px !important; }',
+          '  .topbar > div:first-child > strong { font-size: 15px; line-height: 1.35; }',
+          '  #teacherTopbarActions { width: 100%; gap: 6px !important; }',
+          '  #teacherTopbarActions .btn { flex: 1 1 auto; font-size: 12px; padding: 5px 8px; white-space: normal; line-height: 1.25; }',
+          '  #teacherAuthOverlay { margin-top: 16px !important; margin-bottom: 24px !important; }',
+          '  #teacherMainContainer { margin-top: 12px !important; margin-bottom: 24px !important; padding-left: 10px; padding-right: 10px; }',
+          '  #teacherQuickNav { padding: 10px !important; gap: 6px !important; }',
+          '  #teacherQuickNav .btn { font-size: 12px; padding: 4px 8px; }',
+          '  .section-card { padding: 14px !important; border-radius: 12px; margin-bottom: 14px; scroll-margin-top: 12px; }',
+          '  [id^="sec"] { scroll-margin-top: 12px; }',
+          '  .section-card h5 { font-size: 1.05rem; line-height: 1.35; }',
+          '}',
+        ].join('\n');
+        document.head.appendChild(st);
+      }
+    } catch (e) {}
+  }
+
+  // Security Guard: enforce teacher session expiration and prevent real student login from inheriting a leftover teacher session
+  (function installSessionBoundaryGuard() {
+    if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+    const T_KEY = 'MP_V2_TEACHER_SESSION';
+    const S_KEY = 'MP_V2_SESSION';
+
+    function safeParse(raw) {
+      try { return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    }
+
+    function clearTeacherSession() {
+      try { localStorage.removeItem(T_KEY); } catch (e) {}
+      try {
+        if (window.MathCoreStorage && typeof window.MathCoreStorage.removeItem === 'function') {
+          window.MathCoreStorage.removeItem(T_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function sweepStaleTeacherSession() {
+      try {
+        const tSess = safeParse(localStorage.getItem(T_KEY));
+        if (!tSess) return;
+        if (tSess.expiresAt && Date.now() > Number(tSess.expiresAt)) {
+          clearTeacherSession();
+          return;
+        }
+        const sSess = safeParse(localStorage.getItem(S_KEY));
+        if (sSess && sSess.role === 'student' && !sSess.isTeacherTest) {
+          const sTs = Number(sSess.loginTs || 0);
+          const tTs = Number(tSess.loginTs || 0);
+          if (sTs >= tTs) {
+            clearTeacherSession();
+          }
+        }
+      } catch (e) {}
+    }
+
+    sweepStaleTeacherSession();
+
+    function wrapAuthMethods() {
+      const auth = window.MathCoreAuth;
+      if (!auth || auth.__sessionBoundaryWrapped) return;
+      auth.__sessionBoundaryWrapped = true;
+
+      ['loginStudent', 'loginWithOfflinePass'].forEach(function (fnName) {
+        if (typeof auth[fnName] !== 'function') return;
+        const orig = auth[fnName];
+        auth[fnName] = async function () {
+          const res = await orig.apply(this, arguments);
+          if (res && res.role === 'student' && !res.isTeacherTest) {
+            clearTeacherSession();
+          }
+          return res;
+        };
+      });
+
+      ['getTeacherSession', 'getBackendSession'].forEach(function (fnName) {
+        if (typeof auth[fnName] !== 'function') return;
+        const orig = auth[fnName];
+        auth[fnName] = function () {
+          sweepStaleTeacherSession();
+          return orig.apply(this, arguments);
+        };
+      });
+    }
+
+    if (typeof document !== 'undefined') {
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', wrapAuthMethods);
+      } else {
+        wrapAuthMethods();
+      }
+      setTimeout(wrapAuthMethods, 0);
+    }
+  })();
+
+  // Biometric Privacy & Credential Hardening Add-on
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-privacy-hardening="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const pUrl = curSrc ? new URL('privacy_hardening.js?v=20261217a', curSrc).href : 'core/privacy_hardening.js?v=20261217a';
+      const s = document.createElement('script');
+      s.src = pUrl;
+      s.defer = true;
+      s.dataset.privacyHardening = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
+  // A13 Recent 20 Redemptions Verification Badge Add-on (app.html)
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-recent20-badge="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217a', curSrc).href : 'core/recent20_status_badge.js?v=20261217a';
+      const s = document.createElement('script');
+      s.src = bUrl;
+      s.defer = true;
+      s.dataset.recent20Badge = '1';
+      document.head.appendChild(s);
     } catch (e) {}
   }
 
