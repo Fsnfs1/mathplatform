@@ -28,7 +28,38 @@
     }
   }
 
+  function purgeSyntheticLegacyDuplicates() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const map = safeParse(localStorage.getItem(VOUCHERS_KEY), null);
+      if (!map || typeof map !== 'object') return;
+      const realList = Object.keys(map).map(function (k) { return map[k]; }).filter(function (v) {
+        return v && v.voucherCode && !/-L[A-Z0-9]+$/i.test(String(v.voucherCode));
+      });
+      if (!realList.length) return;
+      let changed = false;
+      Object.keys(map).forEach(function (k) {
+        if (!/-L[A-Z0-9]+$/i.test(k)) return;
+        const lv = map[k];
+        if (!lv || lv.status === 'verified') return;
+        const shadowed = realList.some(function (rv) {
+          return String(rv.sid || '').toUpperCase() === String(lv.sid || '').toUpperCase() &&
+            String(rv.itemId || '') === String(lv.itemId || '') &&
+            Math.abs(Number(rv.ts || 0) - Number(lv.ts || 0)) <= 15000;
+        });
+        if (shadowed) {
+          delete map[k];
+          changed = true;
+        }
+      });
+      if (changed) {
+        localStorage.setItem(VOUCHERS_KEY, JSON.stringify(map));
+      }
+    } catch (e) {}
+  }
+
   function getAllVouchers() {
+    purgeSyntheticLegacyDuplicates();
     if (root.VoucherA13 && typeof root.VoucherA13.getAllVouchers === 'function') {
       try {
         const list = root.VoucherA13.getAllVouchers();
@@ -69,18 +100,23 @@
     const absCost = Math.abs(Number(cost || 0));
     const entryTs = Number(ts || 0);
 
-    // 1. Exact timestamp match (within 60s)
+    // 1. Exact timestamp match (within 60s), preferring verified & real non-legacy codes
     if (entryTs > 0) {
-      let bestClose = null;
-      let bestDiff = Infinity;
-      candidates.forEach(function (v) {
-        const diff = Math.abs(Number(v.ts || 0) - entryTs);
-        if (diff <= 60000 && diff < bestDiff) {
-          bestDiff = diff;
-          bestClose = v;
-        }
+      const closePool = candidates.filter(function (v) {
+        return Math.abs(Number(v.ts || 0) - entryTs) <= 60000;
       });
-      if (bestClose) return bestClose;
+      if (closePool.length) {
+        closePool.sort(function (a, b) {
+          const aVer = a.status === 'verified' ? 1 : 0;
+          const bVer = b.status === 'verified' ? 1 : 0;
+          if (aVer !== bVer) return bVer - aVer;
+          const aLeg = /-L[A-Z0-9]+$/i.test(String(a.voucherCode || '')) ? 1 : 0;
+          const bLeg = /-L[A-Z0-9]+$/i.test(String(b.voucherCode || '')) ? 1 : 0;
+          if (aLeg !== bLeg) return aLeg - bLeg;
+          return Math.abs(Number(a.ts || 0) - entryTs) - Math.abs(Number(b.ts || 0) - entryTs);
+        });
+        return closePool[0];
+      }
     }
 
     // 2. Same cost + nearest timestamp
