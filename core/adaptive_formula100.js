@@ -61,22 +61,69 @@
     setJson(PROFILE_PREFIX + (sid || 'GUEST'), profile);
   }
 
+  function getEffectiveMaxRounds(rec) {
+    const extra = Math.max(0, Number((rec && rec.extraRounds) || 0));
+    return MAX_DAILY_ROUNDS + extra;
+  }
+
   function ensureToday(profile, dateStr) {
     const d = dateStr || getMacauDateStr();
     if (!profile.daily[d]) {
-      profile.daily[d] = { roundsCompleted: 0, round1DoneAt: null, gameClearedAt: null };
+      profile.daily[d] = {
+        roundsCompleted: 0,
+        extraRounds: 0,
+        appliedVoucherCodes: [],
+        round1DoneAt: null,
+        lastRoundDoneAt: null,
+        gameClearedAt: null,
+      };
     }
+    const rec = profile.daily[d];
+    if (typeof rec.extraRounds !== 'number' || !isFinite(rec.extraRounds)) rec.extraRounds = 0;
+    if (!Array.isArray(rec.appliedVoucherCodes)) rec.appliedVoucherCodes = [];
+    if (!rec.lastRoundDoneAt && rec.round1DoneAt) rec.lastRoundDoneAt = rec.round1DoneAt;
     try {
       if (typeof localStorage !== 'undefined') {
         const extSid = localStorage.getItem(GAME_UNLOCK_PREFIX + d + '_' + (profile._sid || ''));
         const extAny = localStorage.getItem(GAME_UNLOCK_PREFIX + d);
         const ts = Number(extSid || extAny || 0);
-        if (ts > 0 && (!profile.daily[d].round1DoneAt || ts >= profile.daily[d].round1DoneAt)) {
-          profile.daily[d].gameClearedAt = ts;
+        const lastDone = Number(rec.lastRoundDoneAt || rec.round1DoneAt || 0);
+        if (ts > 0 && (!lastDone || ts >= lastDone) && (!rec.gameClearedAt || ts > rec.gameClearedAt)) {
+          rec.gameClearedAt = ts;
         }
       }
     } catch (e) {}
-    return profile.daily[d];
+    return rec;
+  }
+
+  function addExtraRounds(sid, count, voucherCode, ts) {
+    const add = Math.max(1, Math.floor(Number(count || 1)));
+    const d = getMacauDateStr(ts);
+    const profile = loadProfile(sid);
+    profile._sid = sid || 'GUEST';
+    const rec = ensureToday(profile, d);
+    const code = voucherCode ? String(voucherCode).trim().toUpperCase() : '';
+    if (code && rec.appliedVoucherCodes.indexOf(code) !== -1) {
+      return {
+        ok: true,
+        alreadyApplied: true,
+        date: d,
+        extraRounds: rec.extraRounds,
+        maxRounds: getEffectiveMaxRounds(rec),
+        roundsCompleted: rec.roundsCompleted,
+      };
+    }
+    rec.extraRounds = Math.max(0, Number(rec.extraRounds || 0)) + add;
+    if (code) rec.appliedVoucherCodes.push(code);
+    saveProfile(sid, profile);
+    return {
+      ok: true,
+      alreadyApplied: false,
+      date: d,
+      extraRounds: rec.extraRounds,
+      maxRounds: getEffectiveMaxRounds(rec),
+      roundsCompleted: rec.roundsCompleted,
+    };
   }
 
   function markGameCleared(sid, ts) {
@@ -101,26 +148,41 @@
     const profile = loadProfile(sid);
     profile._sid = sid || 'GUEST';
     const rec = ensureToday(profile, d);
+    const maxRounds = getEffectiveMaxRounds(rec);
+    const extraRounds = Math.max(0, Number(rec.extraRounds || 0));
 
-    if (rec.roundsCompleted >= MAX_DAILY_ROUNDS) {
+    if (rec.roundsCompleted >= maxRounds) {
       return {
         allowed: false,
         reason: 'daily_limit_reached',
         roundsCompleted: rec.roundsCompleted,
-        maxRounds: MAX_DAILY_ROUNDS,
+        todayCount: rec.roundsCompleted,
+        maxRounds: maxRounds,
+        maxDaily: maxRounds,
+        extraRounds: extraRounds,
         requiredGameId: REQUIRED_GAME_ID,
-        message: '🔒 今日 2 / 2 次「高一文組公式 100 題自適應刷題」已全部完成！請明天再來，或前往 A11 繼續遊玩《' + REQUIRED_GAME_TITLE + '》。',
+        requiredGameTitle: REQUIRED_GAME_TITLE,
+        message: '🔒 今日 ' + rec.roundsCompleted + ' / ' + maxRounds + ' 次「高一文組公式 100 題自適應刷題」已全部完成！請明天再來，或前往 A11 繼續遊玩《' + REQUIRED_GAME_TITLE + '》（4C、4D 班亦可於 A13 積分商城兌換額外刷題機會）。',
       };
     }
 
-    if (rec.roundsCompleted === 1 && !rec.gameClearedAt) {
+    const lastDone = Number(rec.lastRoundDoneAt || rec.round1DoneAt || 0);
+    const gameClearedAfterLast = Boolean(rec.gameClearedAt && (!lastDone || Number(rec.gameClearedAt) >= lastDone));
+
+    if (rec.roundsCompleted >= 1 && !gameClearedAfterLast) {
+      const nextNo = rec.roundsCompleted + 1;
       return {
         allowed: false,
         reason: 'need_formula_game_between_drills',
         roundsCompleted: rec.roundsCompleted,
-        maxRounds: MAX_DAILY_ROUNDS,
+        todayCount: rec.roundsCompleted,
+        nextRoundNo: nextNo,
+        maxRounds: maxRounds,
+        maxDaily: maxRounds,
+        extraRounds: extraRounds,
         requiredGameId: REQUIRED_GAME_ID,
-        message: '🎮 今日已完成 1 / 2 次公式刷題！依規定不可連續兩次刷題，請先前往【A11 數學遊戲館】完成至少 1 局指定遊戲《' + REQUIRED_GAME_TITLE + '》，再回來解鎖今日第 2 次自適應刷題。',
+        requiredGameTitle: REQUIRED_GAME_TITLE,
+        message: '🎮 今日已完成 ' + rec.roundsCompleted + ' / ' + maxRounds + ' 次公式刷題！依規定不可連續刷題，請先前往【A11 數學遊戲館】完成至少 1 局指定遊戲《' + REQUIRED_GAME_TITLE + '》，再回來解鎖今日第 ' + nextNo + ' 次自適應刷題。',
       };
     }
 
@@ -128,10 +190,14 @@
       allowed: true,
       reason: 'ok',
       roundsCompleted: rec.roundsCompleted,
+      todayCount: rec.roundsCompleted,
       nextRoundNo: rec.roundsCompleted + 1,
-      maxRounds: MAX_DAILY_ROUNDS,
+      maxRounds: maxRounds,
+      maxDaily: maxRounds,
+      extraRounds: extraRounds,
       requiredGameId: REQUIRED_GAME_ID,
-      message: '可開始今日第 ' + (rec.roundsCompleted + 1) + ' / ' + MAX_DAILY_ROUNDS + ' 次公式自適應刷題（10 題）。',
+      requiredGameTitle: REQUIRED_GAME_TITLE,
+      message: '可開始今日第 ' + (rec.roundsCompleted + 1) + ' / ' + maxRounds + ' 次公式自適應刷題（10 題）。',
     };
   }
 
@@ -283,14 +349,21 @@
 
     const d = getMacauDateStr();
     const rec = ensureToday(profile, d);
-    rec.roundsCompleted = Math.min(MAX_DAILY_ROUNDS, rec.roundsCompleted + 1);
-    if (rec.roundsCompleted === 1) rec.round1DoneAt = Date.now();
+    const maxRounds = getEffectiveMaxRounds(rec);
+    const doneNow = Date.now();
+    rec.roundsCompleted = Math.min(maxRounds, rec.roundsCompleted + 1);
+    if (rec.roundsCompleted === 1) rec.round1DoneAt = doneNow;
+    rec.lastRoundDoneAt = doneNow;
     profile.roundCounter = curRound;
 
+    const needGameForNext = rec.roundsCompleted < maxRounds;
     const avgSec = list.length > 0 ? Number((totalMs / list.length / 1000).toFixed(1)) : 0;
     const summary = {
       date: d,
       roundNo: rec.roundsCompleted,
+      maxRounds: maxRounds,
+      extraRounds: Math.max(0, Number(rec.extraRounds || 0)),
+      nextRoundNo: rec.roundsCompleted + 1,
       total: list.length,
       correct: correctCount,
       avgSec: avgSec,
@@ -298,7 +371,8 @@
       fragileCount: fragileCount,
       weakTags: weakTags.slice(0, 6),
       seenCount: Object.keys(profile.qStats).length,
-      needGameForRound2: rec.roundsCompleted === 1 && !rec.gameClearedAt,
+      needGameForNextRound: needGameForNext,
+      needGameForRound2: needGameForNext,
       requiredGameId: REQUIRED_GAME_ID,
       requiredGameTitle: REQUIRED_GAME_TITLE,
     };
@@ -316,6 +390,7 @@
     getMacauDateStr: getMacauDateStr,
     getGateStatus: getGateStatus,
     markGameCleared: markGameCleared,
+    addExtraRounds: addExtraRounds,
     buildSessionQuestions: buildSessionQuestions,
     evaluateSession: evaluateSession,
     classifyFluency: classifyFluency,
