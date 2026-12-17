@@ -205,10 +205,30 @@
   };
 
 
+  // Synchronous iOS Safari / WebKit fetch pre-sanitizer (runs immediately before core/bonus.js loads;
+  // gas_router.js replaces this with full routing, caching, and XHR fallback once loaded).
+  if (typeof window !== 'undefined' && typeof window.fetch === 'function' && !window.fetch.__mpGasPreSanitized && !window.fetch.__mpGasRouterWrapped) {
+    try {
+      const _rawFetch = window.fetch.bind(window);
+      const _preFetch = function (input, init) {
+        const urlStr = typeof input === 'string' ? input : (input && input.url ? String(input.url) : '');
+        const method = (init && init.method) ? String(init.method).toUpperCase() : (input && input.method ? String(input.method).toUpperCase() : 'GET');
+        if (urlStr.indexOf('https://script.google.com/macros/') === 0 && method === 'GET') {
+          const safeUrl = urlStr.indexOf('_t=') === -1 ? (urlStr + (urlStr.indexOf('?') >= 0 ? '&' : '?') + '_t=' + Date.now()) : urlStr;
+          return _rawFetch(safeUrl, { method: 'GET', mode: 'cors', redirect: 'follow', credentials: 'omit' });
+        }
+        return _rawFetch(input, init);
+      };
+      _preFetch.__mpGasPreSanitized = true;
+      _preFetch.__mpOrigFetch = _rawFetch;
+      window.fetch = _preFetch;
+    } catch (e) {}
+  }
+
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261217g', curSrc).href : 'core/vouchers_a13.js?v=20261217g';
+      const vUrl = curSrc ? new URL('vouchers_a13.js?v=20261217h', curSrc).href : 'core/vouchers_a13.js?v=20261217h';
       const s = document.createElement('script');
       s.src = vUrl;
       s.defer = true;
@@ -220,7 +240,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-gas-router="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const rUrl = curSrc ? new URL('gas_router.js?v=20261217g', curSrc).href : 'core/gas_router.js?v=20261217g';
+      const rUrl = curSrc ? new URL('gas_router.js?v=20261217h', curSrc).href : 'core/gas_router.js?v=20261217h';
       const s = document.createElement('script');
       s.src = rUrl;
       s.async = false;
