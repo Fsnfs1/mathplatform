@@ -423,7 +423,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-self-use-vouchers="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const suUrl = curSrc ? new URL('self_use_vouchers.js?v=20261217b', curSrc).href : 'core/self_use_vouchers.js?v=20261217b';
+      const suUrl = curSrc ? new URL('self_use_vouchers.js?v=20261218a', curSrc).href : 'core/self_use_vouchers.js?v=20261218a';
       const s = document.createElement('script');
       s.src = suUrl;
       s.defer = true;
@@ -452,8 +452,8 @@
       const curSrc = (document.currentScript && document.currentScript.src) || '';
       const loadSeq = [
         { url: curSrc ? new URL('../js/bank_4cd_formula100.js?v=20261217a', curSrc).href : 'js/bank_4cd_formula100.js?v=20261217a', attr: 'data-formula100-bank' },
-        { url: curSrc ? new URL('adaptive_formula100.js?v=20261217a', curSrc).href : 'core/adaptive_formula100.js?v=20261217a', attr: 'data-formula100-engine' },
-        { url: curSrc ? new URL('formula100_addon.js?v=20261217c', curSrc).href : 'core/formula100_addon.js?v=20261217c', attr: 'data-formula100-addon' }
+        { url: curSrc ? new URL('adaptive_formula100.js?v=20261218a', curSrc).href : 'core/adaptive_formula100.js?v=20261218a', attr: 'data-formula100-engine' },
+        { url: curSrc ? new URL('formula100_addon.js?v=20261218a', curSrc).href : 'core/formula100_addon.js?v=20261218a', attr: 'data-formula100-addon' }
       ];
       loadSeq.forEach(function (item) {
         const s = document.createElement('script');
