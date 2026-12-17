@@ -6,6 +6,7 @@
  *    不計入小測自動加分，純供自主練習，並在卡片、選題頁與作答／結算介面標註說明。
  * 3. A6 測驗成績排名榜單：預設僅免費顯示第 1 名，每解鎖查看下一名消耗 30 積分。
  * 4. A13 積分流水（最近 20 筆積分兌換情況）：預設僅免費顯示前 5 筆，每解鎖查看下一筆消耗 10 積分。
+ * 5. A13 積分商城關閉 1204 項目：關閉「小測 +1 分（quiz_bonus）」與「1204 刷題時長 +10 分鐘（drill_1204_time）」兌換功能。
  */
 (function (root) {
   'use strict';
@@ -20,6 +21,11 @@
   var A13_LEDGER_FREE_COUNT = 5;
   var A13_LEDGER_UNLOCK_COST = 10;
 
+  var CLOSED_MALL_ITEMS = {
+    quiz_bonus: '1204 積分換「小測 +1 分」功能已關閉，暫停兌換。',
+    drill_1204_time: '1204 積分換「刷題時長 +10 分鐘」功能已關閉，暫停兌換。',
+  };
+
   var A6_UNLOCK_PREFIX = 'MP_V2_A6_RANK_UNLOCK_';
   var A13_UNLOCK_PREFIX = 'MP_V2_A13_LEDGER_UNLOCK_';
 
@@ -27,12 +33,16 @@
   var _a2HooksInstalled = false;
   var _pwdHooksInstalled = false;
   var _mallTitlePatched = false;
+  var _closedMallHooksInstalled = false;
   var _a6Timer = null;
   var _a13Timer = null;
+  var _mallTimer = null;
   var _a6Mutating = false;
   var _a13Mutating = false;
+  var _mallMutating = false;
   var _a6Observer = null;
   var _a13Observer = null;
+  var _mallObserver = null;
 
   /* =========================================================================
    * Common Helpers
@@ -325,7 +335,6 @@
   function installPasswordPointsGate() {
     decorateChangePasswordButton();
 
-    // Capture-phase click check on the "修改個人登入密碼" trigger button
     if (!document.__mpPwdClickGateInstalled) {
       document.__mpPwdClickGateInstalled = true;
       document.addEventListener(
@@ -357,7 +366,6 @@
       );
     }
 
-    // Wrap MathCoreAuth.changeStudentPasswordServer & changeStudentPassword
     if (_pwdHooksInstalled || !root.MathCoreAuth) return;
     _pwdHooksInstalled = true;
 
@@ -471,7 +479,6 @@
   }
 
   function decorateA2Notices() {
-    // 1. Hub card for A2
     var a2Cards = document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'practice\')"]');
     for (var i = 0; i < a2Cards.length; i++) {
       var card = a2Cards[i];
@@ -485,7 +492,6 @@
       }
     }
 
-    // 2. Banner inside practice selector or quiz screen when in A2 practice mode
     var existingBanner = document.getElementById('mpA2PracticeRuleBanner');
     if (_inA2PracticeMode) {
       var host =
@@ -514,7 +520,6 @@
   function installA2NoPointsHooks() {
     decorateA2Notices();
 
-    // Track mode via AppUI
     if (root.AppUI) {
       if (
         typeof root.AppUI.openPracticeSelector === 'function' &&
@@ -539,7 +544,7 @@
         var wrappedStart = function (btn) {
           try {
             var m =
-              (btn && (btn.getAttribute('data-mode') || btn.dataset && btn.dataset.mode)) || '';
+              (btn && (btn.getAttribute('data-mode') || (btn.dataset && btn.dataset.mode))) || '';
             var eid =
               (btn && (btn.getAttribute('data-exam') || btn.getAttribute('data-exam-id'))) || '';
             if (m) {
@@ -599,7 +604,6 @@
       });
     }
 
-    // Block all positive point awards & quiz bonus awards when in A2 practice mode
     if (!_a2HooksInstalled && root.MathCoreBonus) {
       _a2HooksInstalled = true;
       var B = root.MathCoreBonus;
@@ -623,7 +627,6 @@
               }
               return false;
             });
-            // Block positive earning during A2 practice (or when A2 offline mode is active for practice)
             if (isA2PracticeActive() || isPracticeArg) {
               var amt = 0;
               for (var k = 0; k < args.length; k++) {
@@ -651,7 +654,6 @@
         });
       }
 
-      // Guard quiz bonus / A8 bonus calculation methods on MathCoreBonus and nested engines
       var targets = [B, B.BonusEngine, B.QuizBonus, B.AutoBonus, B.A8Bonus].filter(Boolean);
       targets.forEach(function (obj) {
         Object.keys(obj).forEach(function (k) {
@@ -687,7 +689,6 @@
         });
       });
 
-      // Also guard submitFormRecord against sending A8 quiz bonus or points earn during A2 practice
       if (typeof root.submitFormRecord === 'function' && !root.submitFormRecord.__mpA2BonusSubmitGuarded) {
         var origSub = root.submitFormRecord;
         var guardedSub = function (classID, studentID, dateID, score) {
@@ -931,8 +932,6 @@
         }
       }
 
-      // Place unlock bar as a sibling right AFTER #pointsMallRecentBox
-      // so updating the bar never triggers recent20_status_badge's MutationObserver on #pointsMallRecentBox
       var parent = box.parentElement;
       if (!parent) return;
       var bar = parent.querySelector('[data-a13-unlock-bar="1"]');
@@ -1064,12 +1063,157 @@
   }
 
   /* =========================================================================
+   * Feature 5: 關閉 1204 積分換「小測 +1 分」與「1204 刷題時長 +10 分鐘」
+   * ========================================================================= */
+  function isClosedMallItem(itemId) {
+    return Boolean(itemId && Object.prototype.hasOwnProperty.call(CLOSED_MALL_ITEMS, itemId));
+  }
+
+  function detectClosedItemFromButton(btn) {
+    if (!btn) return '';
+    if (btn.closest && (btn.closest('#pointsVouchersBox') || btn.closest('#pointsVouchersSection') || btn.closest('#pointsMallRecentBox') || btn.closest('#pointsHistoryBox'))) {
+      return '';
+    }
+    var onclick = String(btn.getAttribute('onclick') || '');
+    var dataId = String(btn.getAttribute('data-item-id') || btn.getAttribute('data-item') || '');
+    if (onclick.indexOf('quiz_bonus') !== -1 || dataId === 'quiz_bonus') return 'quiz_bonus';
+    if (onclick.indexOf('drill_1204_time') !== -1 || dataId === 'drill_1204_time') return 'drill_1204_time';
+
+    var btnText = String(btn.textContent || '');
+    if (btnText.indexOf('兌換') === -1 && btnText.indexOf('已關閉') === -1) return '';
+
+    var card = btn.closest ? btn.closest('.card, .border, .mall-card, [class*="rounded"]') : btn.parentElement;
+    if (!card) return '';
+    var cardText = String(card.textContent || '');
+    if (cardText.indexOf('小測 +1 分') !== -1 || cardText.indexOf('1204 / 隨堂小測') !== -1) {
+      return 'quiz_bonus';
+    }
+    if (cardText.indexOf('1204 刷題時長') !== -1 || cardText.indexOf('1204 大測三強化題庫刷題時長') !== -1) {
+      return 'drill_1204_time';
+    }
+    return '';
+  }
+
+  function applyClosedMallItemsUI() {
+    if (_mallMutating) return;
+    var screenPts = document.getElementById('screen-points');
+    if (!screenPts) return;
+
+    _mallMutating = true;
+    try {
+      var btns = screenPts.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        var btn = btns[i];
+        var itemId = detectClosedItemFromButton(btn);
+        if (!itemId) continue;
+
+        var reason = CLOSED_MALL_ITEMS[itemId];
+        if (!btn.disabled) btn.disabled = true;
+        btn.setAttribute('aria-disabled', 'true');
+        btn.title = reason;
+        if (btn.getAttribute('data-closed-mall-btn') !== itemId) {
+          btn.setAttribute('data-closed-mall-btn', itemId);
+          btn.textContent = '🔒 功能已關閉（暫停兌換）';
+          btn.className = 'btn btn-outline-secondary w-100 fw-bold';
+          btn.style.cursor = 'not-allowed';
+        }
+
+        var card = btn.closest ? btn.closest('.card, .border, .mall-card, [class*="rounded"]') : btn.parentElement;
+        if (card) {
+          card.style.opacity = '0.68';
+          card.style.background = '#f8fafc';
+          card.style.borderColor = '#cbd5e1';
+          if (!card.querySelector('[data-closed-mall-badge="' + itemId + '"]')) {
+            var badge = document.createElement('div');
+            badge.setAttribute('data-closed-mall-badge', itemId);
+            badge.style.cssText =
+              'display:inline-block;margin-bottom:8px;padding:3px 10px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:12px;font-weight:700;';
+            badge.textContent = '🔒 已關閉（暫停兌換）';
+            card.insertBefore(badge, card.firstChild);
+          }
+        }
+      }
+    } finally {
+      if (_mallObserver) {
+        try {
+          _mallObserver.takeRecords();
+        } catch (_) {}
+      }
+      _mallMutating = false;
+    }
+  }
+
+  function scheduleMallGate() {
+    if (_mallTimer) return;
+    _mallTimer = setTimeout(function () {
+      _mallTimer = null;
+      applyClosedMallItemsUI();
+    }, 40);
+  }
+
+  function installClosedMallItemHooks() {
+    applyClosedMallItemsUI();
+
+    // Capture-phase click guard for closed 1204 mall buttons
+    if (!document.__mpClosedMallClickGuardInstalled) {
+      document.__mpClosedMallClickGuardInstalled = true;
+      document.addEventListener(
+        'click',
+        function (ev) {
+          var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+          if (!btn) return;
+          var itemId = detectClosedItemFromButton(btn);
+          if (!itemId) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          showNotice(CLOSED_MALL_ITEMS[itemId], 'warning');
+        },
+        true
+      );
+    }
+
+    var b = root.MathCoreBonus;
+    if (!b || _closedMallHooksInstalled) return;
+
+    if (b.PointsMall && typeof b.PointsMall.redeemItem === 'function' && !b.PointsMall.redeemItem.__mpClosed1204Guarded) {
+      var origRedeemItem = b.PointsMall.redeemItem;
+      var guardedRedeemItem = function (sid, itemId, nowTs) {
+        if (isClosedMallItem(itemId)) {
+          showNotice(CLOSED_MALL_ITEMS[itemId], 'warning');
+          return { ok: false, closed: true, error: CLOSED_MALL_ITEMS[itemId] };
+        }
+        return origRedeemItem.apply(this, arguments);
+      };
+      guardedRedeemItem.__mpClosed1204Guarded = true;
+      b.PointsMall.redeemItem = guardedRedeemItem;
+    }
+
+    if (b.PointsLedger && typeof b.PointsLedger.redeemPoints === 'function' && !b.PointsLedger.redeemPoints.__mpClosed1204Guarded) {
+      var origRedeemPts = b.PointsLedger.redeemPoints;
+      var guardedRedeemPts = function (sid, targetType, cost, meta) {
+        if (isClosedMallItem(targetType)) {
+          showNotice(CLOSED_MALL_ITEMS[targetType], 'warning');
+          return { ok: false, closed: true, error: CLOSED_MALL_ITEMS[targetType] };
+        }
+        return origRedeemPts.apply(this, arguments);
+      };
+      guardedRedeemPts.__mpClosed1204Guarded = true;
+      b.PointsLedger.redeemPoints = guardedRedeemPts;
+    }
+
+    if (b.PointsMall && b.PointsMall.redeemItem && b.PointsMall.redeemItem.__mpClosed1204Guarded) {
+      _closedMallHooksInstalled = true;
+    }
+  }
+
+  /* =========================================================================
    * Bootstrap & Observers
    * ========================================================================= */
   function runAllHooks() {
     patchMallItemTitles();
     installPasswordPointsGate();
     installA2NoPointsHooks();
+    installClosedMallItemHooks();
     applyA6LeaderboardGate();
     applyA13LedgerGate();
   }
@@ -1083,6 +1227,14 @@
         if (!_a13Mutating) scheduleA13Gate();
       });
       _a13Observer.observe(a13Box, { childList: true, subtree: true });
+    }
+
+    var screenPts = document.getElementById('screen-points');
+    if (screenPts && !_mallObserver) {
+      _mallObserver = new MutationObserver(function () {
+        if (!_mallMutating) scheduleMallGate();
+      });
+      _mallObserver.observe(screenPts, { childList: true, subtree: true });
     }
 
     var resultsScreen =
@@ -1106,6 +1258,7 @@
       patchMallItemTitles();
       installPasswordPointsGate();
       installA2NoPointsHooks();
+      installClosedMallItemHooks();
       applyA6LeaderboardGate();
       applyA13LedgerGate();
     }, 2000);
@@ -1123,9 +1276,12 @@
     A6_RANK_UNLOCK_COST: A6_RANK_UNLOCK_COST,
     A13_LEDGER_FREE_COUNT: A13_LEDGER_FREE_COUNT,
     A13_LEDGER_UNLOCK_COST: A13_LEDGER_UNLOCK_COST,
+    CLOSED_MALL_ITEMS: CLOSED_MALL_ITEMS,
     isA2PracticeActive: isA2PracticeActive,
     isA2UnlockedEnvironment: isA2UnlockedEnvironment,
+    isClosedMallItem: isClosedMallItem,
     applyA6LeaderboardGate: applyA6LeaderboardGate,
     applyA13LedgerGate: applyA13LedgerGate,
+    applyClosedMallItemsUI: applyClosedMallItemsUI,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
