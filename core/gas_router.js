@@ -12,7 +12,7 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217h';
+  var ROUTER_VERSION = '20261217i';
   var CACHE_TTL_MS = 20000;
   var _routeCache = {};
   var _activeRouteQs = '';
@@ -429,6 +429,27 @@
           return fetchRowsP.then(function (rows) {
             rows = Array.isArray(rows) ? rows : [];
             var gmap = safeGetLocalJson('MP_V2_POINTS_GLOBAL_MAP', {});
+            var zeroSpendTs = {};
+            rows.forEach(function (r) {
+              var did = String((r && r.dateID) || '');
+              var cid = String((r && r.classID) || '').trim().toUpperCase();
+              var stu = String((r && r.studentID) || '').trim();
+              if (!cid || !stu) return;
+              var k = cid + '_' + stu;
+              var rowTs = (r && r.Timestamp) ? (Date.parse(r.Timestamp) || 0) : 0;
+              if (did.indexOf('MALL_REDEEM|') === 0) {
+                var pm = did.match(/\|P:(\d+)/), bm = did.match(/\|B:(\d+)/), tm = did.match(/\|T:(\d+)/);
+                var ts = tm ? Number(tm[1]) : rowTs;
+                if (bm && pm && (Number(bm[1]) - Number(pm[1])) <= 1) {
+                  if (!zeroSpendTs[k]) zeroSpendTs[k] = [];
+                  zeroSpendTs[k].push(ts);
+                }
+              } else if (did.indexOf('PWD|HASH:') === 0) {
+                if (!zeroSpendTs[k]) zeroSpendTs[k] = [];
+                zeroSpendTs[k].push(rowTs);
+              }
+            });
+            var balRowsByKey = {};
             rows.forEach(function (r) {
               var did = String((r && r.dateID) || '');
               if (did.indexOf('POINTS_BAL|') !== 0) return;
@@ -441,9 +462,23 @@
               var ts = tm ? Number(tm[1]) : rowTs;
               var cVal = cm ? Number(cm[1]) : 0;
               var pVal = pm ? Number(pm[1]) : 0;
-              if (!gmap[k] || ts >= (gmap[k].ts || 0)) {
-                gmap[k] = { confirmed: cVal, pending: pVal, ts: ts };
-              }
+              if (!balRowsByKey[k]) balRowsByKey[k] = [];
+              balRowsByKey[k].push({ confirmed: cVal, pending: pVal, ts: ts });
+            });
+            Object.keys(balRowsByKey).forEach(function (k) {
+              var list = balRowsByKey[k].sort(function (a, b) { return a.ts - b.ts; });
+              var zList = zeroSpendTs[k] || [];
+              list.forEach(function (item) {
+                var cur = gmap[k];
+                // Ignore uncorroborated fresh-device C:0/C:1 overwrites when student already had a positive balance
+                if (cur && Number(cur.confirmed || 0) >= 5 && item.confirmed <= 1 && item.pending === 0) {
+                  var corroborated = zList.some(function (zt) { return Math.abs(item.ts - zt) <= 120000; });
+                  if (!corroborated) return;
+                }
+                if (!cur || item.ts >= (cur.ts || 0)) {
+                  gmap[k] = { confirmed: item.confirmed, pending: item.pending, ts: item.ts };
+                }
+              });
             });
             safeSetLocalJson('MP_V2_POINTS_GLOBAL_MAP', gmap);
 
@@ -466,8 +501,7 @@
                     return Math.max(mx, Number(e.ts || 0));
                   }, 0);
                   var onlyDailyLoginNewer =
-                    latestSubstantiveLocalTs < remoteTs - 2000 &&
-                    Number(remoteInfo.confirmed || 0) > Number(localBal.confirmed || 0);
+                    latestSubstantiveLocalTs < remoteTs - 2000;
                   if (
                     (remoteTs > latestLocalTs + 2000 || onlyDailyLoginNewer) &&
                     Number(remoteInfo.confirmed || 0) !== Number(localBal.confirmed || 0)
