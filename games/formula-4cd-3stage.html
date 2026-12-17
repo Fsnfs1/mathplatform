@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>公式過三關：高一文組公式闖關（預留接口）</title>
+  <style>
+    body { margin: 0; font-family: "Noto Sans TC", system-ui, sans-serif; background: #0f172a; color: #f8fafc; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 20px; padding: 28px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    .badge { display: inline-block; padding: 4px 12px; border-radius: 999px; background: #1d4ed8; color: #dbeafe; font-size: 12px; font-weight: 700; margin-bottom: 12px; }
+    h1 { margin: 0 0 10px; font-size: 22px; }
+    p { color: #cbd5e1; font-size: 14px; line-height: 1.7; margin: 0 0 18px; }
+    .meta { background: #0f172a; border-radius: 12px; padding: 12px; font-family: monospace; font-size: 12px; color: #93c5fd; margin-bottom: 18px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">A11 預留遊戲接口 · 4CD 專用</span>
+    <h1>🎯 公式過三關：高一文組公式闖關</h1>
+    <p>本關卡將參考《指對秘境：高一大測三過三關》（<code>1204-4cd.html</code>）架構打造，串接 4CD 100 題通用公式庫。完成本遊戲 1 局後，將自動寫入當日解鎖憑證並通知平台開放第 2 次自適應公式刷題。</p>
+    <div class="meta">gameId: formula-4cd-3stage<br>path: games/formula-4cd-3stage.html<br>unlockKey: MP_V2_FORMULA_4CD_GAME_UNLOCK_&lt;YYYY-MM-DD&gt;</div>
+    <p style="font-size:12px;color:#94a3b8;margin-bottom:0;">遊戲關卡規劃完成後，直接覆蓋本檔案即可無縫上線。</p>
+  </div>
+  <script>
+    window.notifyFormula4CDGameCleared = function (sid) {
+      const offsetMs = 8 * 3600 * 1000;
+      const d = new Date(Date.now() + offsetMs).toISOString().slice(0, 10);
+      const stamp = String(Date.now());
+      try {
+        localStorage.setItem('MP_V2_FORMULA_4CD_GAME_UNLOCK_' + d, stamp);
+        if (sid) localStorage.setItem('MP_V2_FORMULA_4CD_GAME_UNLOCK_' + d + '_' + sid, stamp);
+      } catch (e) {}
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'MP_FORMULA_4CD_GAME_CLEARED', gameId: 'formula-4cd-3stage', ts: Number(stamp) }, '*');
+        }
+      } catch (e) {}
+    };
+  </script>
+</body>
+</html>
