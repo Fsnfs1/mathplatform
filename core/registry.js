@@ -62,6 +62,14 @@
       is1204: true,
     },
     {
+      id: '4cd_formula100',
+      title: '高一（文）公式比賽 100 題自適應題庫',
+      globalVar: 'BANK_4CD_FORMULA100',
+      script: 'js/bank_4cd_formula100.js',
+      classes: ['4C', '4D', '高階數學建模'],
+      isFormula100: true,
+    },
+    {
       id: '5bc_1204',
       title: '高二文 1204 大測三強化訓練題庫（125題）',
       globalVar: 'BANK_5BC_1204',
@@ -168,6 +176,16 @@
       timeLimitMin: 0,
       feedbackMode: 'immediate',
       adaptive1204: true,
+    },
+    {
+      id: 'drill_4cd_formula100',
+      title: '4CD 公式比賽 100 題動態自適應刷題（每日2×10題）',
+      bankId: '4cd_formula100',
+      mode: 'drill',
+      classes: ['4C', '4D', '高階數學建模'],
+      timeLimitMin: 0,
+      feedbackMode: 'immediate',
+      adaptiveFormula100: true,
     },
     {
       id: 'drill_5bc_1204',

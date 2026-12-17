@@ -138,6 +138,14 @@
           classes: ['5B', '5C', '高階數學建模'],
           is1204Game: true,
         },
+        {
+          id: 'formula-4cd-3stage',
+          title: '公式過三關：高一文組公式闖關',
+          path: 'games/formula-4cd-3stage.html',
+          scoringMode: 'native',
+          classes: ['4C', '4D', '高階數學建模'],
+          isFormula4CDGame: true,
+        },
       ],
     },
 
@@ -434,6 +442,26 @@
       s.defer = true;
       s.dataset.pwdResetA15 = '1';
       document.head.appendChild(s);
+    } catch (e) {}
+  }
+
+
+  // 4CD Formula 100 Adaptive Quiz (A2/A3) & A11 formula-4cd-3stage Gate Add-on
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-formula100-addon="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const loadSeq = [
+        { url: curSrc ? new URL('../js/bank_4cd_formula100.js?v=20261217a', curSrc).href : 'js/bank_4cd_formula100.js?v=20261217a', attr: 'data-formula100-bank' },
+        { url: curSrc ? new URL('adaptive_formula100.js?v=20261217a', curSrc).href : 'core/adaptive_formula100.js?v=20261217a', attr: 'data-formula100-engine' },
+        { url: curSrc ? new URL('formula100_addon.js?v=20261217a', curSrc).href : 'core/formula100_addon.js?v=20261217a', attr: 'data-formula100-addon' }
+      ];
+      loadSeq.forEach(function (item) {
+        const s = document.createElement('script');
+        s.src = item.url;
+        s.defer = true;
+        s.setAttribute(item.attr, '1');
+        document.head.appendChild(s);
+      });
     } catch (e) {}
   }
 
