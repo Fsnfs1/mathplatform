@@ -16,6 +16,45 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
+  var ROUTER_VERSION = '20261217e';
+  var _lastGasError = '';
+
+  function updateGasDiagBanner(ok, detail, testUrl) {
+    if (typeof document === 'undefined') return;
+    try {
+      var screen = document.getElementById('screen-points');
+      if (!screen) return;
+      var box = document.getElementById('mpGasDiagBanner');
+      if (ok) {
+        _lastGasError = '';
+        if (box) box.remove();
+        return;
+      }
+      _lastGasError = String(detail || 'UNKNOWN_ERR');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'mpGasDiagBanner';
+        box.className = 'alert alert-warning py-2 px-3 small mb-3';
+        var recentBox = document.getElementById('pointsMallRecentBox');
+        if (recentBox && recentBox.parentNode) {
+          recentBox.parentNode.insertBefore(box, recentBox);
+        } else {
+          var card = screen.querySelector('.card') || screen;
+          card.appendChild(box);
+        }
+      }
+      var safeDetail = _lastGasError.replace(/[<>&"]/g, '');
+      var safeHref = testUrl ? String(testUrl).replace(/"/g, '&quot;') : '';
+      box.innerHTML =
+        '<div class="fw-bold mb-1">⚠️ 雲端 GAS 同步暫時失敗（v' + ROUTER_VERSION + '）</div>' +
+        '<div class="mb-1" style="word-break:break-all;">診斷訊息：<code>' + safeDetail + '</code></div>' +
+        '<div class="d-flex flex-wrap gap-2 align-items-center">' +
+          '<button type="button" class="btn btn-sm btn-warning fw-bold" onclick="if(window.AppUI&&AppUI.openPointsApp)AppUI.openPointsApp();">🔄 立即重試同步</button>' +
+          (safeHref ? '<a class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener" href="' + safeHref + '">🔍 直接測試雲端接口</a>' : '') +
+        '</div>';
+    } catch (e) {}
+  }
+
   var CACHE_TTL_MS = 20000;
   var _routeCache = {};
   var _activeRouteQs = '';
@@ -202,23 +241,30 @@
             if (!r || !r.ok) throw new Error('HTTP_' + (r ? r.status : 0));
             return r.json();
           })
-          .catch(function (err) {
+          .catch(function (fetchErr) {
             if (timer) clearTimeout(timer);
-            return xhrFallback(url);
+            var fMsg = (fetchErr && (fetchErr.message || String(fetchErr))) || 'FETCH_ERR';
+            return xhrFallback(url).catch(function (xhrErr) {
+              var xMsg = (xhrErr && (xhrErr.message || String(xhrErr))) || 'XHR_ERR';
+              throw new Error('fetch=' + fMsg + ' | xhr=' + xMsg);
+            });
           });
       };
       var p = fetchWithTimeout(fullUrl)
         .then(function (json) {
           var arr = Array.isArray(json) ? json : (json && (json.data || json.rows)) || [];
-          if (!arr.length && _routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
+          if (arr.length) {
+            updateGasDiagBanner(true);
+          } else if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
             delete _routeCache[cacheKey];
           }
           return arr;
         })
-        .catch(function () {
+        .catch(function (err) {
           if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
             delete _routeCache[cacheKey];
           }
+          updateGasDiagBanner(false, (err && err.message) || String(err || 'NET_ERR'), fullUrl);
           return [];
         });
       _routeCache[cacheKey] = { ts: Date.now(), p: p };
