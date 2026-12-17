@@ -61,6 +61,34 @@
     return (cid && stu) ? { classID: cid, studentID: stu } : null;
   }
 
+  function sanitizeGasFetchInit(init) {
+    // On iOS Safari / WebKit, `cache: 'no-store'` adds Cache-Control/Pragma headers
+    // that trigger a CORS OPTIONS preflight, which Google Apps Script rejects (405).
+    // Also set credentials:'omit' so Safari ITP does not block 302 redirects to googleusercontent.com.
+    var out = {};
+    if (init && typeof init === 'object') {
+      for (var k in init) {
+        if (Object.prototype.hasOwnProperty.call(init, k)) {
+          if (k === 'cache' || k === 'credentials') continue;
+          out[k] = init[k];
+        }
+      }
+    }
+    var method = String(out.method || 'GET').toUpperCase();
+    out.method = method;
+    if (!out.mode) out.mode = 'cors';
+    out.redirect = 'follow';
+    out.credentials = 'omit';
+    return out;
+  }
+
+  function isGasGetRequest(urlStr, init) {
+    if (typeof urlStr !== 'string') return false;
+    if (urlStr.indexOf('https://script.google.com/macros/') !== 0) return false;
+    var m = (init && init.method) ? String(init.method).toUpperCase() : 'GET';
+    return m === 'GET';
+  }
+
   function installFetchInterceptor() {
     if (typeof root.fetch !== 'function' || root.fetch.__mpGasRouterWrapped) return;
     var origFetch = root.fetch.bind(root);
@@ -68,9 +96,16 @@
       var gasUrl = getGasReaderUrl();
       var routeQs = _activeRouteQs;
       var shouldUnwrap = _unwrapRowsForNextFetch;
-      if (gasUrl && routeQs && typeof input === 'string' && input.indexOf(gasUrl) === 0 && input.indexOf('action=') === -1) {
-        var targetUrl = appendQs(input, routeQs);
-        var p = origFetch(targetUrl, init);
+      if (isGasGetRequest(input, init)) {
+        var targetUrl = input;
+        if (gasUrl && routeQs && input.indexOf(gasUrl) === 0 && input.indexOf('action=') === -1) {
+          targetUrl = appendQs(targetUrl, routeQs);
+        }
+        if (targetUrl.indexOf('_t=') === -1) {
+          targetUrl = appendQs(targetUrl, '_t=' + Date.now());
+        }
+        var safeInit = sanitizeGasFetchInit(init);
+        var p = origFetch(targetUrl, safeInit);
         if (shouldUnwrap) {
           return p.then(function (resp) {
             if (!resp || typeof resp.json !== 'function') return resp;
@@ -128,11 +163,64 @@
       if (hit && hit.p && Date.now() - hit.ts < CACHE_TTL_MS) {
         return hit.p;
       }
-      var fullUrl = appendQs(gasUrl, qs);
-      var p = root.fetch(fullUrl, { method: 'GET', mode: 'cors', redirect: 'follow', cache: 'no-store' })
-        .then(function (r) { return r && r.ok ? r.json() : null; })
-        .then(function (json) { return Array.isArray(json) ? json : (json && (json.data || json.rows)) || []; })
-        .catch(function () { return []; });
+      var fullUrl = appendQs(appendQs(gasUrl, qs), '_t=' + Date.now());
+      var xhrFallback = function (url) {
+        return new Promise(function (resolve, reject) {
+          if (typeof XMLHttpRequest === 'undefined') return reject(new Error('NO_XHR'));
+          try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', url, true);
+            xhr.withCredentials = false;
+            xhr.timeout = 18000;
+            xhr.onload = function () {
+              if (xhr.status >= 200 && xhr.status < 300) {
+                try { resolve(JSON.parse(xhr.responseText || '[]')); }
+                catch (e) { reject(e); }
+              } else {
+                reject(new Error('XHR_HTTP_' + xhr.status));
+              }
+            };
+            xhr.onerror = function () { reject(new Error('XHR_ERR')); };
+            xhr.ontimeout = function () { reject(new Error('XHR_TIMEOUT')); };
+            xhr.send();
+          } catch (e) {
+            reject(e);
+          }
+        });
+      };
+      var fetchWithTimeout = function (url) {
+        var opts = { method: 'GET', mode: 'cors', redirect: 'follow', credentials: 'omit' };
+        var timer = null;
+        if (typeof AbortController === 'function') {
+          var ctrl = new AbortController();
+          opts.signal = ctrl.signal;
+          timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 18000);
+        }
+        return root.fetch(url, opts)
+          .then(function (r) {
+            if (timer) clearTimeout(timer);
+            if (!r || !r.ok) throw new Error('HTTP_' + (r ? r.status : 0));
+            return r.json();
+          })
+          .catch(function (err) {
+            if (timer) clearTimeout(timer);
+            return xhrFallback(url);
+          });
+      };
+      var p = fetchWithTimeout(fullUrl)
+        .then(function (json) {
+          var arr = Array.isArray(json) ? json : (json && (json.data || json.rows)) || [];
+          if (!arr.length && _routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
+            delete _routeCache[cacheKey];
+          }
+          return arr;
+        })
+        .catch(function () {
+          if (_routeCache[cacheKey] && _routeCache[cacheKey].p === p) {
+            delete _routeCache[cacheKey];
+          }
+          return [];
+        });
       _routeCache[cacheKey] = { ts: Date.now(), p: p };
       return p;
     };
