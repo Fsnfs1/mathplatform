@@ -436,7 +436,7 @@
           ledger.entries.push({
             id: 'PWDRESET_' + now + '_' + Math.random().toString(36).slice(2, 6),
             sid: sid,
-            sourceType: 'redeem_password_reset',
+            sourceType: '🔑 A15 忘記密碼重置抵扣',
             amount: -Math.abs(plan.pointsDeducted),
             status: 'confirmed',
             dateStr: (b.getMacauDateParts ? b.getMacauDateParts(now).dateStr : new Date(now + 8 * 3600000).toISOString().slice(0, 10)),
@@ -481,12 +481,22 @@
       }
     });
 
-    // 3. Write idempotency & audit row
+    // 3. Write idempotency & audit row (use score='POINTS_SYNC' so GAS sheet reader whitelists & returns it)
+    const resetDateStr = (b && b.getMacauDateParts)
+      ? b.getMacauDateParts(now).dateStr
+      : new Date(now + 8 * 3600000).toISOString().slice(0, 10);
     sheetOps.push(postSheetRow(
       cid,
       stuNum,
-      'PWD_RESET_DONE|' + reqId + '|P:' + Math.round(plan.pointsDeducted) + '|I:' + deductedVoucherCodes.length + '|T:' + now,
-      'PWD_RESET_DONE'
+      'PWD_RESET_DONE|' + reqId + '|COST:' + RESET_COST_POINTS + '|P:' + Math.round(plan.pointsDeducted) + '|I:' + deductedVoucherCodes.length + '|B:' + Math.round(plan.totalPointsBefore || 0) + '|T:' + now,
+      'POINTS_SYNC'
+    ));
+    // 4. Also write a MALL_REDEEM row so it appears in the school-wide "最近 20 筆積分兌換情況" table
+    sheetOps.push(postSheetRow(
+      cid,
+      stuNum,
+      'MALL_REDEEM|password_reset|P:' + RESET_COST_POINTS + '|R:0|B:' + Math.round(plan.totalPointsBefore || 0) + '|D:' + resetDateStr + '|T:' + now,
+      'MALL_SYNC'
     ));
 
     await Promise.all(sheetOps);
@@ -975,6 +985,7 @@
           root.MathCoreStorage.setItem('MP_V2_SESSION', session);
         }
         Object.defineProperty(session, 'session', { value: session, enumerable: false });
+        setTimeout(function () { syncCloudPasswordResetDeductions(sid, true); }, 300);
         return session;
       }
 
@@ -987,6 +998,417 @@
     document.addEventListener('DOMContentLoaded', hookAuthForResetPasswords);
     setTimeout(hookAuthForResetPasswords, 200);
     setTimeout(hookAuthForResetPasswords, 800);
+  }
+
+
+  // =========================================================================
+  // Cloud Password-Reset Deduction Sync (runs even when P1_RECONCILE_1211_LOCK
+  // disables PointsLedger.syncRemoteBalance, and writes a visible ledger entry)
+  // =========================================================================
+  let _lastDeductionSyncMap = {};
+
+  function getActiveStudentSid() {
+    try {
+      const raw = (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('MP_V2_SESSION')) ||
+                  (typeof localStorage !== 'undefined' && localStorage.getItem('MP_V2_SESSION'));
+      if (!raw) return '';
+      const s = JSON.parse(raw);
+      if (s && s.classID && s.studentID && parseInt(s.studentID, 10) !== 98) {
+        return String(s.classID).trim().toUpperCase() + '_' + parseInt(s.studentID, 10);
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function formatMacauDateStr(ts) {
+    const b = getBonus();
+    if (b && typeof b.getMacauDateParts === 'function') {
+      return b.getMacauDateParts(ts).dateStr;
+    }
+    return new Date(Number(ts || Date.now()) + 8 * 3600000).toISOString().slice(0, 10);
+  }
+
+  function refreshPointsUiAfterDeduction(sid) {
+    try {
+      const b = getBonus();
+      if (!b || !b.PointsLedger || typeof document === 'undefined') return;
+      const bal = b.PointsLedger.getBalance(sid);
+      const cEl = document.getElementById('ptsConfirmedVal');
+      const pEl = document.getElementById('ptsPendingVal');
+      const hBox = document.getElementById('pointsHistoryBox');
+      if (cEl) cEl.textContent = String(bal.confirmed);
+      if (pEl) pEl.textContent = String(bal.pending);
+      if (hBox) {
+        hBox.innerHTML = bal.entries.length === 0
+          ? '<div class="text-muted">尚無積分記錄，快去答題或挑戰遊戲賺取積分吧！</div>'
+          : bal.entries.slice().reverse().map(function (e) {
+              const amt = Number(e.amount || 0);
+              return '<div class="d-flex justify-content-between border-bottom py-1">' +
+                '<span>' + a15Esc(e.dateStr) + ' · ' + a15Esc(e.sourceType) + ' (' + (e.status === 'pending' ? '⏳待入帳' : '✅已入帳') + ')</span>' +
+                '<strong class="' + (amt >= 0 ? 'text-success' : 'text-danger') + '">' + (amt >= 0 ? '+' + amt : amt) + '</strong>' +
+              '</div>';
+            }).join('');
+      }
+      if (root && root.AppUI && typeof root.AppUI.refreshTopBadges === 'function') {
+        root.AppUI.refreshTopBadges();
+      }
+    } catch (_) {}
+  }
+
+  async function syncCloudPasswordResetDeductions(sid, force) {
+    const normSid = String(sid || getActiveStudentSid() || '').trim().toUpperCase();
+    if (!normSid || normSid.endsWith('_98')) return { applied: 0 };
+    const now = Date.now();
+    if (!force && _lastDeductionSyncMap[normSid] && (now - _lastDeductionSyncMap[normSid] < 5000)) {
+      return { applied: 0, throttled: true };
+    }
+    _lastDeductionSyncMap[normSid] = now;
+
+    const b = getBonus();
+    if (!b || !b.PointsLedger || !b.GameBridge || typeof b.GameBridge._fetchSheetRows !== 'function') {
+      return { applied: 0 };
+    }
+
+    let rows = [];
+    try {
+      rows = await b.GameBridge._fetchSheetRows();
+    } catch (_) {
+      return { applied: 0 };
+    }
+    if (!Array.isArray(rows) || !rows.length) return { applied: 0 };
+    mergeAllSchoolPasswordResetsIntoRecentRedemptions(rows);
+
+    const sep = normSid.lastIndexOf('_');
+    if (sep <= 0) return { applied: 0 };
+    const targetCid = normSid.slice(0, sep);
+    const targetStu = normSid.slice(sep + 1);
+
+    const explicitEvents = [];
+    const pwdUpdateTsList = [];
+    const pointsBalTsList = [];
+
+    rows.forEach(function (r) {
+      if (!r) return;
+      const cid = String(r.classID || '').trim().toUpperCase();
+      const stu = String(r.studentID || '').trim().replace(/^0+/, '');
+      if (cid !== targetCid || stu !== targetStu) return;
+      const did = String(r.dateID || '');
+
+      if (did.indexOf('PWD_RESET_DONE|') === 0) {
+        const parts = did.split('|');
+        const reqId = parts[1] || ('REQ_' + now);
+        const cm = did.match(/\|COST:(\d+)/);
+        const pm = did.match(/\|P:(\d+)/);
+        const im = did.match(/\|I:(\d+)/);
+        const tm = did.match(/\|T:(\d+)/);
+        explicitEvents.push({
+          key: 'PWDRESET_' + reqId,
+          reqId: reqId,
+          cost: cm ? Number(cm[1]) : RESET_COST_POINTS,
+          teacherDeductedPts: pm ? Number(pm[1]) : 0,
+          itemsCount: im ? Number(im[1]) : 0,
+          ts: tm ? Number(tm[1]) : now,
+        });
+      } else if (did.indexOf('PWD|HASH:') === 0) {
+        const tm = did.match(/\|TS:(\d+)/);
+        const ts = tm ? Number(tm[1]) : 0;
+        if (ts >= 1797465600000) pwdUpdateTsList.push(ts);
+      } else if (did.indexOf('POINTS_BAL|') === 0) {
+        const tm = did.match(/\|T:(\d+)/);
+        const ts = tm ? Number(tm[1]) : 0;
+        if (ts >= 1797465600000) pointsBalTsList.push(ts);
+      }
+    });
+
+    // Legacy fallback for resets approved before PWD_RESET_DONE used score='POINTS_SYNC':
+    // A15 approval posts POINTS_BAL|... right before PWD|HASH:... (within 30 seconds).
+    const allEvents = explicitEvents.slice();
+    pwdUpdateTsList.forEach(function (pwdTs) {
+      const hasExplicitNear = explicitEvents.some(function (ev) { return Math.abs(ev.ts - pwdTs) < 60000; });
+      if (hasExplicitNear) return;
+      const hasPairedPointsBal = pointsBalTsList.some(function (pbTs) {
+        const delta = pwdTs - pbTs;
+        return delta >= -5000 && delta <= 30000;
+      });
+      if (hasPairedPointsBal) {
+        allEvents.push({
+          key: 'PWDRESET_LEGACY_' + pwdTs,
+          reqId: 'LEGACY_' + pwdTs,
+          cost: RESET_COST_POINTS,
+          teacherDeductedPts: 0,
+          itemsCount: 0,
+          ts: pwdTs,
+        });
+      }
+    });
+
+    if (!allEvents.length) return { applied: 0 };
+    allEvents.sort(function (a, b2) { return a.ts - b2.ts; });
+
+    const ledger = b.PointsLedger.getLedger(normSid);
+    ledger.entries = Array.isArray(ledger.entries) ? ledger.entries : [];
+    let appliedCount = 0;
+
+    allEvents.forEach(function (ev) {
+      const alreadyApplied = ledger.entries.some(function (e) {
+        if (!e) return false;
+        if (e.id === ev.key) return true;
+        if (e.meta && e.meta.reqId && e.meta.reqId === ev.reqId) return true;
+        if ((e.sourceType === 'redeem_password_reset' || String(e.sourceType || '').indexOf('A15 忘記密碼重置') !== -1) &&
+            Math.abs(Number(e.ts || 0) - ev.ts) < 60000) {
+          return true;
+        }
+        return false;
+      });
+      if (alreadyApplied) return;
+
+      // Compute current confirmed & pending balances directly from ledger
+      let curConfirmed = 0;
+      let curPending = 0;
+      ledger.entries.forEach(function (e) {
+        if (!e || e.revoked) return;
+        if (e.status === 'pending') curPending += Number(e.amount || 0);
+        else curConfirmed += Number(e.amount || 0);
+      });
+      curConfirmed = Math.max(0, curConfirmed);
+      curPending = Math.max(0, curPending);
+
+      const targetPts = Math.max(0, ev.cost - (ev.itemsCount * ITEM_OFFSET_POINTS));
+      const deductConfirmed = Math.min(curConfirmed, targetPts);
+      const remAfterConfirmed = Math.max(0, targetPts - deductConfirmed);
+      const deductPending = Math.min(curPending, remAfterConfirmed);
+      const totalDeducted = deductConfirmed + deductPending;
+
+      let label = '🔑 A15 忘記密碼重置抵扣';
+      if (ev.itemsCount > 0) {
+        label += '（含 ' + ev.itemsCount + ' 件商品折抵 ' + (ev.itemsCount * ITEM_OFFSET_POINTS) + ' 分）';
+      } else if (totalDeducted < targetPts) {
+        label += '（應扣 ' + targetPts + ' 分，餘額全扣 ' + totalDeducted + ' 分）';
+      }
+
+      ledger.entries.push({
+        id: ev.key,
+        sid: normSid,
+        sourceType: label,
+        amount: -Math.abs(deductConfirmed),
+        status: 'confirmed',
+        dateStr: formatMacauDateStr(ev.ts),
+        ts: ev.ts,
+        meta: {
+          type: 'redeem_password_reset',
+          reqId: ev.reqId,
+          cost: ev.cost,
+          itemsDeducted: ev.itemsCount,
+          reason: 'A15 忘記密碼重置抵扣',
+        },
+        revoked: false,
+      });
+
+      if (deductPending > 0) {
+        ledger.entries.push({
+          id: ev.key + '_PEND',
+          sid: normSid,
+          sourceType: '🔑 A15 忘記密碼重置抵扣（待入帳）',
+          amount: -Math.abs(deductPending),
+          status: 'pending',
+          dateStr: formatMacauDateStr(ev.ts),
+          ts: ev.ts + 1,
+          meta: { type: 'redeem_password_reset', reqId: ev.reqId },
+          revoked: false,
+        });
+      }
+
+      appliedCount++;
+    });
+
+    if (appliedCount > 0) {
+      try {
+        localStorage.setItem(b.PointsLedger._key(normSid), JSON.stringify(ledger));
+        const newBal = b.PointsLedger.getBalance(normSid);
+        const gmap = JSON.parse(localStorage.getItem('MP_V2_POINTS_GLOBAL_MAP') || '{}');
+        gmap[normSid] = { confirmed: newBal.confirmed, pending: newBal.pending, ts: Date.now() };
+        localStorage.setItem('MP_V2_POINTS_GLOBAL_MAP', JSON.stringify(gmap));
+        if (typeof b.PointsLedger.pushBalance === 'function') {
+          b.PointsLedger.pushBalance(normSid);
+        }
+      } catch (_) {}
+      refreshPointsUiAfterDeduction(normSid);
+    }
+
+    return { applied: appliedCount };
+  }
+
+  function mergeAllSchoolPasswordResetsIntoRecentRedemptions(rows) {
+    try {
+      const b = getBonus();
+      if (!b || !b.PointsMall || !Array.isArray(rows) || !rows.length) return;
+      const key = b.PointsMall.RECENT_REDEEMS_KEY || 'MP_V2_MALL_RECENT_REDEEMS';
+      const existing = JSON.parse(localStorage.getItem(key) || '[]');
+      const list = Array.isArray(existing) ? existing.slice() : [];
+
+      const byStudent = {};
+      rows.forEach(function (r) {
+        if (!r) return;
+        const cid = String(r.classID || '').trim().toUpperCase();
+        const stu = String(r.studentID || '').trim().replace(/^0+/, '');
+        if (!cid || !stu || Number(stu) >= 98) return;
+        const sid = cid + '_' + stu;
+        if (!byStudent[sid]) byStudent[sid] = { cid: cid, stu: stu, explicit: [], pwdTs: [], pbList: [] };
+        const did = String(r.dateID || '');
+        if (did.indexOf('PWD_RESET_DONE|') === 0) {
+          const cm = did.match(/\|COST:(\d+)/);
+          const im = did.match(/\|I:(\d+)/);
+          const bm = did.match(/\|B:(\d+)/);
+          const tm = did.match(/\|T:(\d+)/);
+          byStudent[sid].explicit.push({
+            cost: cm ? Number(cm[1]) : RESET_COST_POINTS,
+            itemsCount: im ? Number(im[1]) : 0,
+            beforePoints: bm ? Number(bm[1]) : null,
+            ts: tm ? Number(tm[1]) : 0,
+          });
+        } else if (did.indexOf('PWD|HASH:') === 0) {
+          const tm = did.match(/\|TS:(\d+)/);
+          const ts = tm ? Number(tm[1]) : 0;
+          if (ts >= 1797465600000) byStudent[sid].pwdTs.push(ts);
+        } else if (did.indexOf('POINTS_BAL|') === 0) {
+          const cm = did.match(/\|C:(\d+)/);
+          const tm = did.match(/\|T:(\d+)/);
+          const ts = tm ? Number(tm[1]) : 0;
+          if (ts > 0) byStudent[sid].pbList.push({ ts: ts, c: cm ? Number(cm[1]) : 0 });
+        }
+      });
+
+      let changed = false;
+      Object.keys(byStudent).forEach(function (sid) {
+        const st = byStudent[sid];
+        const events = st.explicit.slice();
+        st.pwdTs.forEach(function (pwdTs) {
+          const hasExp = st.explicit.some(function (ev) { return Math.abs(ev.ts - pwdTs) < 60000; });
+          if (hasExp) return;
+          const hasPaired = st.pbList.some(function (pb) {
+            const d = pwdTs - pb.ts;
+            return d >= -5000 && d <= 30000;
+          });
+          if (hasPaired) {
+            // Find last balance snapshot strictly before this reset (if any)
+            let beforePts = null;
+            st.pbList.forEach(function (pb) {
+              if (pb.ts < pwdTs - 30000) {
+                if (beforePts === null || pb.ts > beforePts.ts) beforePts = pb;
+              }
+            });
+            events.push({
+              cost: RESET_COST_POINTS,
+              itemsCount: 0,
+              beforePoints: beforePts ? beforePts.c : null,
+              ts: pwdTs,
+            });
+          }
+        });
+
+        events.forEach(function (ev) {
+          if (!ev.ts) return;
+          const dup = list.some(function (x) {
+            return x && x.sid === sid &&
+              Math.abs(Number(x.ts || 0) - ev.ts) < 60000 &&
+              (String(x.itemDetail || '').indexOf('重置密碼') !== -1 || String(x.itemDetail || '').indexOf('password_reset') !== -1);
+          });
+          if (dup) return;
+          const detail = ev.itemsCount > 0
+            ? '🔑 A15 重置密碼（含 ' + ev.itemsCount + ' 件商品抵扣）'
+            : '🔑 A15 重置密碼';
+          list.push({
+            src: 'a15_pwd_reset',
+            classID: st.cid,
+            studentID: st.stu,
+            sid: sid,
+            beforePoints: ev.beforePoints,
+            cost: ev.cost || RESET_COST_POINTS,
+            itemDetail: detail,
+            ts: ev.ts,
+            dateStr: formatMacauDateStr(ev.ts),
+          });
+          changed = true;
+        });
+      });
+
+      if (changed) {
+        list.sort(function (a, b2) { return Number(b2.ts || 0) - Number(a.ts || 0); });
+        localStorage.setItem(key, JSON.stringify(list.slice(0, 50)));
+        const box = (typeof document !== 'undefined') ? document.getElementById('pointsMallRecentBox') : null;
+        if (box) {
+          const top20 = list.slice(0, 20);
+          box.innerHTML =
+            '<table class="table table-sm table-striped table-hover align-middle mb-0">' +
+              '<thead class="table-light"><tr><th>班別</th><th>學號</th><th class="text-end">兌換前積分</th><th class="text-end">扣積分</th><th>每筆兌換禮品明細</th></tr></thead>' +
+              '<tbody>' + top20.map(function (r) {
+                const bt = (r.beforePoints !== null && r.beforePoints !== undefined) ? String(r.beforePoints) : '—';
+                return '<tr><td>' + a15Esc(r.classID || '—') + '</td><td>' + a15Esc(String(r.studentID || '—')) + '</td>' +
+                  '<td class="text-end">' + a15Esc(bt) + '</td>' +
+                  '<td class="text-end text-danger fw-bold">-' + Math.abs(Number(r.cost || 0)) + '</td>' +
+                  '<td>' + a15Esc(r.itemDetail || '—') + '</td></tr>';
+              }).join('') + '</tbody>' +
+            '</table>';
+        }
+      }
+    } catch (_) {}
+  }
+
+  function installPointsResetSyncHooks() {
+    const b = getBonus();
+    if (b && b.PointsMall) {
+      if (typeof b.PointsMall._getItemTitle === 'function' && !b.PointsMall._getItemTitle.__a15Patched) {
+        const origTitle = b.PointsMall._getItemTitle.bind(b.PointsMall);
+        const patchedTitle = function (itemId) {
+          if (itemId === 'password_reset') return '🔑 A15 重置密碼';
+          return origTitle(itemId);
+        };
+        patchedTitle.__a15Patched = true;
+        b.PointsMall._getItemTitle = patchedTitle;
+      }
+      if (typeof b.PointsMall.syncRemoteInventory === 'function' && !b.PointsMall.syncRemoteInventory.__a15Wrapped) {
+        const origInvSync = b.PointsMall.syncRemoteInventory.bind(b.PointsMall);
+        const wrappedInv = function () {
+          return Promise.resolve(origInvSync.apply(null, arguments)).then(function (res) {
+            if (b.GameBridge && typeof b.GameBridge._fetchSheetRows === 'function') {
+              return b.GameBridge._fetchSheetRows().then(function (rows) {
+                mergeAllSchoolPasswordResetsIntoRecentRedemptions(rows);
+                return res;
+              }).catch(function () { return res; });
+            }
+            return res;
+          });
+        };
+        wrappedInv.__a15Wrapped = true;
+        b.PointsMall.syncRemoteInventory = wrappedInv;
+      }
+    }
+    if (b && b.PointsLedger && typeof b.PointsLedger.syncRemoteBalance === 'function') {
+      if (!b.PointsLedger.syncRemoteBalance.__a15ResetWrapped) {
+        const prevSync = b.PointsLedger.syncRemoteBalance.bind(b.PointsLedger);
+        const wrapped = function (sid) {
+          return Promise.resolve(prevSync(sid)).then(function () {
+            return syncCloudPasswordResetDeductions(sid);
+          }).then(function () {
+            return sid ? b.PointsLedger.getBalance(sid) : {};
+          }).catch(function () {
+            return sid ? b.PointsLedger.getBalance(sid) : {};
+          });
+        };
+        wrapped.__a15ResetWrapped = true;
+        b.PointsLedger.syncRemoteBalance = wrapped;
+      }
+    }
+    const activeSid = getActiveStudentSid();
+    if (activeSid) {
+      syncCloudPasswordResetDeductions(activeSid);
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    setTimeout(installPointsResetSyncHooks, 400);
+    setTimeout(installPointsResetSyncHooks, 1500);
+    setTimeout(installPointsResetSyncHooks, 3500);
   }
 
   return {
@@ -1012,5 +1434,6 @@
     a15GenerateResetLink: a15GenerateResetLink,
     a15CopyResetLink: a15CopyResetLink,
     ensureA15Mounted: ensureA15Mounted,
+    syncCloudPasswordResetDeductions: syncCloudPasswordResetDeductions,
   };
 });
