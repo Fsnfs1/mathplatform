@@ -240,7 +240,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-gas-router="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const rUrl = curSrc ? new URL('gas_router.js?v=20261217h', curSrc).href : 'core/gas_router.js?v=20261217h';
+      const rUrl = curSrc ? new URL('gas_router.js?v=20261217i', curSrc).href : 'core/gas_router.js?v=20261217i';
       const s = document.createElement('script');
       s.src = rUrl;
       s.async = false;
@@ -402,7 +402,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-recent20-badge="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217a', curSrc).href : 'core/recent20_status_badge.js?v=20261217a';
+      const bUrl = curSrc ? new URL('recent20_status_badge.js?v=20261217i', curSrc).href : 'core/recent20_status_badge.js?v=20261217i';
       const s = document.createElement('script');
       s.src = bUrl;
       s.defer = true;
