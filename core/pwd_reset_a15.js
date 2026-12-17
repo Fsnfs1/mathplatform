@@ -154,11 +154,14 @@
   function validateNewPassword(newPassword, confirmPassword) {
     const p1 = String(newPassword || '').trim();
     const p2 = confirmPassword !== undefined ? String(confirmPassword || '').trim() : p1;
-    if (!/^\d{4,12}$/.test(p1)) {
-      return { ok: false, error: '新密碼必須為 4 至 12 位純數字。' };
+    if (p1.length < 8) {
+      return { ok: false, error: '新密碼必須為至少 8 位字元，且須同時包含大寫字母、小寫字母與數字。' };
     }
-    if (p1 === '1234') {
-      return { ok: false, error: '不可將密碼設為預設 1234，請換一個 4 位以上數字密碼。' };
+    if (!/^[A-Za-z0-9]+$/.test(p1)) {
+      return { ok: false, error: '新密碼僅可使用英文字母（大小寫）與數字，不可包含空白或特殊符號。' };
+    }
+    if (!/[A-Z]/.test(p1) || !/[a-z]/.test(p1) || !/[0-9]/.test(p1)) {
+      return { ok: false, error: '新密碼必須同時包含大寫英文字母、小寫英文字母與數字（至少 8 位）。' };
     }
     if (p1 !== p2) {
       return { ok: false, error: '兩次輸入的新密碼不一致，請重新確認。' };
@@ -828,8 +831,8 @@
             '<div class="border rounded-3 p-3 bg-light">' +
               '<div class="fw-bold small text-secondary mb-2">步驟 2：輸入打算重置的新密碼</div>' +
               '<div class="alert alert-info py-2 px-3 small mb-3" id="a15VerifiedStudentBadge">-</div>' +
-              '<div class="mb-2"><label class="form-label small fw-semibold mb-1">打算重置的新密碼（4～12 位純數字，不可為 1234）</label><input id="a15NewPwdInput" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" class="form-control form-control-sm" placeholder="輸入新純數字密碼" /></div>' +
-              '<div class="mb-3"><label class="form-label small fw-semibold mb-1">再次確認新密碼</label><input id="a15ConfirmPwdInput" type="password" inputmode="numeric" maxlength="12" autocomplete="new-password" class="form-control form-control-sm" placeholder="再次輸入新密碼" onkeydown="if(event.key===\'Enter\') MathPwdResetA15.a15ConfirmNewPassword()" /></div>' +
+              '<div class="mb-2"><label class="form-label small fw-semibold mb-1">打算重置的新密碼（8 位以上，須含大寫字母、小寫字母與數字）</label><input id="a15NewPwdInput" type="password" maxlength="32" autocomplete="new-password" class="form-control form-control-sm" placeholder="輸入 8 位以上大小寫字母與數字組合" /></div>' +
+              '<div class="mb-3"><label class="form-label small fw-semibold mb-1">再次確認新密碼</label><input id="a15ConfirmPwdInput" type="password" maxlength="32" autocomplete="new-password" class="form-control form-control-sm" placeholder="再次輸入新密碼" onkeydown="if(event.key===\'Enter\') MathPwdResetA15.a15ConfirmNewPassword()" /></div>' +
               '<div class="d-flex gap-2">' +
                 '<button type="button" class="btn btn-outline-secondary btn-sm" onclick="MathPwdResetA15.a15GoStep(1)">← 上一步</button>' +
                 '<button id="btnA15Step2Next" type="button" class="btn btn-primary flex-grow-1 fw-bold" onclick="MathPwdResetA15.a15ConfirmNewPassword()">下一步：檢視積分消耗 →</button>' +
