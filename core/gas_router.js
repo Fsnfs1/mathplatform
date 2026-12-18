@@ -12,7 +12,7 @@
   if (root.__MP_GAS_ROUTER_INSTALLED__) return;
   root.__MP_GAS_ROUTER_INSTALLED__ = true;
 
-  var ROUTER_VERSION = '20261217k';
+  var ROUTER_VERSION = '20261218a';
   var CACHE_TTL_MS = 20000;
   var _routeCache = {};
   var _activeRouteQs = '';
@@ -609,6 +609,42 @@
             }).catch(function () { return res; });
           });
         };
+      }
+    } catch (e) {}
+
+    // GameBridge is Object.freeze()'d in core/bonus.js, so delegate via Object.create()
+    // with explicit property descriptors (required to shadow non-writable frozen methods
+    // in strict mode) to route syncRemoteBoard -> ann29_board&prefix=GAME (78KB) and
+    // syncRemotePlaytime -> ann29_student, avoiding _rowsCache pollution from ann29_mall.
+    try {
+      if (B.GameBridge && !B.GameBridge.__mpGameRouted) {
+        var origGB = B.GameBridge;
+        var props = {
+          __mpGameRouted: { value: true, configurable: true, enumerable: false, writable: false }
+        };
+        if (typeof origGB.syncRemoteBoard === 'function') {
+          props.syncRemoteBoard = {
+            value: function () {
+              return withRoute('action=ann29_board&prefix=GAME', origGB.syncRemoteBoard, origGB, arguments, false);
+            },
+            configurable: true,
+            enumerable: true,
+            writable: true
+          };
+        }
+        if (typeof origGB.syncRemotePlaytime === 'function') {
+          props.syncRemotePlaytime = {
+            value: function (sid) {
+              var p = parseSid(sid);
+              var qs = p ? buildQs({ action: 'ann29_student', classID: p.classID, studentID: p.studentID }) : '';
+              return withRoute(qs, origGB.syncRemotePlaytime, origGB, arguments, false);
+            },
+            configurable: true,
+            enumerable: true,
+            writable: true
+          };
+        }
+        B.GameBridge = Object.create(origGB, props);
       }
     } catch (e) {}
 
