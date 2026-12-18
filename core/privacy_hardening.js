@@ -175,4 +175,17 @@
       document.head.appendChild(s);
     } catch (e) {}
   }
+
+  // Auth Session Guard (工序 3 & 4: disable local auth fallbacks + cloud verify_token on restore)
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-auth-session-guard="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const sgUrl = curSrc ? new URL('auth_session_guard.js?v=20261218a', curSrc).href : 'core/auth_session_guard.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = sgUrl;
+      s.defer = true;
+      s.setAttribute('data-auth-session-guard', '1');
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
