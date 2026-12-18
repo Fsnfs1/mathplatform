@@ -4,6 +4,8 @@
  * 1. 移除 core/auth.js 本地免密/明文口令後備通道 (Path 0 faceVerified 本地假 token、舊版同步 loginClassRep)。
  * 2. 在線恢復 MP_V2_SESSION (app.html) 與 MP_V2_TEACHER_SESSION (teacher.html) 時自動向雲端
  *    MathPlatform_Auth_V1 (`verify_token`) 驗票；若伺服器明確判定無效或偵測到前端偽造 token，強制清退。
+ * 3. 若內層相容掛鉤 (如 pwd_reset_a15.js) 回傳本地 tk_* 憑證，直接向雲端 verify_student_login 升級為正式憑證，
+ *    並在登入失敗時抑制 A16 建模通知彈窗覆蓋登入頁。
  */
 (function (root) {
   'use strict';
@@ -58,11 +60,64 @@
     return readJsonStorage(root.localStorage, TEACHER_SESSION_KEY);
   }
 
+  var DEFAULT_GAS_AUTH_URL = 'https://script.google.com/macros/s/AKfycbwOkGToRdgWnh6Rx6-1DyHmrY_pkifdWhiOQ0bAqY19dyxzyJtEiZQf0g4T2OPVCPVF/exec';
+
+  function getGasAuthUrl() {
+    try {
+      if (root.MathCoreConfig && root.MathCoreConfig.endpoints && root.MathCoreConfig.endpoints.gasAuthUrl) {
+        return String(root.MathCoreConfig.endpoints.gasAuthUrl).trim();
+      }
+    } catch (_) {}
+    return DEFAULT_GAS_AUTH_URL;
+  }
+
+  async function postAuthGasDirect(payload) {
+    var url = getGasAuthUrl();
+    if (!url || typeof fetch !== 'function') return null;
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = controller ? setTimeout(function () { try { controller.abort(); } catch (_) {} }, 6500) : null;
+    try {
+      var opts = {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload || {})
+      };
+      if (controller) opts.signal = controller.signal;
+      var resp = await fetch(url, opts);
+      if (!resp || !resp.ok) return null;
+      var text = await resp.text();
+      return JSON.parse(text);
+    } catch (_) {
+      return null;
+    } finally {
+      if (timer !== null) clearTimeout(timer);
+    }
+  }
+
+  function suppressPrematureA16Notice() {
+    try { if (root.sessionStorage) root.sessionStorage.setItem('MP_A16_NOTICE_DISMISSED', '1'); } catch (_) {}
+    var removeNow = function () {
+      try {
+        var gate = document.getElementById('screen-gate');
+        var stu = readStudentSession();
+        var hasValid = Boolean(stu && stu.token && !isClientFakeToken(stu.token));
+        if ((gate && gate.classList.contains('active')) || !hasValid) {
+          var notice = document.getElementById('a16LoginNotice');
+          if (notice) notice.remove();
+        }
+      } catch (_) {}
+    };
+    removeNow();
+    setTimeout(removeNow, 700);
+    setTimeout(removeNow, 1200);
+  }
+
   function purgeStudentSession() {
     try { if (root.MathCoreAuth && typeof root.MathCoreAuth.logout === 'function') root.MathCoreAuth.logout(); } catch (_) {}
     try { if (root.MathCoreStorage && typeof root.MathCoreStorage.removeItem === 'function') root.MathCoreStorage.removeItem(SESSION_KEY); } catch (_) {}
     try { if (root.localStorage) root.localStorage.removeItem(SESSION_KEY); } catch (_) {}
     try { if (root.sessionStorage) root.sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+    suppressPrematureA16Notice();
   }
 
   function purgeTeacherSession() {
@@ -102,6 +157,37 @@
         var res = await origLoginStudent.call(this, cleanParams);
         var sess = (res && res.session) || res;
         if (!sess || !sess.token || isClientFakeToken(sess.token)) {
+          // If an inner hook (e.g. pwd_reset_a15.js) returned a local tk_* session without calling GAS,
+          // upgrade it directly via cloud MathPlatform_Auth_V1 (verify_student_login).
+          var upCls = String((sess && sess.classID) || p.classID || '').trim().toUpperCase();
+          var upSid = String(parseInt((sess && sess.studentID !== undefined ? sess.studentID : p.studentID), 10) || '');
+          if (upCls && upSid && rawKey) {
+            var gasRes = await postAuthGasDirect({
+              action: 'verify_student_login',
+              classID: upCls,
+              studentID: upSid,
+              password: rawKey
+            });
+            if (gasRes && gasRes.ok && gasRes.token && !isClientFakeToken(gasRes.token)) {
+              sess.token = gasRes.token;
+              sess.authSource = 'gas_auth_v1';
+              sess.authMethod = 'password_or_key';
+              if (gasRes.name) sess.name = gasRes.name;
+              if (gasRes.expiresInSec) sess.expiresInSec = gasRes.expiresInSec;
+              try {
+                if (root.MathCoreStorage && typeof root.MathCoreStorage.setItem === 'function') {
+                  root.MathCoreStorage.setItem(SESSION_KEY, sess);
+                }
+              } catch (_) {}
+              try { if (root.localStorage) root.localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); } catch (_) {}
+              try { if (root.sessionStorage) root.sessionStorage.setItem(SESSION_KEY, JSON.stringify(sess)); } catch (_) {}
+              return res;
+            }
+            if (gasRes && gasRes.ok === false) {
+              purgeStudentSession();
+              throw new Error(gasRes.error || '個人密碼或老師口令不正確，請重新確認後輸入');
+            }
+          }
           purgeStudentSession();
           throw new Error('雲端認證未回傳有效憑證，已拒絕本地兜底登入');
         }
@@ -288,11 +374,33 @@
     return outcomes;
   }
 
+  function guardA16NoticeModal() {
+    try {
+      var a16 = root.MathModelingA16;
+      if (a16 && typeof a16.showLoginNotice === 'function' && !a16.showLoginNotice.__mpGuarded) {
+        var origShow = a16.showLoginNotice;
+        var guardedShow = function (sess) {
+          var gate = document.getElementById('screen-gate');
+          if (gate && gate.classList.contains('active')) return;
+          var live = readStudentSession();
+          if (!live || !live.token || isClientFakeToken(live.token)) return;
+          return origShow.call(this, live);
+        };
+        guardedShow.__mpGuarded = true;
+        a16.showLoginNotice = guardedShow;
+      }
+    } catch (_) {}
+  }
+
   function boot() {
     hardenAuthMethods();
+    guardA16NoticeModal();
     verifyRestoredSessions();
+    setTimeout(function () { hardenAuthMethods(); guardA16NoticeModal(); }, 350);
+    setTimeout(function () { hardenAuthMethods(); guardA16NoticeModal(); }, 1000);
     window.addEventListener('online', function () {
       hardenAuthMethods();
+      guardA16NoticeModal();
       verifyRestoredSessions();
     });
   }
