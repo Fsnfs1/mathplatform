@@ -154,7 +154,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-class-rep-cloud-sync="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const crUrl = curSrc ? new URL('class_rep_cloud_sync.js?v=20261218b', curSrc).href : 'core/class_rep_cloud_sync.js?v=20261218b';
+      const crUrl = curSrc ? new URL('class_rep_cloud_sync.js?v=20261218c', curSrc).href : 'core/class_rep_cloud_sync.js?v=20261218c';
       const s = document.createElement('script');
       s.src = crUrl;
       s.defer = true;

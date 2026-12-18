@@ -340,7 +340,7 @@
       expiresAt: now + ttlMs,
     };
     saveSession(session);
-    return { ok: true, session: session };
+    return session;
   }
 
   function renderEnhancedRepList() {
