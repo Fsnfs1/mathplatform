@@ -544,7 +544,7 @@
   const EXTRA_ITEM_ID = 'formula100_extra_round';
   const EXTRA_ITEM_LAUNCH_DATE = '2026-12-18';
   const EXTRA_ITEM_ALLOWED_CLASSES = ['4C', '4D'];
-  const STATIONERY_GIFT_DESC = '限量精選文具禮包（經老師核銷發放）。使用時或有意想不到的神秘抵用效果：除可領取精選文具外，核銷時亦可向老師洽商，巧妙「抹平」過往偶爾漏帶書本或課業紀錄上的小遺憾✨';
+  const STATIONERY_GIFT_DESC = '限量精選文具禮包（經老師核銷發放）。使用時或有意想不到的神秘抵用效果：除可領取精選文具外，核銷時亦可向老師洽商，巧妙「抹平」課堂上或作業簿上的某種遺憾✨';
   let mallGridObserver = null;
   let mallDecorating = false;
 
