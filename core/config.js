@@ -490,10 +490,13 @@
   }
 
   // A16 Mathematical Modeling Report Add-on (offline AES-256 vault, SSO, login notice, Form audit trail)
+  if (typeof window !== 'undefined' && !window.A16_VAULT_BASE) {
+    window.A16_VAULT_BASE = 'A16_vault_29files_for_github_upload/';
+  }
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-modeling-a16="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const a16Url = curSrc ? new URL('modeling_a16.js?v=20261218b', curSrc).href : 'core/modeling_a16.js?v=20261218b';
+      const a16Url = curSrc ? new URL('modeling_a16.js?v=20261218c', curSrc).href : 'core/modeling_a16.js?v=20261218c';
       const s = document.createElement('script');
       s.src = a16Url;
       s.defer = true;
