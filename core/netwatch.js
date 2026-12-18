@@ -468,7 +468,7 @@
   };
 });
 
-/* === MathPlatform Module Gate (A2 / A3 / A4) === */
+/* === MathPlatform Module Gate (A2 / A3 / A4 / A5 / A12 / A13 + A13 Independent Google Probe) === */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -476,6 +476,17 @@
   window.__MP_MODULE_GATE_INSTALLED__ = true;
 
   var A4_EXAM_DISABLED = true;
+  var A13_PROBE_TIMEOUT_MS = 3500;
+  var A13_PROBE_INTERVAL_MS = 30000;
+
+  var a13GoogleState = {
+    checked: false,
+    ok: false,
+    checking: false,
+    lastCheckedTs: 0,
+    reason: 'init'
+  };
+  var a13ProbeInFlight = null;
 
   function injectGateStyles() {
     if (document.getElementById('mp-module-gate-style')) return;
@@ -486,31 +497,195 @@
       '.hub-card.is-disabled:hover{transform:none;box-shadow:none;border-color:#cbd5e1;}' +
       '.mp-mod-badge{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;}' +
       '.mp-mod-badge.closed{background:#fee2e2;color:#b91c1c;}' +
-      '.mp-mod-badge.network-off{background:#fef3c7;color:#92400e;}';
+      '.mp-mod-badge.network-off{background:#fef3c7;color:#92400e;}' +
+      '.mp-mod-badge.checking{background:#e0f2fe;color:#0369a1;}';
     (document.head || document.documentElement).appendChild(style);
+  }
+
+  function isSessionOfflinePassObj(s) {
+    if (!s || typeof s !== 'object') return false;
+    if (s.isOfflinePass === true) return true;
+    if (s.authMethod === 'offline_teacher_signed_pass') return true;
+    if (typeof s.token === 'string' && s.token.indexOf('offline_mp1_') === 0) return true;
+    return false;
   }
 
   function isOfflinePassSession() {
     try {
       if (window.MathCoreAuth && typeof window.MathCoreAuth.getSession === 'function') {
-        var s1 = window.MathCoreAuth.getSession();
-        if (s1 && s1.isOfflinePass) return true;
+        if (isSessionOfflinePassObj(window.MathCoreAuth.getSession())) return true;
       }
     } catch (_) {}
     try {
       if (window.MathCoreStorage && typeof window.MathCoreStorage.getItem === 'function') {
-        var s2 = window.MathCoreStorage.getItem('MP_V2_SESSION', null);
-        if (s2 && s2.isOfflinePass) return true;
+        if (isSessionOfflinePassObj(window.MathCoreStorage.getItem('MP_V2_SESSION', null))) return true;
       }
     } catch (_) {}
     try {
-      var raw = window.localStorage && window.localStorage.getItem('MP_V2_SESSION');
-      if (raw) {
-        var s3 = JSON.parse(raw);
-        if (s3 && s3.isOfflinePass) return true;
-      }
+      var rawL = window.localStorage && window.localStorage.getItem('MP_V2_SESSION');
+      if (rawL && isSessionOfflinePassObj(JSON.parse(rawL))) return true;
+    } catch (_) {}
+    try {
+      var rawS = window.sessionStorage && window.sessionStorage.getItem('MP_V2_SESSION');
+      if (rawS && isSessionOfflinePassObj(JSON.parse(rawS))) return true;
     } catch (_) {}
     return false;
+  }
+
+  function isTopBarGreen() {
+    var el = document.getElementById('netStatusBadge');
+    if (!el) return false;
+    return String(el.textContent || '').indexOf('🟢') !== -1;
+  }
+
+  function isNavigatorOnline() {
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean') {
+        return navigator.onLine;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  /**
+   * Independent Google Cloud connectivity probe specifically for A13 (non-offline login).
+   * Verifies real reachability to Google endpoints and synchronizes Netwatch / top status bar.
+   */
+  function runIndependentGoogleProbe(timeoutMs) {
+    if (a13ProbeInFlight) return a13ProbeInFlight;
+    var ms = timeoutMs || A13_PROBE_TIMEOUT_MS;
+    a13GoogleState.checking = true;
+    applyUI();
+
+    var finish = function (ok, reason) {
+      a13GoogleState.checked = true;
+      a13GoogleState.ok = Boolean(ok);
+      a13GoogleState.checking = false;
+      a13GoogleState.lastCheckedTs = Date.now();
+      a13GoogleState.reason = reason || (ok ? 'google_cloud_ok' : 'google_cloud_unreachable');
+      a13ProbeInFlight = null;
+
+      try {
+        if (window.MathCoreNetwatch && typeof window.MathCoreNetwatch.setStateForTest === 'function') {
+          if (!isNavigatorOnline()) {
+            window.MathCoreNetwatch.setStateForTest('RED', 'a13_probe_offline');
+          } else if (ok) {
+            window.MathCoreNetwatch.setStateForTest('GREEN', 'a13_google_probe_ok');
+          } else {
+            window.MathCoreNetwatch.setStateForTest('YELLOW', 'a13_google_probe_failed');
+          }
+        }
+      } catch (_) {}
+
+      // Fallback direct badge sync if Netwatch listener hasn't updated text yet
+      try {
+        var badgeEl = document.getElementById('netStatusBadge');
+        if (badgeEl) {
+          if (!isNavigatorOnline()) {
+            badgeEl.textContent = '🔴 離線模式 (答題已暫存瀏覽器)';
+          } else if (ok) {
+            badgeEl.textContent = '🟢 澳門/非大陸網絡';
+          } else {
+            badgeEl.textContent = '🟡 受限網絡 (已暫存瀏覽器，回澳自動補交)';
+          }
+        }
+      } catch (_) {}
+
+      applyUI();
+      return {
+        ok: a13GoogleState.ok,
+        topBarGreen: isTopBarGreen(),
+        reason: a13GoogleState.reason
+      };
+    };
+
+    if (!isNavigatorOnline()) {
+      return Promise.resolve(finish(false, 'navigator_offline'));
+    }
+
+    // Allow custom test hook if injected
+    if (typeof window.__MP_A13_GOOGLE_PROBE_FN__ === 'function') {
+      a13ProbeInFlight = Promise.resolve()
+        .then(function () { return window.__MP_A13_GOOGLE_PROBE_FN__(ms); })
+        .then(function (res) { return finish(Boolean(res), res ? 'custom_probe_ok' : 'custom_probe_fail'); })
+        .catch(function () { return finish(false, 'custom_probe_error'); });
+      return a13ProbeInFlight;
+    }
+
+    a13ProbeInFlight = new Promise(function (resolve) {
+      var settled = false;
+      var failCount = 0;
+      var totalProbes = 0;
+      var controllers = [];
+      var ts = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+      var urls = [
+        'https://connectivitycheck.gstatic.com/generate_204?_a13=' + ts,
+        'https://www.google.com/generate_204?_a13=' + ts,
+        'https://docs.google.com/generate_204?_a13=' + ts,
+        'https://script.google.com/favicon.ico?_a13=' + ts
+      ];
+
+      var timer = setTimeout(function () {
+        if (!settled) {
+          settled = true;
+          controllers.forEach(function (c) { try { c.abort(); } catch (_) {} });
+          resolve(finish(false, 'google_probe_timeout'));
+        }
+      }, ms);
+
+      function onOk() {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          controllers.forEach(function (c) { try { c.abort(); } catch (_) {} });
+          resolve(finish(true, 'google_cloud_ok'));
+        }
+      }
+
+      function onFail() {
+        failCount++;
+        if (!settled && failCount >= totalProbes) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(finish(false, 'google_probe_all_failed'));
+        }
+      }
+
+      if (typeof Image !== 'undefined') {
+        totalProbes++;
+        try {
+          var img = new Image();
+          img.onload = onOk;
+          img.onerror = onFail;
+          img.src = 'https://www.google.com/favicon.ico?_a13=' + ts;
+        } catch (_) {
+          onFail();
+        }
+      }
+
+      if (typeof fetch === 'function') {
+        urls.forEach(function (url) {
+          totalProbes++;
+          var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          if (ctrl) controllers.push(ctrl);
+          fetch(url, {
+            method: 'GET',
+            mode: 'no-cors',
+            cache: 'no-store',
+            signal: ctrl ? ctrl.signal : undefined
+          })
+            .then(onOk)
+            .catch(onFail);
+        });
+      }
+
+      if (totalProbes === 0) {
+        clearTimeout(timer);
+        resolve(finish(false, 'no_probe_transport'));
+      }
+    });
+
+    return a13ProbeInFlight;
   }
 
   function getAccessState() {
@@ -519,6 +694,7 @@
       : { status: 'GREEN', region: 'online_macau', isMacau: true };
     var offlinePass = isOfflinePassSession();
     var nonMacauNet =
+      !isNavigatorOnline() ||
       netState.status === 'YELLOW' ||
       netState.status === 'RED' ||
       netState.region === 'restricted_mainland' ||
@@ -526,18 +702,41 @@
       netState.isMacau === false;
     var macauOnline = !offlinePass && !nonMacauNet;
 
+    // A13 requires: NOT offline login + independent Google Cloud probe OK + top status bar GREEN
+    var topGreen = isTopBarGreen();
+    var a13GoogleReady = !offlinePass && !nonMacauNet && topGreen && (!a13GoogleState.checked || a13GoogleState.ok);
+    var a13Closed = offlinePass || !a13GoogleReady;
+
+    var a13Reason = offlinePass
+      ? '目前使用離線臨時金鑰登入，A13 積分中心 & 商城已關閉。'
+      : '目前未能連通 Google 雲端（上方狀態欄非綠色澳門網絡），A13 積分中心 & 商城已關閉，需連通 Google 雲端後方可進入。';
+
     return {
       macauOnline: macauOnline,
       offlinePass: offlinePass,
       nonMacauNet: nonMacauNet,
+      topBarGreen: topGreen,
+      a13Checking: a13GoogleState.checking,
+
       a2Closed: macauOnline,
       a2Reason: '目前處於澳門網絡，A2 純本地離線練習已關閉，請使用 A3 聯網自適應刷題。',
+
       a3Closed: offlinePass || nonMacauNet,
       a3Reason: offlinePass
-        ? '目前使用臨時非對稱加密金鑰（大陸／離線通行證）登入，A3 聯網自適應刷題已關閉，請改用 A2 純本地離線練習。'
+        ? '目前使用臨時非對稱加密金鑰（離線通行證）登入，A3 聯網自適應刷題已關閉，請改用 A2 純本地離線練習。'
         : '目前無法連接澳門網絡（受限／離線狀態），A3 聯網自適應刷題已關閉，請改用 A2 純本地離線練習。',
+
       a4Closed: A4_EXAM_DISABLED,
-      a4Reason: 'A4 限時測驗／考試模塊目前已關閉，暫不開放作答。'
+      a4Reason: 'A4 限時測驗／考試模塊目前已關閉，暫不開放作答。',
+
+      a5Closed: offlinePass,
+      a5Reason: '目前使用離線臨時金鑰登入，A5 錯題回顧 & A7 求助已關閉。',
+
+      a12Closed: offlinePass,
+      a12Reason: '目前使用離線臨時金鑰登入，A12 題庫網絡擂台賽已關閉。',
+
+      a13Closed: a13Closed,
+      a13Reason: a13Reason
     };
   }
 
@@ -553,7 +752,7 @@
     card.setAttribute('aria-disabled', closed ? 'true' : 'false');
     card.title = closed ? reason : '';
     var badge = card.querySelector('.mp-mod-badge');
-    if (closed) {
+    if (closed || text) {
       if (!badge) {
         badge = document.createElement('div');
         card.appendChild(badge);
@@ -577,17 +776,54 @@
     injectGateStyles();
     var access = getAccessState();
 
+    // A2 Hub Card
     document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'practice\')"]').forEach(function (card) {
-      ensureCardBadge(card, 'network-off', '🔒 澳門網絡已關閉（受限網絡專用）', access.a2Closed, access.a2Reason);
+      ensureCardBadge(card, 'network-off', access.a2Closed ? '🔒 澳門網絡已關閉（受限網絡專用）' : '', access.a2Closed, access.a2Reason);
     });
+    // A3 Hub Card
     document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'drill\')"]').forEach(function (card) {
-      var label = access.offlinePass ? '🔒 臨時金鑰登入已關閉' : '🔒 非澳門網絡已關閉';
-      ensureCardBadge(card, 'network-off', label, access.a3Closed, access.a3Reason);
+      var label = access.offlinePass ? '🔒 離線登入已關閉' : '🔒 非澳門網絡已關閉';
+      ensureCardBadge(card, 'network-off', access.a3Closed ? label : '', access.a3Closed, access.a3Reason);
     });
+    // A4 Hub Card
     document.querySelectorAll('.hub-card[onclick*="openPracticeSelector(\'exam\')"]').forEach(function (card) {
-      ensureCardBadge(card, 'closed', '🔒 已關閉（暫停開放）', access.a4Closed, access.a4Reason);
+      ensureCardBadge(card, 'closed', access.a4Closed ? '🔒 已關閉（暫停開放）' : '', access.a4Closed, access.a4Reason);
     });
+    // A5 Hub Card
+    document.querySelectorAll('.hub-card[onclick*="openReviewApp"]').forEach(function (card) {
+      ensureCardBadge(card, 'network-off', access.a5Closed ? '🔒 離線登入已關閉' : '', access.a5Closed, access.a5Reason);
+    });
+    // A13 Hub Card
+    document.querySelectorAll('.hub-card[onclick*="openPointsApp"]').forEach(function (card) {
+      if (access.offlinePass) {
+        ensureCardBadge(card, 'network-off', '🔒 離線登入已關閉', true, access.a13Reason);
+      } else if (access.a13Checking) {
+        ensureCardBadge(card, 'checking', '⏳ 檢測 Google 雲端連通性…', true, '正在檢測 Google 雲端連通性，請稍候…');
+      } else if (access.a13Closed) {
+        ensureCardBadge(card, 'network-off', '🔒 未連通 Google 雲端（已關閉）', true, access.a13Reason);
+      } else {
+        ensureCardBadge(card, '', '', false, '');
+      }
+    });
+    // A12 Hub Card & Arena Switch
+    document.querySelectorAll('.hub-card[onclick*="openArenaLobby"]').forEach(function (card) {
+      ensureCardBadge(card, 'network-off', access.a12Closed ? '🔒 離線登入已關閉' : '', access.a12Closed, access.a12Reason);
+    });
+    var arenaSwitch = document.getElementById('arenaAllowSwitch');
+    if (arenaSwitch) {
+      arenaSwitch.disabled = access.a12Closed;
+      if (access.a12Closed && arenaSwitch.checked) arenaSwitch.checked = false;
+      arenaSwitch.title = access.a12Closed ? access.a12Reason : '';
+    }
 
+    // Top bar points quick badge visual hint
+    var ptsBadge = document.getElementById('pointsQuickBadge');
+    if (ptsBadge) {
+      ptsBadge.style.opacity = access.a13Closed ? '0.55' : '1';
+      ptsBadge.title = access.a13Closed ? access.a13Reason : '點擊開啟 A13 積分中心 & 商城';
+    }
+
+    // Practice Selector Mode Switch Buttons
     document.querySelectorAll('.btn-group button[onclick*="openPracticeSelector(\'practice\')"]').forEach(function (btn) {
       updateSelectorBtn(btn, access.a2Closed, '📴 離線練習', '🔒 離線練習（已關閉）', access.a2Reason);
     });
@@ -601,6 +837,8 @@
 
   function wrapAppUI() {
     if (!window.AppUI) return;
+
+    // Wrap A2 / A3 / A4 selector
     if (typeof window.AppUI.openPracticeSelector === 'function' && !window.AppUI.openPracticeSelector.__mpGateWrapped) {
       var origOpen = window.AppUI.openPracticeSelector;
       var wrappedOpen = function (mode) {
@@ -615,6 +853,7 @@
       window.AppUI.openPracticeSelector = wrappedOpen;
     }
 
+    // Wrap breakpoint resume
     if (typeof window.AppUI.resumeSavedQuiz === 'function' && !window.AppUI.resumeSavedQuiz.__mpGateWrapped) {
       var origResume = window.AppUI.resumeSavedQuiz;
       var wrappedResume = function () {
@@ -635,22 +874,117 @@
       wrappedResume.__mpGateWrapped = true;
       window.AppUI.resumeSavedQuiz = wrappedResume;
     }
+
+    // Wrap A5 (Review & Help)
+    if (typeof window.AppUI.openReviewApp === 'function' && !window.AppUI.openReviewApp.__mpGateWrapped) {
+      var origReview = window.AppUI.openReviewApp;
+      var wrappedReview = function () {
+        applyUI();
+        var access = getAccessState();
+        if (access.a5Closed) { notifyClosed(access.a5Reason); return; }
+        return origReview.apply(this, arguments);
+      };
+      wrappedReview.__mpGateWrapped = true;
+      window.AppUI.openReviewApp = wrappedReview;
+    }
+
+    // Wrap A12 (Arena Lobby & Toggle)
+    if (typeof window.AppUI.openArenaLobby === 'function' && !window.AppUI.openArenaLobby.__mpGateWrapped) {
+      var origArena = window.AppUI.openArenaLobby;
+      var wrappedArena = function () {
+        applyUI();
+        var access = getAccessState();
+        if (access.a12Closed) { notifyClosed(access.a12Reason); return; }
+        return origArena.apply(this, arguments);
+      };
+      wrappedArena.__mpGateWrapped = true;
+      window.AppUI.openArenaLobby = wrappedArena;
+    }
+
+    if (typeof window.AppUI.toggleArenaAllow === 'function' && !window.AppUI.toggleArenaAllow.__mpGateWrapped) {
+      var origToggleArena = window.AppUI.toggleArenaAllow;
+      var wrappedToggleArena = function (checked) {
+        applyUI();
+        var access = getAccessState();
+        if (access.a12Closed) {
+          var sw = document.getElementById('arenaAllowSwitch');
+          if (sw) sw.checked = false;
+          notifyClosed(access.a12Reason);
+          return;
+        }
+        return origToggleArena.apply(this, arguments);
+      };
+      wrappedToggleArena.__mpGateWrapped = true;
+      window.AppUI.toggleArenaAllow = wrappedToggleArena;
+    }
+
+    // Wrap A13 (Points & Mall) with independent Google Cloud connectivity check
+    if (typeof window.AppUI.openPointsApp === 'function' && !window.AppUI.openPointsApp.__mpGateWrapped) {
+      var origPoints = window.AppUI.openPointsApp;
+      var wrappedPoints = function () {
+        var self = this;
+        var args = arguments;
+        applyUI();
+        var access = getAccessState();
+        if (access.offlinePass) {
+          notifyClosed(access.a13Reason);
+          return;
+        }
+        // Independent live Google Cloud connectivity probe before admitting to A13
+        runIndependentGoogleProbe(A13_PROBE_TIMEOUT_MS).then(function (res) {
+          if (res && res.ok && isTopBarGreen() && !isOfflinePassSession()) {
+            origPoints.apply(self, args);
+          } else {
+            notifyClosed(getAccessState().a13Reason);
+          }
+        });
+      };
+      wrappedPoints.__mpGateWrapped = true;
+      window.AppUI.openPointsApp = wrappedPoints;
+    }
+  }
+
+  function scheduleA13BackgroundProbe() {
+    if (isOfflinePassSession()) return;
+    runIndependentGoogleProbe(A13_PROBE_TIMEOUT_MS);
   }
 
   function boot() {
     wrapAppUI();
     applyUI();
+    scheduleA13BackgroundProbe();
+
     if (window.MathCoreNetwatch && typeof window.MathCoreNetwatch.onChange === 'function') {
       window.MathCoreNetwatch.onChange(function () { applyUI(); });
     }
     window.addEventListener('storage', applyUI);
-    window.addEventListener('online', applyUI);
-    window.addEventListener('offline', applyUI);
+    window.addEventListener('online', function () {
+      applyUI();
+      scheduleA13BackgroundProbe();
+    });
+    window.addEventListener('offline', function () {
+      a13GoogleState.checked = true;
+      a13GoogleState.ok = false;
+      a13GoogleState.reason = 'window_offline';
+      applyUI();
+    });
+
     setInterval(function () {
       wrapAppUI();
       applyUI();
     }, 1000);
+
+    setInterval(function () {
+      scheduleA13BackgroundProbe();
+    }, A13_PROBE_INTERVAL_MS);
   }
+
+  // Expose helper for diagnostics / testing
+  window.MathPlatformModuleGate = {
+    getAccessState: getAccessState,
+    probeGoogleCloudForA13: runIndependentGoogleProbe,
+    applyUI: applyUI
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
