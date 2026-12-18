@@ -277,6 +277,20 @@
     } catch (e) {}
   })();
 
+  // Synchronously purge expired/disabled notices from localStorage before app.html reads MP_V2_NOTICES
+  (function purgeStaleLocalNotices() {
+    if (typeof localStorage === 'undefined') return;
+    const STALE_IDS = { Nmwhy6ise: true, Nmwvve35c: true, Nexam1210t3: true, Npvp20261205: true };
+    try {
+      const raw = localStorage.getItem('MP_V2_NOTICES');
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return;
+      const next = arr.filter(function (n) { return n && n.id && !STALE_IDS[n.id]; });
+      if (next.length !== arr.length) localStorage.setItem('MP_V2_NOTICES', JSON.stringify(next));
+    } catch (e) {}
+  })();
+
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
@@ -516,6 +530,19 @@
       s.src = a16Url;
       s.defer = true;
       s.dataset.modelingA16 = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
+  // A16 & Login Notice Ordering + Stale Notice Purge Patch
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-a16-notice-order="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const ordUrl = curSrc ? new URL('a16_notice_order_patch.js?v=20261218a', curSrc).href : 'core/a16_notice_order_patch.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = ordUrl;
+      s.defer = true;
+      s.dataset.a16NoticeOrder = '1';
       document.head.appendChild(s);
     } catch (e) {}
   }
