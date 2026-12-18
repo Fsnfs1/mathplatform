@@ -167,7 +167,7 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-auth-sheet-pwd-bridge="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const pbUrl = curSrc ? new URL('auth_sheet_pwd_bridge.js?v=20261218a', curSrc).href : 'core/auth_sheet_pwd_bridge.js?v=20261218a';
+      const pbUrl = curSrc ? new URL('auth_sheet_pwd_bridge.js?v=20261218b', curSrc).href : 'core/auth_sheet_pwd_bridge.js?v=20261218b';
       const s = document.createElement('script');
       s.src = pbUrl;
       s.defer = true;
