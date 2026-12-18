@@ -1,7 +1,8 @@
 /**
  * core/recent20_status_badge.js
  * Decorates A13 "最近 20 筆積分兌換情況" (#pointsMallRecentBox) with live
- * cloud-synced voucher verification badges (✅ 已核銷 / 🟡 待核銷).
+ * cloud-synced voucher verification badges (✅ 已核銷 / 🟡 待核銷),
+ * Macau redemption timestamps (兌換時間), and clean column alignment.
  */
 (function (root) {
   'use strict';
@@ -137,6 +138,35 @@
     return pool[0] || null;
   }
 
+  function ensureTableFixStyle() {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById('mpRecent20TableFixStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'mpRecent20TableFixStyle';
+    st.textContent = [
+      '#pointsMallRecentBox table { font-variant-numeric: tabular-nums; }',
+      '#pointsMallRecentBox th, #pointsMallRecentBox td { white-space: nowrap; vertical-align: middle; }',
+      '#pointsMallRecentBox th:nth-child(2), #pointsMallRecentBox td:nth-child(2) { text-align: center !important; }',
+      '#pointsMallRecentBox th:nth-child(3), #pointsMallRecentBox td:nth-child(3) { text-align: center !important; }',
+      '#pointsMallRecentBox th:nth-child(4), #pointsMallRecentBox td:nth-child(4) { text-align: center !important; padding-right: 1rem; }',
+      '#pointsMallRecentBox th[data-vch-time-col="1"], #pointsMallRecentBox td[data-vch-time-col="1"] { text-align: center !important; color: #64748b; font-size: 12px; padding-left: 0.75rem; padding-right: 0.75rem; }',
+      '#pointsMallRecentBox th:last-child, #pointsMallRecentBox td:last-child { text-align: left !important; white-space: normal; padding-left: 0.75rem; }',
+    ].join('\n');
+    document.head.appendChild(st);
+  }
+
+  function formatMacauShortTime(entry) {
+    if (!entry) return '—';
+    const ts = Number(entry.ts || 0);
+    if (ts > 0 && isFinite(ts)) {
+      const d = new Date(ts + 8 * 3600 * 1000);
+      const pad = function (n) { return n < 10 ? '0' + n : String(n); };
+      return pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
+    }
+    const ds = String(entry.dateStr || '').trim();
+    return ds ? (ds.length >= 10 ? ds.slice(5, 10) : ds) : '—';
+  }
+
   function decorateMallRecentBox() {
     if (decorating || typeof document === 'undefined') return;
     const box = document.getElementById('pointsMallRecentBox');
@@ -153,8 +183,21 @@
     const vouchers = getAllVouchers();
     const usedCodes = {};
 
+    ensureTableFixStyle();
+
     decorating = true;
     try {
+      const theadTr = box.querySelector('thead tr');
+      if (theadTr && !theadTr.querySelector('th[data-vch-time-col="1"]')) {
+        const ths = theadTr.querySelectorAll('th');
+        if (ths.length >= 5) {
+          const timeTh = document.createElement('th');
+          timeTh.setAttribute('data-vch-time-col', '1');
+          timeTh.textContent = '兌換時間';
+          theadTr.insertBefore(timeTh, ths[ths.length - 1]);
+        }
+      }
+
       for (let i = 0; i < rowsDom.length; i++) {
         const tr = rowsDom[i];
         const tds = tr.querySelectorAll('td');
@@ -176,6 +219,17 @@
             String(entry.studentID || '').trim() !== stu)
         ) {
           entry = null;
+        }
+
+        const wantTimeText = formatMacauShortTime(entry);
+        let timeTd = tr.querySelector('td[data-vch-time-col="1"]');
+        if (!timeTd) {
+          timeTd = document.createElement('td');
+          timeTd.setAttribute('data-vch-time-col', '1');
+          timeTd.textContent = wantTimeText;
+          tr.insertBefore(timeTd, detailTd);
+        } else if (timeTd.textContent !== wantTimeText) {
+          timeTd.textContent = wantTimeText;
         }
 
         if (!isVoucherEntry(entry, rawDetailText)) {
