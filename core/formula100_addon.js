@@ -172,6 +172,92 @@
     }
   }
 
+
+  function recordWrongQuestionToA5(sid, q, chosenKey) {
+    try {
+      const storage = window.MathCoreStorage;
+      if (!storage || typeof storage.saveWrongQuestion !== 'function' || !q || !q.id) return;
+      const cleanOptions = Array.isArray(q.options)
+        ? q.options.map(function (o) { return { key: o.key, text: o.text }; })
+        : [];
+      storage.saveWrongQuestion(sid || getCurrentSid(), {
+        id: q.id,
+        qid: q.id,
+        examId: 'drill_4cd_formula100',
+        bankId: BANK_ID,
+        type: q.type || 'single_choice',
+        topic: q.topic || '1218 公式 100',
+        category: q.category || q.module || q.topic || '1218 公式 100',
+        difficulty: q.difficulty || 'L1',
+        stem: q.stem || '',
+        options: cleanOptions,
+        answer: q.answer,
+        correctAnswer: q.answer,
+        userAnswer: chosenKey != null ? chosenKey : '（1218 刷題錯題）',
+        explanation: q.explanation || '',
+        hints: Array.isArray(q.hints) ? q.hints : [],
+        timestamp: Date.now(),
+      });
+    } catch (e) {}
+  }
+
+  function backfillFormula100WrongQuestions(sid) {
+    try {
+      const targetSid = sid || getCurrentSid();
+      if (!targetSid || targetSid === 'GUEST') return 0;
+      const storage = window.MathCoreStorage;
+      const bank = window.BANK_4CD_FORMULA100;
+      if (!storage || typeof storage.saveWrongQuestion !== 'function' || typeof storage.getWrongQuestions !== 'function') return 0;
+      if (!Array.isArray(bank) || !bank.length) return 0;
+
+      const existing = storage.getWrongQuestions(targetSid) || [];
+      const existingIds = new Set(existing.map(function (w) { return String((w && (w.qid || w.id)) || ''); }));
+      const bankMap = new Map();
+      bank.forEach(function (q) {
+        if (q && q.id) bankMap.set(String(q.id), q);
+      });
+
+      let added = 0;
+      // 1. Backfill from MathAdaptiveFormula100 historical profile (qStats where wrong > 0)
+      const eng = window.MathAdaptiveFormula100;
+      if (eng && typeof eng.loadProfile === 'function') {
+        const profile = eng.loadProfile(targetSid);
+        const qStats = (profile && (profile.qStats || profile.items)) || {};
+        Object.keys(qStats).forEach(function (qId) {
+          const st = qStats[qId];
+          if (!st || !(Number(st.wrong || 0) > 0)) return;
+          if (existingIds.has(String(qId))) return;
+          const q = bankMap.get(String(qId));
+          if (!q) return;
+          recordWrongQuestionToA5(targetSid, q, '（1218 刷題錯題）');
+          existingIds.add(String(qId));
+          added++;
+        });
+      }
+
+      // 2. Backfill from any in-progress 1218 draft
+      const draft = loadDraft(targetSid);
+      if (draft && Array.isArray(draft.records)) {
+        const draftQMap = new Map();
+        (Array.isArray(draft.questions) ? draft.questions : []).forEach(function (q) {
+          if (q && q.id) draftQMap.set(String(q.id), q);
+        });
+        draft.records.forEach(function (r) {
+          if (!r || r.correct !== false || !r.qId) return;
+          if (existingIds.has(String(r.qId))) return;
+          const q = draftQMap.get(String(r.qId)) || bankMap.get(String(r.qId));
+          if (!q) return;
+          recordWrongQuestionToA5(targetSid, q, r.chosenKey != null ? r.chosenKey : '（1218 刷題錯題）');
+          existingIds.add(String(r.qId));
+          added++;
+        });
+      }
+      return added;
+    } catch (e) {
+      return 0;
+    }
+  }
+
   function isExamSelectorActive() {
     try {
       const titleEl = document.getElementById('selectorTitle');
@@ -381,12 +467,17 @@
         const k = b.getAttribute('data-key');
         const ms = Math.max(300, Math.round(performance.now() - activeState.qStartMs));
         activeState.chosenKey = k;
+        const isCorrect = k === q.answer;
         activeState.records.push({
           qId: q.id,
           topic: q.topic || '',
-          correct: k === q.answer,
+          chosenKey: k,
+          correct: isCorrect,
           durationMs: ms,
         });
+        if (!isCorrect) {
+          recordWrongQuestionToA5(activeState.sid, q, k);
+        }
         saveDraft(activeState);
         renderQuestion();
       });
@@ -775,6 +866,19 @@
       };
     }
 
+    if (typeof window.AppUI.openReviewApp === 'function' && !window.AppUI.openReviewApp.__f100BackfillWrapped) {
+      const origOpenReview = window.AppUI.openReviewApp;
+      const wrappedOpenReview = function () {
+        backfillFormula100WrongQuestions(getCurrentSid());
+        return origOpenReview.apply(this, arguments);
+      };
+      wrappedOpenReview.__f100BackfillWrapped = true;
+      if (origOpenReview.__mpGateWrapped) wrappedOpenReview.__mpGateWrapped = true;
+      window.AppUI.openReviewApp = wrappedOpenReview;
+    }
+
+    backfillFormula100WrongQuestions(getCurrentSid());
+
     window.AppUI._formula100Hooked = true;
 
     // If user already opened selector before this deferred script finished, refresh list & banner immediately
@@ -809,6 +913,7 @@
     refreshBanner: renderFormula100SelectorBanner,
     hasDraft: function () { return Boolean(loadDraft(getCurrentSid())); },
     saveAndExit: saveAndExitSession,
+    backfillWrongQuestions: backfillFormula100WrongQuestions,
   };
 
   if (!installHook()) {
