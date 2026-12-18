@@ -544,6 +544,7 @@
   const EXTRA_ITEM_ID = 'formula100_extra_round';
   const EXTRA_ITEM_LAUNCH_DATE = '2026-12-18';
   const EXTRA_ITEM_ALLOWED_CLASSES = ['4C', '4D'];
+  const STATIONERY_GIFT_DESC = '限量精選文具禮包（經老師核銷發放）。使用時或有意想不到的神秘抵用效果：除可領取精選文具外，核銷時亦可向老師洽商，巧妙「抹平」過往偶爾漏帶書本或課業紀錄上的小遺憾✨';
   let mallGridObserver = null;
   let mallDecorating = false;
 
@@ -563,9 +564,20 @@
     const grid = document.getElementById('pointsMallGrid');
     if (!grid) return;
     const btn = grid.querySelector('button[onclick*="formula100_extra_round"]');
-    if (!btn) return;
+    const stBtn = grid.querySelector('button[onclick*="stationery_gift"]');
+    if (!btn && !stBtn) return;
     mallDecorating = true;
     try {
+      if (stBtn) {
+        const stCard = stBtn.closest('.border.rounded') || stBtn.parentElement;
+        if (stCard) {
+          const stDescEl = stCard.querySelector('.text-muted');
+          if (stDescEl && stDescEl.textContent !== STATIONERY_GIFT_DESC) {
+            stDescEl.textContent = STATIONERY_GIFT_DESC;
+          }
+        }
+      }
+      if (!btn) return;
       const sid = getCurrentSid();
       const allowed = isFormula100MallAllowedForSid({ allowedClasses: EXTRA_ITEM_ALLOWED_CLASSES }, sid);
       const card = btn.closest('.border.rounded') || btn.parentElement;
@@ -607,6 +619,11 @@
 
     if (typeof PM.isItemAllowedForSid !== 'function') {
       PM.isItemAllowedForSid = isFormula100MallAllowedForSid;
+    }
+
+    const stItem = PM.CATALOG.find(function (it) { return it && it.id === 'stationery_gift'; });
+    if (stItem) {
+      stItem.desc = STATIONERY_GIFT_DESC;
     }
 
     if (!PM.CATALOG.some(function (it) { return it && it.id === EXTRA_ITEM_ID; })) {
