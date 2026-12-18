@@ -12,6 +12,7 @@
  *   watermark tampering, and copy attempts.
  * - Renders an interactive filterable summary table, per-student chronological audit timeline,
  *   and one-click UTF-8 BOM CSV export.
+ * - Mounts an offline login pass issuer shortcut button below the login box on teacher.html.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -484,6 +485,49 @@
 
   // ==================== DOM Mounting in teacher.html ====================
 
+  function mountOfflinePassLoginButton() {
+    try {
+      if (typeof document === 'undefined') return;
+      const overlay = document.getElementById('teacherAuthOverlay');
+      if (!overlay || document.getElementById('teacherOfflinePassLoginWrap')) return;
+
+      const wrap = document.createElement('div');
+      wrap.id = 'teacherOfflinePassLoginWrap';
+      wrap.className = 'mt-3 text-center';
+      wrap.style.cssText = 'max-width:460px;margin:14px auto 0;text-align:center;';
+
+      const btn = document.createElement('a');
+      btn.id = 'teacherOfflinePassLoginBtn';
+      btn.href = 'https://fsnfs1.github.io/mathplatform/offline_pass_issuer.html';
+      btn.target = '_blank';
+      btn.rel = 'noopener noreferrer';
+      btn.className = 'btn btn-warning fw-bold w-100 shadow-sm';
+      btn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:10px 16px;';
+      btn.textContent = '🔑 開啟離線臨時口令簽發器（協助離線登錄）';
+
+      const hint = document.createElement('div');
+      hint.className = 'small text-muted mt-1';
+      hint.style.cssText = 'font-size:12px;color:#64748b;margin-top:6px;';
+      hint.textContent = '無法連線或網路受限時，可透過此工具協助離線登錄';
+
+      wrap.appendChild(btn);
+      wrap.appendChild(hint);
+
+      const card = overlay.querySelector('.card, .auth-card, form');
+      if (card && card.parentNode) {
+        const cs = typeof window !== 'undefined' && window.getComputedStyle ? window.getComputedStyle(card.parentNode) : null;
+        if (cs && /flex/.test(cs.display) && cs.flexDirection === 'row') {
+          wrap.style.cssText = 'border-top:1px solid #e2e8f0;padding:12px 16px 14px;text-align:center;';
+          card.appendChild(wrap);
+        } else {
+          card.parentNode.insertBefore(wrap, card.nextSibling);
+        }
+      } else {
+        overlay.appendChild(wrap);
+      }
+    } catch (_) {}
+  }
+
   function renderPanelHtml() {
     return (
       '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
@@ -654,6 +698,7 @@
   }
 
   function mountIntoTeacherDashboard() {
+    mountOfflinePassLoginButton();
     if (initialized || typeof document === 'undefined') return;
     const secNotices = document.getElementById('secNotices');
     if (!secNotices || !secNotices.parentNode) return;
