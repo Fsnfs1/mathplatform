@@ -306,10 +306,27 @@
     renderMarketBar();
   }
 
+  function loadPointsLeaderboardAddon() {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.querySelector('script[data-points-leaderboard-a13="1"]')) return;
+    try {
+      var curSrc = (document.currentScript && document.currentScript.src) || '';
+      var lbUrl = curSrc
+        ? new URL('points_leaderboard_a13.js?v=20261218a', curSrc).href
+        : 'core/points_leaderboard_a13.js?v=20261218a';
+      var s = document.createElement('script');
+      s.src = lbUrl;
+      s.defer = true;
+      s.dataset.pointsLeaderboardA13 = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   function bootstrap() {
     installMallHooks();
     installBarObserver();
     renderMarketBar();
+    loadPointsLeaderboardAddon();
   }
 
   root.MallGdpStats = {
@@ -319,6 +336,8 @@
     refreshFromCloud: refreshFromCloud,
     renderMarketBar: renderMarketBar,
   };
+
+  loadPointsLeaderboardAddon();
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
