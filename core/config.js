@@ -234,49 +234,6 @@
     } catch (e) {}
   }
 
-  // Purge confirmed local-only test voucher(s) before vouchers_a13.js renders teacher/student lists
-  (function purgeStaleTestVouchers() {
-    if (typeof localStorage === 'undefined') return;
-    const PURGED_CODES = { 'VCH-4D02-F1-RFA7MVKJ': true };
-    const isPurged = function (code) {
-      return !!PURGED_CODES[String(code || '').trim().toUpperCase()];
-    };
-    try {
-      const raw = localStorage.getItem('MP_V2_MALL_VOUCHERS');
-      if (raw) {
-        const map = JSON.parse(raw);
-        if (map && typeof map === 'object' && !Array.isArray(map)) {
-          let changed = false;
-          Object.keys(map).forEach(function (k) {
-            const v = map[k];
-            if (isPurged(k) || (v && isPurged(v.voucherCode))) {
-              delete map[k];
-              changed = true;
-            }
-          });
-          if (changed) localStorage.setItem('MP_V2_MALL_VOUCHERS', JSON.stringify(map));
-        }
-      }
-    } catch (e) {}
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (!k || k.indexOf('MP_V2_POINTS_') !== 0) continue;
-        try {
-          const ledger = JSON.parse(localStorage.getItem(k) || 'null');
-          if (!ledger || !Array.isArray(ledger.mallOrders)) continue;
-          const next = ledger.mallOrders.filter(function (o) {
-            return !(o && isPurged(o.voucherCode));
-          });
-          if (next.length !== ledger.mallOrders.length) {
-            ledger.mallOrders = next;
-            localStorage.setItem(k, JSON.stringify(ledger));
-          }
-        } catch (e2) {}
-      }
-    } catch (e) {}
-  })();
-
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-voucher-a13="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
@@ -497,7 +454,7 @@
       const loadSeq = [
         { url: curSrc ? new URL('../js/bank_4cd_formula100.js?v=20261217a', curSrc).href : 'js/bank_4cd_formula100.js?v=20261217a', attr: 'data-formula100-bank' },
         { url: curSrc ? new URL('adaptive_formula100.js?v=20261218a', curSrc).href : 'core/adaptive_formula100.js?v=20261218a', attr: 'data-formula100-engine' },
-        { url: curSrc ? new URL('formula100_addon.js?v=20261218d', curSrc).href : 'core/formula100_addon.js?v=20261218d', attr: 'data-formula100-addon' }
+        { url: curSrc ? new URL('formula100_addon.js?v=20261218e', curSrc).href : 'core/formula100_addon.js?v=20261218e', attr: 'data-formula100-addon' }
       ];
       loadSeq.forEach(function (item) {
         const s = document.createElement('script');
