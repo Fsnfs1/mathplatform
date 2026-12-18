@@ -437,6 +437,20 @@
     }
   })();
 
+  // Force-refresh cloud-verified core/auth.js so browsers holding cached auth.js?v=20261126b never collide with auth_session_guard.js
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-auth-fresh="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const authUrl = curSrc ? new URL('auth.js?v=20261218b', curSrc).href : 'core/auth.js?v=20261218b';
+      const s = document.createElement('script');
+      s.src = authUrl;
+      s.async = false;
+      s.defer = true;
+      s.dataset.authFresh = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   // Biometric Privacy & Credential Hardening Add-on
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-privacy-hardening="1"]')) {
     try {
@@ -444,6 +458,7 @@
       const pUrl = curSrc ? new URL('privacy_hardening.js?v=20261217a', curSrc).href : 'core/privacy_hardening.js?v=20261217a';
       const s = document.createElement('script');
       s.src = pUrl;
+      s.async = false;
       s.defer = true;
       s.dataset.privacyHardening = '1';
       document.head.appendChild(s);
