@@ -1,8 +1,9 @@
 /**
  * core/auth_sheet_pwd_bridge.js
  * Bridges A6 student self-service password changes (`AppUI.submitChangeStudentPassword`)
- * and teacher password resets (`TeacherApp.resetSelectedStudentPassword`) directly to
+ * and A9 teacher password resets (`TeacherApp.resetSelectedStudentPassword`) exclusively to
  * MathPlatform_Auth_V1 (`gasAuthUrl`) -> private Google Sheet `MathPlatform_Auth_Accounts` (`AUTH_ACCOUNTS`).
+ * Zero legacy RAW sheet (`saveStudentPassword`) writes.
  */
 (function (root) {
   'use strict';
@@ -11,6 +12,30 @@
   root.__MP_AUTH_SHEET_PWD_BRIDGE_LOADED__ = true;
 
   const DEFAULT_GAS_AUTH_URL = 'https://script.google.com/macros/s/AKfycbwOkGToRdgWnh6Rx6-1DyHmrY_pkifdWhiOQ0bAqY19dyxzyJtEiZQf0g4T2OPVCPVF/exec';
+  let bridgeLastResetCopyText = '';
+
+  function escHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatTs(ts) {
+    const n = Number(ts) || Date.now();
+    try {
+      return new Intl.DateTimeFormat('zh-Hant', {
+        timeZone: 'Asia/Macau',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false,
+      }).format(new Date(n));
+    } catch (_) {
+      return new Date(n).toLocaleString();
+    }
+  }
 
   function getGasAuthUrl() {
     if (root.MathCoreConfig && root.MathCoreConfig.endpoints && root.MathCoreConfig.endpoints.gasAuthUrl) {
@@ -167,11 +192,6 @@
           return;
         }
 
-        // 同步更新本機快取（背景輔助，不影響雲端認證表結果）
-        if (typeof root.saveStudentPassword === 'function') {
-          try { root.saveStudentPassword(cid, sid, newPwd, true); } catch (_) {}
-        }
-
         if (oldInp) oldInp.value = '';
         if (newInp) newInp.value = '';
         if (confirmInp) confirmInp.value = '';
@@ -188,13 +208,50 @@
     };
   }
 
+  function resolveStudentName(cls, sid) {
+    try {
+      if (typeof root.getStudentName === 'function') {
+        const n = root.getStudentName(cls, sid);
+        if (n) return n;
+      }
+      const roster = root.STUDENT_ROSTER || root.ROSTER;
+      if (roster && roster[cls]) {
+        const list = roster[cls];
+        if (Array.isArray(list)) {
+          const hit = list.find(function (s) { return String(s && (s.id !== undefined ? s.id : s.studentID)) === String(sid); });
+          if (hit && hit.name) return hit.name;
+        } else if (typeof list === 'object' && list[sid]) {
+          return typeof list[sid] === 'string' ? list[sid] : (list[sid].name || ('#' + sid));
+        }
+      }
+    } catch (_) {}
+    return '#' + sid;
+  }
+
   function installTeacherPwdResetHook() {
     const TA = root.TeacherApp;
     if (!TA || typeof TA.resetSelectedStudentPassword !== 'function' || TA.__mpAuthSheetPwdResetWrapped) {
       return;
     }
     TA.__mpAuthSheetPwdResetWrapped = true;
-    const origReset = TA.resetSelectedStudentPassword;
+
+    const origCopy = TA.copyLastResetMessage;
+    TA.copyLastResetMessage = async function () {
+      if (bridgeLastResetCopyText) {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(bridgeLastResetCopyText);
+            alert('✅ 已複製給學生的密碼重設通知訊息！');
+            return;
+          }
+        } catch (_) {}
+        window.prompt('請複製以下訊息發送給學生：', bridgeLastResetCopyText);
+        return;
+      }
+      if (typeof origCopy === 'function') {
+        return await origCopy.apply(this, arguments);
+      }
+    };
 
     TA.resetSelectedStudentPassword = async function () {
       const clsSel = document.getElementById('pwdResetClassSelect');
@@ -203,18 +260,35 @@
       const btn = document.getElementById('btnConfirmPwdReset');
       const resultBox = document.getElementById('pwdResetResultBox');
 
+      function showErr(msg) {
+        if (!resultBox) return;
+        resultBox.className = 'alert alert-danger small mb-3';
+        resultBox.textContent = msg;
+        resultBox.classList.remove('d-none');
+      }
+
       const cls = clsSel ? String(clsSel.value || '').trim().toUpperCase() : '';
       const sid = stuSel ? String(stuSel.value || '').trim() : '';
       const newPin = inp ? String(inp.value || '').trim() : '';
 
-      if (!cls || !sid || sid === '98' || !/^\d{4,}$/.test(newPin) || newPin === '1234') {
-        return await origReset.apply(this, arguments);
+      if (!cls || !sid || sid === '98') {
+        showErr('❌ 請選擇有效的班別與學生座號（不含 98 號教師測試帳號）。');
+        return;
+      }
+      if (!/^\d{4,}$/.test(newPin)) {
+        showErr('❌ 新臨時密碼必須為至少 4 位純數字（建議點擊「🎲 生成」取得 6 位數字密碼）。');
+        return;
+      }
+      if (newPin === '1234') {
+        showErr('❌ 學生端禁止以 1234 登入，請設定非 1234 的新密碼！');
+        return;
       }
 
       const auth = root.MathCoreAuth;
       const tSess = auth && typeof auth.getTeacherSession === 'function' ? auth.getTeacherSession() : null;
-      if (!tSess || tSess.role !== 'teacher') {
-        return await origReset.apply(this, arguments);
+      if (!tSess || tSess.role !== 'teacher' || !tSess.token) {
+        showErr('❌ 找不到有效的教師雲端登入憑證，請重新登入教師後台。');
+        return;
       }
 
       const origBtnText = btn ? btn.textContent : '';
@@ -230,36 +304,45 @@
           newPassword: newPin,
         });
         if (!serverRes || !serverRes.ok) {
-          if (resultBox) {
-            resultBox.className = 'alert alert-danger small mb-3';
-            resultBox.textContent = '❌ ' + ((serverRes && serverRes.error) || '寫入雲端認證表 (AUTH_ACCOUNTS) 失敗，請確認教師登入未過期。');
-            resultBox.classList.remove('d-none');
-          }
+          showErr('❌ ' + ((serverRes && serverRes.error) || '寫入雲端認證表 (AUTH_ACCOUNTS) 失敗，請確認教師登入未過期。'));
           return;
         }
-      } catch (err) {
+
+        // Non-sensitive local audit log only (never persist plaintext PIN)
+        try {
+          const audit = JSON.parse(localStorage.getItem('MP_V2_TEACHER_AUDIT_LOG') || '[]');
+          audit.unshift({ packId: 'password_reset', sid: cls + '_' + sid, action: 'password_reset', ts: new Date().toISOString() });
+          localStorage.setItem('MP_V2_TEACHER_AUDIT_LOG', JSON.stringify(audit.slice(0, 50)));
+        } catch (_) {}
+
+        if (inp) inp.value = '';
+        const stuName = (serverRes && serverRes.name) || resolveStudentName(cls, sid);
+        const updatedAt = (serverRes && serverRes.updatedAt) || Date.now();
+        bridgeLastResetCopyText = cls + ' 班 ' + sid + ' 號 ' + stuName + ' 同學，你的數學平台 (app.html) 登入密碼已重設為：' + newPin + '，請使用新密碼登入（登入後可在「個人成績與帳戶」頁面自行更改）。';
+
         if (resultBox) {
-          resultBox.className = 'alert alert-danger small mb-3';
-          resultBox.textContent = '❌ ' + ((err && err.message) || '連線雲端認證伺服器失敗，請確認網路後重試。');
+          resultBox.className = 'alert alert-success small mb-3';
+          resultBox.innerHTML =
+            '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2">' +
+              '<div>' +
+                '<div class="fw-bold mb-1">✅ 已重設 ' + escHtml(cls) + ' 班 ' + escHtml(sid) + ' 號 ' + escHtml(stuName) + ' 的登入密碼！</div>' +
+                '<div>臨時新密碼：<code class="fs-6 bg-white px-2 py-1 rounded border">' + escHtml(newPin) + '</code> · 生效時間：<strong>' + escHtml(formatTs(updatedAt)) + '</strong></div>' +
+                '<div class="mt-1">☁️ <strong>已直接寫入雲端認證表（AUTH_ACCOUNTS，加鹽 SHA-256 雜湊）</strong>，不再寫入舊 RAW 表；該生在手機或任意瀏覽器開啟 <code>app.html</code> 即可立即以新密碼登入。</div>' +
+              '</div>' +
+              '<div class="d-flex gap-2">' +
+                '<button type="button" class="btn btn-sm btn-outline-dark fw-semibold" onclick="TeacherApp.copyLastResetMessage()">📋 複製通知訊息給學生</button>' +
+              '</div>' +
+            '</div>';
           resultBox.classList.remove('d-none');
         }
-        return;
+      } catch (err) {
+        showErr('❌ ' + ((err && err.message) || '連線雲端認證伺服器失敗，請確認網路後重試。'));
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.textContent = origBtnText || '確認重設密碼';
+          btn.textContent = origBtnText || '✅ 重設並同步雲端';
         }
       }
-
-      const res = await origReset.apply(this, arguments);
-      if (resultBox && !resultBox.classList.contains('d-none')) {
-        resultBox.className = 'alert alert-success small mb-3';
-        resultBox.innerHTML = resultBox.innerHTML.replace(
-          /☁️[\s\S]*?<\/div>|⚠️[\s\S]*?<\/div>/,
-          '☁️ <strong>已直接寫入雲端認證表（AUTH_ACCOUNTS）</strong>：該生在手機或任意瀏覽器開啟 <code>app.html</code> 即可立即以新密碼登入。</div>'
-        );
-      }
-      return res;
     };
   }
 
