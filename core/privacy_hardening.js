@@ -154,11 +154,24 @@
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-class-rep-cloud-sync="1"]')) {
     try {
       const curSrc = (document.currentScript && document.currentScript.src) || '';
-      const crUrl = curSrc ? new URL('class_rep_cloud_sync.js?v=20261218a', curSrc).href : 'core/class_rep_cloud_sync.js?v=20261218a';
+      const crUrl = curSrc ? new URL('class_rep_cloud_sync.js?v=20261218b', curSrc).href : 'core/class_rep_cloud_sync.js?v=20261218b';
       const s = document.createElement('script');
       s.src = crUrl;
       s.defer = true;
       s.setAttribute('data-class-rep-cloud-sync', '1');
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
+  // Auth Sheet Password Bridge (A6 & Teacher Reset -> AUTH_ACCOUNTS) loader
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-auth-sheet-pwd-bridge="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const pbUrl = curSrc ? new URL('auth_sheet_pwd_bridge.js?v=20261218a', curSrc).href : 'core/auth_sheet_pwd_bridge.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = pbUrl;
+      s.defer = true;
+      s.setAttribute('data-auth-sheet-pwd-bridge', '1');
       document.head.appendChild(s);
     } catch (e) {}
   }

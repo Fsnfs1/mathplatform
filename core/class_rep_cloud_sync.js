@@ -1,10 +1,10 @@
 /**
- * core/class_rep_cloud_sync.js
- * Cross-browser & cross-device cloud sync for Class Representatives (科代表).
- * - Persists class rep grants/removals via Google Form (`V2_BATCH_CLASS_REP_SET|` / `V2_BATCH_CLASS_REP_REMOVE|`)
- *   using salted SHA-256 PIN hashes (never sends plaintext PINs to Google Sheet).
- * - Reads & reconciles latest cloud state via GAS Sheet Reader (`action=ann29_vouchers`) on login & teacher boot.
- * - Automatically migrates pre-existing local-only class reps to cloud when teacher opens teacher.html.
+ * core/class_rep_cloud_sync.js (v2.0 - Server-side Auth Sheet CLASS_REPS)
+ * Cross-browser & cross-device cloud sync and server-side verification for Class Representatives (科代表).
+ * - Writes/reads class rep grants & removals directly via MathPlatform_Auth_V1 (`gasAuthUrl`)
+ *   into private Google Sheet `MathPlatform_Auth_Accounts` (`CLASS_REPS` tab), guarded by teacher token.
+ * - Verifies class rep login strictly on the server (`action=verify_class_rep_login`) — zero hashes
+ *   or plaintext PINs ever leave the server or persist in browser localStorage.
  */
 (function (root) {
   'use strict';
@@ -15,11 +15,8 @@
   const CLASS_REPS_KEY = 'MP_V2_CLASS_REPS';
   const SESSION_KEY = 'MP_V2_SESSION';
   const TEACHER_SESSION_KEY = 'MP_V2_TEACHER_SESSION';
-  const SET_PREFIX = 'V2_BATCH_CLASS_REP_SET|';
-  const REMOVE_PREFIX = 'V2_BATCH_CLASS_REP_REMOVE|';
-  const PIN_SALT_PREFIX = 'MP_CLASS_REP_PIN_V1:';
-  const SYNC_TTL_MS = 5000;
-  const SYNC_TIMEOUT_MS = 8000;
+  const SYNC_TTL_MS = 4000;
+  const DEFAULT_GAS_AUTH_URL = 'https://script.google.com/macros/s/AKfycbwOkGToRdgWnh6Rx6-1DyHmrY_pkifdWhiOQ0bAqY19dyxzyJtEiZQf0g4T2OPVCPVF/exec';
 
   let _syncCache = { ts: 0, promise: null };
   let _teacherAutoSynced = false;
@@ -46,113 +43,39 @@
     return s;
   }
 
-  function encodeUtf8(str) {
-    if (typeof TextEncoder === 'function') {
-      return new TextEncoder().encode(String(str));
+  function getGasAuthUrl() {
+    if (root.MathCoreConfig && root.MathCoreConfig.endpoints && root.MathCoreConfig.endpoints.gasAuthUrl) {
+      return String(root.MathCoreConfig.endpoints.gasAuthUrl).trim();
     }
-    if (typeof Buffer === 'function') {
-      return new Uint8Array(Buffer.from(String(str), 'utf8'));
-    }
-    const utf8 = unescape(encodeURIComponent(String(str)));
-    const out = new Uint8Array(utf8.length);
-    for (let i = 0; i < utf8.length; i++) out[i] = utf8.charCodeAt(i);
-    return out;
+    return DEFAULT_GAS_AUTH_URL;
   }
 
-  function sha256HexPureJs(input) {
-    const bytes = encodeUtf8(String(input || ''));
-    const K = [
-      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-    ];
-    const H = [
-      0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-      0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-    ];
-    const bitLen = bytes.length * 8;
-    const padLen = ((bytes.length + 9 + 63) >> 6) << 6;
-    const padded = new Uint8Array(padLen);
-    padded.set(bytes);
-    padded[bytes.length] = 0x80;
-    const hi = Math.floor(bitLen / 0x100000000);
-    const lo = bitLen >>> 0;
-    padded[padLen - 8] = (hi >>> 24) & 0xff;
-    padded[padLen - 7] = (hi >>> 16) & 0xff;
-    padded[padLen - 6] = (hi >>> 8) & 0xff;
-    padded[padLen - 5] = hi & 0xff;
-    padded[padLen - 4] = (lo >>> 24) & 0xff;
-    padded[padLen - 3] = (lo >>> 16) & 0xff;
-    padded[padLen - 2] = (lo >>> 8) & 0xff;
-    padded[padLen - 1] = lo & 0xff;
-
-    const W = new Uint32Array(64);
-    for (let offset = 0; offset < padLen; offset += 64) {
-      for (let i = 0; i < 16; i++) {
-        W[i] =
-          ((padded[offset + i * 4] << 24) |
-            (padded[offset + i * 4 + 1] << 16) |
-            (padded[offset + i * 4 + 2] << 8) |
-            padded[offset + i * 4 + 3]) >>> 0;
-      }
-      for (let i = 16; i < 64; i++) {
-        const s0 =
-          ((W[i - 15] >>> 7) | (W[i - 15] << 25)) ^
-          ((W[i - 15] >>> 18) | (W[i - 15] << 14)) ^
-          (W[i - 15] >>> 3);
-        const s1 =
-          ((W[i - 2] >>> 17) | (W[i - 2] << 15)) ^
-          ((W[i - 2] >>> 19) | (W[i - 2] << 13)) ^
-          (W[i - 2] >>> 10);
-        W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
-      }
-      let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
-      for (let i = 0; i < 64; i++) {
-        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-        const ch = (e & f) ^ (~e & g);
-        const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
-        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-        const maj = (a & b) ^ (a & c) ^ (b & c);
-        const temp2 = (S0 + maj) >>> 0;
-        h = g; g = f; f = e; e = (d + temp1) >>> 0;
-        d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
-      }
-      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
-      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+  async function postAuthServer(payload) {
+    const auth = root.MathCoreAuth;
+    if (auth && typeof auth.postAuthGas === 'function') {
+      return await auth.postAuthGas(Object.assign({ _timeoutMs: 10000 }, payload || {}));
     }
-    return H.map(function (v) { return v.toString(16).padStart(8, '0'); }).join('');
+    const url = getGasAuthUrl();
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload || {}),
+    });
+    if (!resp || !resp.ok) {
+      throw new Error('雲端認證伺服器回應異常 (HTTP ' + (resp ? resp.status : 0) + ')');
+    }
+    return JSON.parse(await resp.text());
   }
 
-  async function computeClassRepPinHash(sid, pin) {
-    const normSid = String(sid || '').trim().toUpperCase();
-    const normPin = String(pin || '').trim();
-    const material = PIN_SALT_PREFIX + normSid + ':' + normPin;
-    try {
-      const cryptoMod = root.MathCoreCrypto;
-      if (cryptoMod && typeof cryptoMod.sha256Hex === 'function') {
-        return String(await cryptoMod.sha256Hex(material)).toLowerCase();
-      }
-    } catch (_) {}
-    return sha256HexPureJs(material).toLowerCase();
-  }
-
-  function getEndpoints() {
-    const cfg = root.MathCoreConfig && root.MathCoreConfig.endpoints ? root.MathCoreConfig.endpoints : {};
-    return {
-      googleFormUrl: String(cfg.googleFormUrl || '').trim(),
-      formFields: cfg.formFields || {
-        classID: 'entry.36224366',
-        studentID: 'entry.600557645',
-        dateID: 'entry.1143025062',
-        score: 'entry.330929545',
-      },
-      gasSheetReaderUrl: String(cfg.gasSheetReaderUrl || '').trim(),
-    };
+  function getTeacherToken() {
+    const auth = root.MathCoreAuth;
+    const sess = auth && typeof auth.getTeacherSession === 'function'
+      ? auth.getTeacherSession()
+      : (auth && typeof auth.getBackendSession === 'function' ? auth.getBackendSession() : null);
+    if (sess && sess.role === 'teacher' && sess.token) {
+      return String(sess.token).trim();
+    }
+    return '';
   }
 
   function getRawStoredClassReps() {
@@ -174,15 +97,29 @@
 
   function saveRawStoredClassReps(map) {
     const safe = map && typeof map === 'object' ? map : {};
+    const sanitized = {};
+    Object.keys(safe).forEach(function (k) {
+      const item = safe[k];
+      if (!item || typeof item !== 'object' || item._removed) return;
+      sanitized[k] = {
+        sid: item.sid || k,
+        classID: item.classID || '',
+        studentID: item.studentID || '',
+        name: item.name || '',
+        permissions: Array.isArray(item.permissions) ? item.permissions : [],
+        updatedAt: Number(item.updatedAt || 0),
+        cloudSyncedAt: Number(item.cloudSyncedAt || item.updatedAt || 0),
+      };
+    });
     try {
       if (root.MathCoreStorage && typeof root.MathCoreStorage.setItem === 'function') {
-        root.MathCoreStorage.setItem(CLASS_REPS_KEY, safe);
+        root.MathCoreStorage.setItem(CLASS_REPS_KEY, sanitized);
         return;
       }
     } catch (_) {}
     try {
       if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(CLASS_REPS_KEY, JSON.stringify(safe));
+        localStorage.setItem(CLASS_REPS_KEY, JSON.stringify(sanitized));
       }
     } catch (_) {}
   }
@@ -214,32 +151,6 @@
     return out;
   }
 
-  async function postCloudEvent(classID, studentID, dateID, payloadObj) {
-    const ep = getEndpoints();
-    if (!ep.googleFormUrl || !ep.formFields || typeof fetch !== 'function') {
-      return { ok: false, error: 'missing_cloud_endpoint' };
-    }
-    try {
-      const body = new URLSearchParams();
-      body.set(ep.formFields.classID, String(classID || '').trim().toUpperCase());
-      body.set(ep.formFields.studentID, String(studentID || '0').trim());
-      body.set(ep.formFields.dateID, String(dateID || ''));
-      body.set(ep.formFields.score, JSON.stringify(payloadObj || {}));
-      await fetch(ep.googleFormUrl, {
-        method: 'POST',
-        mode: 'no-cors',
-        keepalive: true,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: body.toString(),
-      });
-      _syncCache.ts = 0;
-      _syncCache.promise = null;
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, error: (err && err.message) || 'cloud_post_failed' };
-    }
-  }
-
   async function syncClassRepsFromCloud(options) {
     const opts = options || {};
     const now = Date.now();
@@ -247,136 +158,48 @@
       return _syncCache.promise;
     }
 
-    const ep = getEndpoints();
-    if (!ep.gasSheetReaderUrl || typeof fetch !== 'function') {
-      return { ok: false, error: 'missing_sheet_reader', reps: getActiveClassReps(), cloudEvents: 0 };
+    const token = getTeacherToken();
+    if (!token) {
+      return { ok: false, error: '請先登入教師帳號以同步雲端課代表名單', reps: getActiveClassReps() };
     }
 
     const run = (async function () {
-      if (opts.force && typeof root.__MP_GAS_CLEAR_CACHE__ === 'function') {
-        try { root.__MP_GAS_CLEAR_CACHE__(); } catch (_) {}
-      }
-
-      const url =
-        ep.gasSheetReaderUrl +
-        (ep.gasSheetReaderUrl.indexOf('?') >= 0 ? '&' : '?') +
-        'action=ann29_vouchers&_t=' +
-        Date.now();
-
-      const hasAbort = typeof AbortController === 'function';
-      const ctrl = hasAbort ? new AbortController() : null;
-      const timer = ctrl
-        ? setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, SYNC_TIMEOUT_MS)
-        : null;
-
       try {
-        const init = {
-          method: 'GET',
-          mode: 'cors',
-          redirect: 'follow',
-          credentials: 'omit',
-        };
-        if (ctrl) init.signal = ctrl.signal;
-        const resp = await fetch(url, init);
-        if (!resp || !resp.ok) {
-          return { ok: false, error: 'HTTP_' + (resp ? resp.status : 0), reps: getActiveClassReps(), cloudEvents: 0 };
+        const res = await postAuthServer({
+          action: 'list_class_reps',
+          token: token,
+        });
+        if (!res || !res.ok) {
+          return {
+            ok: false,
+            error: (res && res.error) || '讀取雲端課代表名單失敗',
+            reps: getActiveClassReps(),
+          };
         }
-        const json = await resp.json();
-        const rows = Array.isArray(json) ? json : (json && (json.rows || json.data)) || [];
-        const cloudLatest = {};
-        let matched = 0;
-
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          if (!row || typeof row !== 'object') continue;
-          const did = String(row.dateID || '');
-          const isSet = did.indexOf(SET_PREFIX) === 0;
-          const isRemove = did.indexOf(REMOVE_PREFIX) === 0;
-          if (!isSet && !isRemove) continue;
-
-          matched++;
-          let parsed = null;
-          try {
-            if (typeof row.score === 'string' && row.score.trim()) {
-              parsed = JSON.parse(row.score);
-            } else if (row.score && typeof row.score === 'object') {
-              parsed = row.score;
-            }
-          } catch (_) {
-            parsed = null;
-          }
-
-          const parts = did.split('|');
-          const sidFromDid = String(parts[1] || '').trim().toUpperCase();
-          const tm = did.match(/\|T:(\d+)/);
-          const rowTs = row.Timestamp ? Date.parse(row.Timestamp) || 0 : 0;
-          const updatedAt = Number((parsed && parsed.updatedAt) || (tm ? tm[1] : 0) || rowTs || 0);
-
-          const classID = String((parsed && parsed.classID) || row.classID || (sidFromDid.split('_')[0] || '')).trim().toUpperCase();
-          const studentID = normalizeStudentId((parsed && parsed.studentID) || row.studentID || (sidFromDid.split('_')[1] || ''));
-          const sid = String((parsed && parsed.sid) || sidFromDid || (classID && studentID ? classID + '_' + studentID : '')).trim().toUpperCase();
-          if (!sid) continue;
-
-          const prev = cloudLatest[sid];
-          if (!prev || updatedAt >= prev.updatedAt) {
-            if (isRemove || (parsed && parsed.action === 'remove')) {
-              cloudLatest[sid] = {
-                _removed: true,
-                sid: sid,
-                updatedAt: updatedAt,
-                cloudSyncedAt: updatedAt,
-              };
-            } else if (parsed && (parsed.pinHash || parsed.repPin)) {
-              cloudLatest[sid] = {
-                sid: sid,
-                classID: classID,
-                studentID: studentID,
-                name: String(parsed.name || sid),
-                pinHash: parsed.pinHash ? String(parsed.pinHash).toLowerCase() : '',
-                permissions: Array.isArray(parsed.permissions) ? parsed.permissions.slice() : ['reply_qa', 'approve_mall'],
-                updatedAt: updatedAt,
-                cloudSyncedAt: updatedAt,
-                syncedFromCloud: true,
-              };
-            }
-          }
+        const list = Array.isArray(res.reps) ? res.reps : [];
+        const nextMap = {};
+        for (let i = 0; i < list.length; i++) {
+          const r = list[i];
+          if (!r || !r.sid) continue;
+          const sid = String(r.sid).trim().toUpperCase();
+          nextMap[sid] = {
+            sid: sid,
+            classID: String(r.classID || '').trim().toUpperCase(),
+            studentID: normalizeStudentId(r.studentID),
+            name: String(r.name || '').trim(),
+            permissions: Array.isArray(r.permissions) ? r.permissions : [],
+            updatedAt: Number(r.updatedAt || Date.now()),
+            cloudSyncedAt: Number(r.updatedAt || Date.now()),
+          };
         }
-
-        const stored = getRawStoredClassReps();
-        let changed = false;
-        const sids = Object.keys(cloudLatest);
-        for (let j = 0; j < sids.length; j++) {
-          const sid = sids[j];
-          const cloudRec = cloudLatest[sid];
-          const localRec = stored[sid];
-          const localTs = Number((localRec && localRec.updatedAt) || 0);
-          if (!localRec || cloudRec.updatedAt >= localTs) {
-            if (cloudRec._removed) {
-              stored[sid] = {
-                _removed: true,
-                updatedAt: cloudRec.updatedAt,
-                cloudSyncedAt: cloudRec.cloudSyncedAt,
-              };
-            } else {
-              const nextRec = Object.assign({}, cloudRec);
-              if (localRec && localRec.repPin) {
-                const localHash = await computeClassRepPinHash(sid, localRec.repPin);
-                if (!nextRec.pinHash || localHash === nextRec.pinHash) {
-                  nextRec.repPin = localRec.repPin;
-                }
-              }
-              stored[sid] = nextRec;
-            }
-            changed = true;
-          }
-        }
-        if (changed) saveRawStoredClassReps(stored);
-
-        return { ok: true, cloudEvents: matched, reps: getActiveClassReps() };
+        saveRawStoredClassReps(nextMap);
+        return { ok: true, reps: getActiveClassReps(), cloudCount: list.length };
       } catch (err) {
-        return { ok: false, error: (err && err.message) || 'cloud_sync_failed', reps: getActiveClassReps(), cloudEvents: 0 };
-      } finally {
-        if (timer) clearTimeout(timer);
+        return {
+          ok: false,
+          error: (err && err.message) || '連線雲端認證表失敗',
+          reps: getActiveClassReps(),
+        };
       }
     })();
 
@@ -388,242 +211,162 @@
     const p = params || {};
     const classID = String(p.classID || '').trim().toUpperCase();
     const studentID = normalizeStudentId(p.studentID);
-    if (!classID || !studentID) throw new Error('請指定科代表的班別與學號');
+    const pin = String(p.repPin || p.pin || p.password || '').trim();
+    const name = String(p.name || '').trim();
+    const permissions = Array.isArray(p.permissions) ? p.permissions.slice() : [];
+
+    if (!classID || !studentID) {
+      throw new Error('請選擇課代表的班級與學號');
+    }
+    if (!pin || pin.length < 4 || pin === '1234' || pin.toLowerCase() === 'rep2026') {
+      throw new Error('課代表專屬口令須至少 4 碼，且不可使用 1234 或 rep2026');
+    }
+
     const sid = classID + '_' + studentID;
-    const repPin = String(p.repPin || p.pin || '').trim();
-    if (!repPin || repPin.length < 4) throw new Error('請設定至少 4 碼科代表專屬口令');
-    const permissions = Array.isArray(p.permissions) ? p.permissions.slice() : ['reply_qa', 'approve_mall'];
-    const updatedAt = Date.now();
-
-    const stored = getRawStoredClassReps();
-    const rec = {
-      sid: sid,
-      classID: classID,
-      studentID: studentID,
-      name: String(p.name || sid),
-      repPin: repPin,
-      permissions: permissions,
-      updatedAt: updatedAt,
-    };
-    stored[sid] = rec;
-    saveRawStoredClassReps(stored);
-
-    const syncPromise = p.skipCloudSync
-      ? Promise.resolve({ ok: true, skipped: true })
-      : (async function () {
-          const pinHash = await computeClassRepPinHash(sid, repPin);
-          const cur = getRawStoredClassReps();
-          if (cur[sid] && cur[sid].updatedAt === updatedAt) {
-            cur[sid].pinHash = pinHash;
-            saveRawStoredClassReps(cur);
-          }
-          const res = await postCloudEvent(
-            classID,
-            studentID,
-            SET_PREFIX + sid + '|T:' + updatedAt,
-            {
-              v: 1,
-              action: 'set',
-              sid: sid,
-              classID: classID,
-              studentID: studentID,
-              name: rec.name,
-              pinHash: pinHash,
-              permissions: permissions,
-              updatedAt: updatedAt,
-            }
-          );
-          if (res && res.ok) {
-            const latest = getRawStoredClassReps();
-            if (latest[sid] && latest[sid].updatedAt === updatedAt) {
-              latest[sid].pinHash = pinHash;
-              latest[sid].cloudSyncedAt = updatedAt;
-              saveRawStoredClassReps(latest);
-            }
-          }
-          return res;
-        })();
-
-    Object.defineProperty(rec, 'syncPromise', {
-      value: syncPromise,
-      enumerable: false,
-      configurable: true,
-    });
-    return rec;
-  }
-
-  function removeClassRepWithSync(sidOrClass, optionalStudentID) {
-    const stored = getRawStoredClassReps();
-    const key =
-      optionalStudentID !== undefined
-        ? String(sidOrClass || '').trim().toUpperCase() + '_' + normalizeStudentId(optionalStudentID)
-        : String(sidOrClass || '').trim().toUpperCase();
-    if (!stored[key] || stored[key]._removed) return false;
-    const updatedAt = Date.now();
-    stored[key] = { _removed: true, updatedAt: updatedAt };
-    saveRawStoredClassReps(stored);
-
-    const parts = key.split('_');
-    postCloudEvent(
-      parts[0] || 'TEACHER',
-      parts.slice(1).join('_') || '0',
-      REMOVE_PREFIX + key + '|T:' + updatedAt,
-      { v: 1, action: 'remove', sid: key, updatedAt: updatedAt }
-    ).catch(function () {});
-    return true;
-  }
-
-  async function removeClassRepAsync(sidOrClass, optionalStudentID) {
-    const stored = getRawStoredClassReps();
-    const key =
-      optionalStudentID !== undefined
-        ? String(sidOrClass || '').trim().toUpperCase() + '_' + normalizeStudentId(optionalStudentID)
-        : String(sidOrClass || '').trim().toUpperCase();
-    if (!stored[key] || stored[key]._removed) {
-      return { ok: false, removed: false, cloudSynced: false };
-    }
-    const updatedAt = Date.now();
-    stored[key] = { _removed: true, updatedAt: updatedAt };
-    saveRawStoredClassReps(stored);
-
-    const parts = key.split('_');
-    const res = await postCloudEvent(
-      parts[0] || 'TEACHER',
-      parts.slice(1).join('_') || '0',
-      REMOVE_PREFIX + key + '|T:' + updatedAt,
-      { v: 1, action: 'remove', sid: key, updatedAt: updatedAt }
-    );
-    if (res && res.ok) {
-      const latest = getRawStoredClassReps();
-      if (latest[key] && latest[key]._removed && latest[key].updatedAt === updatedAt) {
-        latest[key].cloudSyncedAt = updatedAt;
-        saveRawStoredClassReps(latest);
+    const token = getTeacherToken();
+    const syncPromise = (async function () {
+      if (!token) {
+        return { ok: false, error: '找不到教師雲端登入憑證，請重新登入教師後台' };
       }
-    }
-    return { ok: true, removed: true, cloudSynced: Boolean(res && res.ok) };
-  }
-
-  async function pushAllLocalClassRepsToCloud() {
-    const stored = getRawStoredClassReps();
-    const keys = Object.keys(stored);
-    let pushed = 0;
-    let failed = 0;
-    for (let i = 0; i < keys.length; i++) {
-      const sid = keys[i];
-      const rec = stored[sid];
-      if (!rec || typeof rec !== 'object' || rec._removed) continue;
-      const updatedAt = Number(rec.updatedAt || Date.now());
-      if (rec.cloudSyncedAt && Number(rec.cloudSyncedAt) >= updatedAt) continue;
-      if (!rec.pinHash && !rec.repPin) continue;
-
-      const pinHash = rec.pinHash || (await computeClassRepPinHash(sid, rec.repPin));
-      const classID = rec.classID || sid.split('_')[0];
-      const studentID = rec.studentID || sid.split('_')[1] || '0';
-      const res = await postCloudEvent(
-        classID,
-        studentID,
-        SET_PREFIX + sid + '|T:' + updatedAt,
-        {
-          v: 1,
-          action: 'set',
+      try {
+        const res = await postAuthServer({
+          action: 'set_class_rep',
+          token: token,
+          classID: classID,
+          studentID: studentID,
+          name: name,
+          pin: pin,
+          permissions: permissions,
+        });
+        if (!res || !res.ok) {
+          return { ok: false, error: (res && res.error) || '寫入雲端認證表失敗' };
+        }
+        const rep = res.rep || {
           sid: sid,
           classID: classID,
           studentID: studentID,
-          name: String(rec.name || sid),
-          pinHash: pinHash,
-          permissions: Array.isArray(rec.permissions) ? rec.permissions.slice() : ['reply_qa', 'approve_mall'],
-          updatedAt: updatedAt,
-        }
-      );
-      if (res && res.ok) {
-        rec.pinHash = pinHash;
-        rec.updatedAt = updatedAt;
-        rec.cloudSyncedAt = updatedAt;
-        pushed++;
-      } else {
-        failed++;
+          name: name,
+          permissions: permissions,
+          updatedAt: Date.now(),
+        };
+        const stored = getRawStoredClassReps();
+        stored[sid] = Object.assign({}, rep, { cloudSyncedAt: rep.updatedAt || Date.now() });
+        saveRawStoredClassReps(stored);
+        _syncCache.ts = 0;
+        _syncCache.promise = null;
+        return { ok: true, rep: stored[sid] };
+      } catch (err) {
+        return { ok: false, error: (err && err.message) || '連線雲端認證表失敗' };
       }
+    })();
+
+    return {
+      sid: sid,
+      classID: classID,
+      studentID: studentID,
+      name: name,
+      permissions: permissions,
+      syncPromise: syncPromise,
+    };
+  }
+
+  async function removeClassRepAsync(sidOrClass, optionalStudentID) {
+    let sid = String(sidOrClass || '').trim().toUpperCase();
+    if (optionalStudentID !== undefined && optionalStudentID !== null) {
+      sid = sid + '_' + normalizeStudentId(optionalStudentID);
     }
-    if (pushed > 0) saveRawStoredClassReps(stored);
-    return { ok: failed === 0, pushed: pushed, failed: failed };
+    if (!sid) return { ok: false, cloudSynced: false, error: '缺少課代表編號' };
+
+    const token = getTeacherToken();
+    if (!token) {
+      return { ok: false, cloudSynced: false, error: '找不到教師雲端登入憑證，請重新登入教師後台' };
+    }
+    try {
+      const res = await postAuthServer({
+        action: 'remove_class_rep',
+        token: token,
+        sid: sid,
+      });
+      if (!res || !res.ok) {
+        return { ok: false, cloudSynced: false, error: (res && res.error) || '移除雲端課代表失敗' };
+      }
+      const stored = getRawStoredClassReps();
+      delete stored[sid];
+      saveRawStoredClassReps(stored);
+      _syncCache.ts = 0;
+      _syncCache.promise = null;
+      return { ok: true, cloudSynced: true, sid: sid };
+    } catch (err) {
+      return { ok: false, cloudSynced: false, error: (err && err.message) || '連線雲端認證表失敗' };
+    }
+  }
+
+  function removeClassRepWithSync(sidOrClass, optionalStudentID) {
+    removeClassRepAsync(sidOrClass, optionalStudentID).catch(function () {});
+    return true;
   }
 
   async function loginClassRepWithCloud(params) {
     const p = params || {};
     const classID = String(p.classID || '').trim().toUpperCase();
     const studentID = normalizeStudentId(p.studentID);
-    if (!classID || !studentID) throw new Error('請輸入班別與學號');
-    const sid = classID + '_' + studentID;
     const pin = String(p.repPin || p.pin || p.password || '').trim();
-    if (!pin) throw new Error('請輸入科代表專屬口令');
-
-    let syncRes = { ok: true };
-    if (!p.skipCloudSync) {
-      syncRes = await syncClassRepsFromCloud({ force: true });
+    if (!classID || !studentID || !pin) {
+      throw new Error('請選擇班級、學號並輸入課代表專屬口令');
     }
 
-    const map = getActiveClassReps();
-    const rep = map[sid];
-    if (!rep) {
-      if (!syncRes.ok) {
-        throw new Error('該學生 (' + sid + ') 尚未被老師設定為科代表（且雲端同步暫時無法連線，請檢查網絡後重試）');
-      }
-      throw new Error('該學生 (' + sid + ') 尚未被老師設定為科代表');
+    const res = await postAuthServer({
+      action: 'verify_class_rep_login',
+      classID: classID,
+      studentID: studentID,
+      pin: pin,
+    });
+    if (!res || !res.ok || !res.token) {
+      throw new Error((res && res.error) || '課代表身分或口令驗證失敗');
     }
 
-    const enteredHash = await computeClassRepPinHash(sid, pin);
-    const pinOk =
-      (rep.pinHash && String(rep.pinHash).toLowerCase() === enteredHash) ||
-      (rep.repPin && String(rep.repPin) === pin);
-    if (!pinOk) {
-      throw new Error('科代表專屬口令不正確');
-    }
-
+    const now = Date.now();
+    const ttlMs = (Number(res.expiresInSec) || 14400) * 1000;
     const session = {
-      token: 'REP_' + sid + '_' + Date.now(),
-      sid: sid,
-      classID: rep.classID,
-      studentID: rep.studentID,
-      name: rep.name,
+      ok: true,
       role: 'class_rep',
-      permissions: rep.permissions || [],
-      loginTs: Date.now(),
+      sid: res.sid || (classID + '_' + studentID),
+      classID: res.classID || classID,
+      studentID: res.studentID || studentID,
+      name: res.name || ('課代表 #' + studentID),
+      permissions: Array.isArray(res.permissions) ? res.permissions : [],
+      token: res.token,
+      loginAt: now,
+      expiresAt: now + ttlMs,
     };
     saveSession(session);
-    return session;
+    return { ok: true, session: session };
   }
 
   function renderEnhancedRepList() {
     if (typeof document === 'undefined') return;
     const box = document.getElementById('repListContainer');
     if (!box) return;
-    const map = getActiveClassReps();
-    const entries = Object.values(map);
-    if (entries.length === 0) {
-      box.innerHTML = '<div class="text-muted">目前尚未設定任何科代表。可由上方選擇學生並勾選權限後點擊「授權為科代表」。</div>';
+    const reps = getActiveClassReps();
+    const keys = Object.keys(reps).sort();
+    if (!keys.length) {
+      box.innerHTML = '<div class="text-muted small">目前雲端認證表（CLASS_REPS）尚未授權任何課代表。</div>';
       return;
     }
-    box.innerHTML = entries
-      .map(function (r) {
-        const pbadges = (r.permissions || [])
+    box.innerHTML = keys
+      .map(function (k) {
+        const r = reps[k];
+        const permBadges = (r.permissions || [])
           .map(function (p) {
             return '<span class="badge bg-info text-dark me-1">' + escHtml(PERM_LABELS[p] || p) + '</span>';
           })
           .join('');
-        const pinHtml = r.repPin
-          ? '<code>' + escHtml(r.repPin) + '</code>'
-          : '<span class="badge bg-secondary">已雲端雜湊同步</span>';
-        const cloudBadge =
-          r.cloudSyncedAt || r.syncedFromCloud
-            ? '<span class="badge bg-success-subtle text-success border border-success-subtle ms-1">☁️ 雲端已同步</span>'
-            : '<span class="badge bg-warning-subtle text-dark border border-warning-subtle ms-1">待同步雲端</span>';
         return (
-          '<div class="d-flex justify-content-between align-items-center border rounded px-3 py-2 mb-1 bg-light flex-wrap gap-2">' +
+          '<div class="d-flex justify-content-between align-items-center border rounded p-2 mb-2 bg-light flex-wrap gap-2">' +
           '<div>' +
-          '<strong>' + escHtml(r.classID) + ' #' + escHtml(r.studentID) + ' ' + escHtml(r.name) + '</strong>' +
-          cloudBadge +
-          '<span class="text-muted ms-2">口令: ' + pinHtml + '</span>' +
-          '<span class="ms-2">' + pbadges + '</span>' +
+          '<strong>' + escHtml(r.classID) + ' 班 #' + escHtml(r.studentID) + ' ' + escHtml(r.name || '') + '</strong> ' +
+          '<span class="badge bg-success ms-1">☁️ AUTH 雲端</span>' +
+          '<div class="mt-1">' + (permBadges || '<span class="text-muted small">無勾選權限</span>') + '</div>' +
           '</div>' +
           '<button class="btn btn-sm btn-outline-danger py-0" onclick="TeacherApp.removeClassRepItem(\'' + escHtml(r.sid) + '\')">移除科代表</button>' +
           '</div>'
@@ -640,37 +383,40 @@
       badge.textContent = badgeText;
     }
     const alertBox = document.getElementById('repSyncAlert');
-    if (alertBox && alertText) {
-      alertBox.className = 'alert ' + (alertClass || 'alert-info') + ' py-2 small mb-2';
-      alertBox.textContent = alertText;
-      alertBox.classList.remove('d-none');
+    if (alertBox) {
+      if (alertText) {
+        alertBox.className = 'alert ' + (alertClass || 'alert-info') + ' py-2 small mb-2';
+        alertBox.textContent = alertText;
+        alertBox.classList.remove('d-none');
+      } else {
+        alertBox.classList.add('d-none');
+      }
     }
   }
 
   async function runTeacherCloudSync(showFeedback) {
-    setRepSyncUi('bg-info text-dark', '⏳ 同步雲端科代表中...', null, null);
+    setRepSyncUi('bg-info text-dark', '⏳ 讀取 AUTH 雲端課代表中...', null, null);
     const btn = typeof document !== 'undefined' ? document.getElementById('btnSyncClassReps') : null;
     if (btn) btn.disabled = true;
     try {
-      const pushRes = await pushAllLocalClassRepsToCloud();
       const pullRes = await syncClassRepsFromCloud({ force: true });
       renderEnhancedRepList();
       const total = Object.keys(getActiveClassReps()).length;
       if (pullRes && pullRes.ok) {
         setRepSyncUi(
           'bg-success',
-          '🟢 雲端已同步 (' + total + ' 位科代表)',
+          '🟢 AUTH 雲端已同步 (' + total + ' 位課代表)',
           showFeedback ? 'alert-success' : null,
           showFeedback
-            ? '☁️ 科代表雲端同步完成（目前共 ' + total + ' 位' + (pushRes.pushed > 0 ? '，已補傳 ' + pushRes.pushed + ' 位本機舊設定至雲端' : '') + '），可於任意瀏覽器或設備登入。'
+            ? '☁️ 已從 MathPlatform_Auth_Accounts (CLASS_REPS) 同步最新課代表名單（目前共 ' + total + ' 位），可於任意瀏覽器或設備直接驗證登入。'
             : null
         );
       } else {
         setRepSyncUi(
-          'bg-secondary',
-          '⚠️ 離線 / 僅本機快取',
+          'bg-warning text-dark',
+          '⚠️ 雲端同步未完成',
           showFeedback ? 'alert-warning' : null,
-          showFeedback ? '⚠️ 暫時無法連線至雲端讀取科代表名單，目前顯示本機瀏覽器紀錄。' : null
+          showFeedback ? ('⚠️ ' + ((pullRes && pullRes.error) || '暫時無法連線至雲端認證表。')) : null
         );
       }
       return pullRes;
@@ -682,7 +428,6 @@
   function installTeacherUiHooks() {
     if (typeof document === 'undefined') return;
 
-    // 1. Inject cloud sync controls into #secRepManager
     const sec = document.getElementById('secRepManager');
     if (sec && !sec.dataset.cloudSyncUiInstalled) {
       sec.dataset.cloudSyncUiInstalled = '1';
@@ -699,7 +444,7 @@
         syncBtn.id = 'btnSyncClassReps';
         syncBtn.type = 'button';
         syncBtn.className = 'btn btn-sm btn-outline-primary py-0';
-        syncBtn.textContent = '☁️ 同步雲端科代表';
+        syncBtn.textContent = '☁️ 同步雲端課代表';
         syncBtn.addEventListener('click', function () {
           runTeacherCloudSync(true);
         });
@@ -717,7 +462,6 @@
       }
     }
 
-    // 2. Wrap TeacherApp methods if available
     const TA = root.TeacherApp;
     if (TA && !TA.__mpClassRepCloudWrapped) {
       TA.__mpClassRepCloudWrapped = true;
@@ -729,7 +473,7 @@
           const origText = btn ? btn.textContent : '';
           if (btn) {
             btn.disabled = true;
-            btn.textContent = '⏳ 正在雲端驗證科代表身分...';
+            btn.textContent = '⏳ 正在核對雲端認證金鑰...';
           }
           try {
             return await origLogin.apply(this, arguments);
@@ -749,7 +493,7 @@
           const origText = btn ? btn.textContent : '';
           if (btn) {
             btn.disabled = true;
-            btn.textContent = '⏳ 同步雲端中...';
+            btn.textContent = '⏳ 寫入雲端認證表中...';
           }
           try {
             const cls = document.getElementById('repCfgClass') && document.getElementById('repCfgClass').value;
@@ -758,29 +502,29 @@
             const name = (sel && sel.options[sel.selectedIndex] && sel.options[sel.selectedIndex].getAttribute('data-name')) || ('#' + studentID);
             const pinEl = document.getElementById('repCfgPin');
             const pin = (pinEl && pinEl.value.trim()) || '';
-            if (!pin || pin.length < 4) {
-              alert('請設定至少 4 碼科代表專屬口令！');
+            if (!pin || pin.length < 4 || pin === '1234' || pin.toLowerCase() === 'rep2026') {
+              alert('請設定至少 4 碼課代表專屬口令（不可使用 1234 或 rep2026）！');
               return;
             }
             origAssign.apply(this, arguments);
-            renderEnhancedRepList();
             const sid = String(cls || '').trim().toUpperCase() + '_' + normalizeStudentId(studentID);
             const lastPromise = root.__MP_LAST_SET_REP_SYNC_PROMISE__;
-            const syncRes = lastPromise && typeof lastPromise.then === 'function' ? await lastPromise : { ok: false };
+            const syncRes = lastPromise && typeof lastPromise.then === 'function' ? await lastPromise : { ok: false, error: '未觸發雲端寫入' };
             renderEnhancedRepList();
             if (syncRes && syncRes.ok) {
+              if (pinEl) pinEl.value = '';
               setRepSyncUi(
                 'bg-success',
-                '🟢 雲端已同步',
+                '🟢 已寫入 AUTH 雲端',
                 'alert-success',
-                '✅ 已授權 ' + cls + ' 班 #' + studentID + ' ' + name + ' (' + sid + ') 為科代表並同步至雲端，該科代表現可在任意瀏覽器或設備使用專屬口令登入！'
+                '✅ 已將 ' + cls + ' 班 #' + studentID + ' ' + name + ' (' + sid + ') 的課代表金鑰寫入 MathPlatform_Auth_Accounts (CLASS_REPS)，現可在任意瀏覽器或設備憑此口令登入！'
               );
             } else {
               setRepSyncUi(
-                'bg-warning text-dark',
-                '⚠️ 僅本機儲存',
-                'alert-warning',
-                '⚠️ 已在本機授權 ' + cls + ' 班 #' + studentID + ' ' + name + '，但雲端寫入暫時失敗；恢復連線後請點擊「☁️ 同步雲端科代表」補傳。'
+                'bg-danger',
+                '❌ 雲端寫入失敗',
+                'alert-danger',
+                '❌ 授權寫入雲端認證表失敗：' + ((syncRes && syncRes.error) || '請確認教師登入未過期並重試。')
               );
             }
           } finally {
@@ -800,12 +544,12 @@
           const res = await removeClassRepAsync(sid);
           renderEnhancedRepList();
           setRepSyncUi(
-            res.cloudSynced ? 'bg-success' : 'bg-warning text-dark',
-            res.cloudSynced ? '🟢 雲端已同步' : '⚠️ 僅本機移除',
-            res.cloudSynced ? 'alert-info' : 'alert-warning',
+            res.cloudSynced ? 'bg-success' : 'bg-danger',
+            res.cloudSynced ? '🟢 AUTH 雲端已同步' : '❌ 雲端移除失敗',
+            res.cloudSynced ? 'alert-info' : 'alert-danger',
             res.cloudSynced
-              ? '🗑️ 已移除科代表 (' + sid + ') 並同步至雲端。'
-              : '🗑️ 已在本機移除科代表 (' + sid + ')，但雲端同步暫時失敗。'
+              ? '🗑️ 已從 MathPlatform_Auth_Accounts (CLASS_REPS) 移除課代表 (' + sid + ')。'
+              : ('❌ 雲端移除課代表失敗：' + (res.error || '請稍後再試'))
           );
         };
       }
@@ -826,7 +570,6 @@
       }
     }
 
-    // 3. Auto-sync once if teacher is already unlocked before this deferred script loaded
     if (!_teacherAutoSynced && !root.__BYPASS_SHEET_SYNC__) {
       const auth = root.MathCoreAuth;
       const sess = auth && typeof auth.getBackendSession === 'function' ? auth.getBackendSession() : null;
@@ -844,9 +587,7 @@
     if (!auth || auth.__mpClassRepCloudSyncInstalled) return false;
     auth.__mpClassRepCloudSyncInstalled = true;
 
-    auth.computeClassRepPinHash = computeClassRepPinHash;
     auth.syncClassRepsFromCloud = syncClassRepsFromCloud;
-    auth.pushAllLocalClassRepsToCloud = pushAllLocalClassRepsToCloud;
     auth.removeClassRepAsync = removeClassRepAsync;
     auth.getClassReps = getActiveClassReps;
     auth.setClassRep = function (params) {
