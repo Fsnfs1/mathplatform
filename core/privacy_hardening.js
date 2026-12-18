@@ -5,9 +5,25 @@
  * 2. Purges any residual local/session face-trace caches (MP_V2_FACE_TRACE_*, math_face_*, faceProfile*).
  * 3. Blocks client-side face-vector sync/upload hooks (enhanceStudentVector / FACE_VEC form records).
  * 4. Clears weak pre-filled default PIN (rep2026) in teacher.html.
+ * 5. Permanently disables legacy RAW-sheet password verification (`verifyStudentCustomPassword` & `pwd_reset_a15.js` login hook)
+ *    so ALL student logins verify exclusively against MathPlatform_Auth_V1 (`AUTH_ACCOUNTS`).
  */
 (function (root) {
   'use strict';
+
+  function blockLegacyRawPasswordAuth() {
+    try {
+      const auth = root && root.MathCoreAuth;
+      if (!auth) return;
+      // Prevent core/pwd_reset_a15.js from intercepting loginStudent / verifyStudentRosterKey with old RAW-sheet hashes
+      auth.__a15PwdHooked = true;
+      // Disable legacy RAW-sheet/localStorage password verifier across the entire platform
+      if (!auth.__legacyRawPwdDisabled) {
+        auth.verifyStudentCustomPassword = async function () { return false; };
+        auth.__legacyRawPwdDisabled = true;
+      }
+    } catch (e) {}
+  }
 
   function purgeResidualFaceStorage() {
     try {
@@ -123,6 +139,7 @@
   }
 
   function runAll() {
+    blockLegacyRawPasswordAuth();
     purgeResidualFaceStorage();
     disableFaceVectorHooks();
     hardenDom();
@@ -135,6 +152,8 @@
     } else {
       setTimeout(runAll, 0);
     }
+    setTimeout(blockLegacyRawPasswordAuth, 80);
+    setTimeout(blockLegacyRawPasswordAuth, 350);
   }
 
   // Behavior Points & A2/A6/A13 Rules Add-on loader
