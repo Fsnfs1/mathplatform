@@ -489,6 +489,18 @@
     } catch (e) {}
   }
 
+  // A16 Mathematical Modeling Report Add-on (offline AES-256 vault, SSO, login notice, Form audit trail)
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-modeling-a16="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const a16Url = curSrc ? new URL('modeling_a16.js?v=20261218b', curSrc).href : 'core/modeling_a16.js?v=20261218b';
+      const s = document.createElement('script');
+      s.src = a16Url;
+      s.defer = true;
+      s.dataset.modelingA16 = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
 
   // 4CD Formula 100 Adaptive Quiz (A2/A3) & A11 formula-4cd-3stage Gate Add-on
   if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-formula100-addon="1"]')) {
