@@ -522,5 +522,18 @@
     } catch (e) {}
   }
 
+  // System GDP (Cumulative Mall Sales Revenue) & Total Production Add-on
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-mall-gdp-stats="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const gdpUrl = curSrc ? new URL('mall_gdp_stats.js?v=20261218a', curSrc).href : 'core/mall_gdp_stats.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = gdpUrl;
+      s.defer = true;
+      s.dataset.mallGdpStats = '1';
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+
   return CONFIG;
 });
