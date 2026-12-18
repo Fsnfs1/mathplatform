@@ -149,4 +149,17 @@
       document.head.appendChild(s);
     } catch (e) {}
   }
+
+  // Class Representative (科代表) Cross-Browser Cloud Sync Add-on loader
+  if (typeof document !== 'undefined' && document.head && !document.querySelector('script[data-class-rep-cloud-sync="1"]')) {
+    try {
+      const curSrc = (document.currentScript && document.currentScript.src) || '';
+      const crUrl = curSrc ? new URL('class_rep_cloud_sync.js?v=20261218a', curSrc).href : 'core/class_rep_cloud_sync.js?v=20261218a';
+      const s = document.createElement('script');
+      s.src = crUrl;
+      s.defer = true;
+      s.setAttribute('data-class-rep-cloud-sync', '1');
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : window);
